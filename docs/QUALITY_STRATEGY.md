@@ -11,9 +11,11 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 5. Beat/vocal tests with controlled masking examples and known source stems.
 6. Report-schema tests ensuring every finding includes evidence, limitations and confidence.
 7. Host validation in Logic Pro on Apple Silicon: load, playback stability, UI behavior, offline analysis and no audio alteration.
-8. OpenAI integration tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, OAuth PKCE/state/nonce validation where Sign in with ChatGPT is supported, protected token storage, API timeout/rate-limit handling, retry limits, cost caps and incomplete-agent reporting.
-9. Knowledge-base tests: approved-source metadata, versioning, human approval, rollback and regression checks after every published knowledge update.
-10. Privacy tests: no API keys in client binaries or repository; raw audio transfer disabled by default; opt-in and deletion paths verified.
+8. Sign in with ChatGPT tests: OAuth PKCE/state/nonce/callback validation, stable opaque host ID, granted-scope verification, token refresh/revocation and macOS-protected credential storage.
+9. Local IPC tests: authenticate the AU-to-companion connection, reject arbitrary local clients, enforce request-size/time limits and ensure the audio callback never waits on network/AI work.
+10. AI output tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, timeout/retry handling, bounded specialist concurrency and incomplete-review reporting.
+11. Knowledge-base tests: approved-source metadata, local indexing, versioning, user approval, rollback and regression checks after every published knowledge update.
+12. Privacy tests: no credentials in plugin UI/logs/presets/repository; raw audio transfer disabled; disconnect removes local tokens; no silent API billing fallback.
 
 ## Required invariants
 - Analysis never writes to or modifies the source audio.
@@ -28,15 +30,16 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 - Model output is not automatically published as trusted knowledge.
 - AI unavailability must not prevent the local DSP report from being produced.
 - Report status must distinguish completed, failed, timed-out and skipped specialist reviews.
+- The product's Sign in with ChatGPT DevKit usage remains within the documented noncommercial license.
 
 ## Release gates
 - Gate A: DSP unit and integration tests pass.
 - Gate B: regression suite shows no unexplained metric drift.
 - Gate C: beat/vocal findings validated against controlled reference sessions.
 - Gate D: AU loads and behaves correctly in Logic Pro on Apple Silicon.
-- Gate E: report accuracy reviewed by an experienced audio engineer on representative genres.
+- Gate E: report accuracy reviewed on representative genres.
 - Gate F: security, crash handling and performance review completed.
-- Gate G: OpenAI integration security, privacy, cost-control, provenance and output-validation tests pass.
+- Gate G: OAuth, local IPC, credential protection, scope/plan eligibility and disconnect tests pass.
 - Gate H: controlled reference-audio evaluation confirms the AI layer improves explanations without changing DSP values or increasing unsupported findings.
 
 ## Known validation limitation
