@@ -29,13 +29,17 @@ struct BandCompetitionFrame {
     double beat_rms_dbfs{-120.0};
     double beat_minus_vocal_db{0.0};
     bool valid{false};
+    bool level_difference_valid{false};
 };
 struct BandCompetitionResult {
     BandAnalysisError error{BandAnalysisError::none};
+    bool contains_non_finite_samples{false};
     std::vector<BandCompetitionFrame> frames;
 };
-// Aligned-stem level comparison only. This does not prove audible masking,
-// identify the competing instrument, or recommend an EQ cut.
+// Inputs are single analysis channels and must already share sample rate,
+// sample alignment and time origin; this function checks equal sample counts only.
+// This level comparison does not prove audible masking, identify an instrument,
+// or recommend an EQ cut. Avoid blind stereo downmixing where phase cancellation is possible.
 [[nodiscard]] BandCompetitionResult analyze_band_competition(
     std::span<const float> vocal, std::span<const float> beat,
     double sample_rate, std::size_t frame_size, std::size_t hop_size,
