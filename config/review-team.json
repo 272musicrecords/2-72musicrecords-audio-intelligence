@@ -97,6 +97,24 @@
       ],
       "required_inputs": [
         "any_audio_input"
+      ],
+      "evidence_domains": [
+        "input_integrity",
+        "sample_rate",
+        "quantization",
+        "dither",
+        "sample_peak",
+        "clipping",
+        "dc_offset",
+        "true_peak",
+        "inter_sample_peak",
+        "rms",
+        "crest_factor",
+        "gain_staging",
+        "headroom",
+        "stem_alignment",
+        "session_metadata",
+        "channel_layout"
       ]
     },
     {
@@ -185,6 +203,22 @@
       ],
       "required_inputs": [
         "vocal_stem"
+      ],
+      "evidence_domains": [
+        "recording_noise",
+        "room_tone",
+        "capture_artifact",
+        "breath",
+        "plosive",
+        "mouth_noise",
+        "clip_gain",
+        "vocal_edit",
+        "crossfade",
+        "vocal_timing",
+        "pitch_correction",
+        "comping",
+        "consonant",
+        "vocal_performance"
       ]
     },
     {
@@ -273,6 +307,21 @@
       ],
       "required_inputs": [
         "vocal_stem"
+      ],
+      "evidence_domains": [
+        "vocal_fundamental",
+        "vocal_body",
+        "low_mid",
+        "upper_mid",
+        "presence",
+        "intelligibility",
+        "air_band",
+        "resonance",
+        "sibilance",
+        "vocal_spectral_balance",
+        "vocal_eq",
+        "filtering",
+        "filter_phase"
       ]
     },
     {
@@ -361,6 +410,19 @@
       ],
       "required_inputs": [
         "vocal_stem"
+      ],
+      "evidence_domains": [
+        "compression",
+        "gain_reduction",
+        "parallel_compression",
+        "vocal_automation",
+        "phrase_level",
+        "transient",
+        "consonant_preservation",
+        "gating",
+        "expansion",
+        "dynamic_range",
+        "limiting"
       ]
     },
     {
@@ -450,6 +512,21 @@
       "required_inputs": [
         "vocal_stem",
         "beat_stem"
+      ],
+      "evidence_domains": [
+        "beat_vocal",
+        "masking",
+        "spectral_competition",
+        "dynamic_overlap",
+        "kick_vocal",
+        "bass_vocal",
+        "instrument_vocal",
+        "percussion_vocal",
+        "arrangement_density",
+        "sidechain",
+        "dynamic_eq",
+        "stereo_depth",
+        "stem_alignment"
       ]
     },
     {
@@ -538,6 +615,21 @@
       ],
       "required_inputs": [
         "vocal_stem"
+      ],
+      "evidence_domains": [
+        "reverb",
+        "pre_delay",
+        "decay",
+        "early_reflection",
+        "delay",
+        "feedback",
+        "slapback",
+        "doubling",
+        "send_return",
+        "wet_dry",
+        "modulation",
+        "depth",
+        "effect_automation"
       ]
     },
     {
@@ -626,6 +718,18 @@
       ],
       "required_inputs": [
         "full_mix"
+      ],
+      "evidence_domains": [
+        "stereo_width",
+        "stereo_balance",
+        "mono_compatibility",
+        "phase",
+        "polarity",
+        "mid_side",
+        "panning",
+        "inter_channel_delay",
+        "comb_filter",
+        "low_frequency_mono"
       ]
     },
     {
@@ -714,6 +818,21 @@
       ],
       "required_inputs": [
         "full_mix"
+      ],
+      "evidence_domains": [
+        "saturation",
+        "harmonics",
+        "distortion",
+        "clipping_artifact",
+        "intermodulation",
+        "noise_floor",
+        "hiss",
+        "hum",
+        "denoising",
+        "rumble",
+        "aliasing",
+        "oversampling",
+        "nonlinear_processing"
       ]
     },
     {
@@ -802,6 +921,22 @@
       ],
       "required_inputs": [
         "full_mix"
+      ],
+      "evidence_domains": [
+        "integrated_loudness",
+        "momentary_loudness",
+        "short_term_loudness",
+        "loudness_range",
+        "true_peak",
+        "limiter",
+        "transient_loss",
+        "master_low_frequency",
+        "master_tonal_balance",
+        "master_stereo",
+        "export_format",
+        "sample_rate_delivery",
+        "bit_depth",
+        "dither"
       ]
     },
     {
@@ -890,6 +1025,23 @@
       ],
       "required_inputs": [
         "full_mix"
+      ],
+      "evidence_domains": [
+        "genre",
+        "artistic_intent",
+        "reference_track",
+        "translation",
+        "playback_system",
+        "listening",
+        "arrangement",
+        "song_section",
+        "automation",
+        "continuity",
+        "perceptual",
+        "delivery_integrity",
+        "false_positive",
+        "evidence_traceability",
+        "report_consistency"
       ]
     }
   ],
