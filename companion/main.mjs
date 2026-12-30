@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const APP_NAME = "272MusicRecords Audio Intelligence";
 const APP_ID = "272musicrecords-audio-intelligence";
@@ -164,6 +164,7 @@ function startLocalSocket() {
   descriptorPath = join(userData, "bridge.json");
   socketServer = createServer((socket) => {
     socket.setTimeout(60_000);
+    socket.once("timeout", () => socket.destroy());
     let buffer = Buffer.alloc(0);
     let handled = false;
     socket.on("data", async (chunk) => {
@@ -363,15 +364,17 @@ function installIpc() {
     });
   };
   handle("get-state", () => structuredClone(currentState));
-  handle("sign-in", async () => {
+  const performSignIn = async (reconsent) => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;
     publish();
     try {
-      await chatgpt.signIn();
+      await chatgpt.signIn(reconsent ? { reconsent: true } : {});
       await refreshConnectionState();
       if (currentState.session.sharing) currentState.notice = "ChatGPT-Plan-Nutzung ist freigegeben. Die Verfügbarkeit bleibt von deinen OpenAI-Kontingenten abhängig.";
-      else currentState.notice = "Anmeldung erfolgt, aber die Berechtigung zur ChatGPT-Plan-Nutzung wurde nicht erteilt. Es erfolgt keine API-Abrechnung.";
+      else currentState.notice = reconsent
+        ? "Die Plan-Nutzung wurde von OpenAI für dieses Konto nicht freigegeben. Es erfolgt keine API-Abrechnung."
+        : "Anmeldung erfolgt. Die Nutzung des ChatGPT-Plans ist eine separate Berechtigung.";
       return structuredClone(currentState);
     } catch (error) {
       currentState.notice = safeError(error);
@@ -381,6 +384,9 @@ function installIpc() {
       publish();
     }
   });
+  };
+  handle("sign-in", () => performSignIn(false));
+  handle("enable-plan-usage", () => performSignIn(true));
   handle("disconnect", async () => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;
@@ -459,6 +465,7 @@ chatgpt = createChatGPT({
   appName: APP_NAME,
   appId: APP_ID,
   redirectPort: 0,
+  sendHostId: true,
   storageDir: join(userData, "chatgpt-auth"),
   credentialEncryption: createCredentialEncryption(),
   openBrowser: async (url) => {
