@@ -71,7 +71,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "status": "finding", "summary": "One measured sample-peak finding.", "limitations": [],
             "evidence_ids": ["ev.sample_peak"],
             "findings": [{
-                "finding_id": "F-001", "evidence_type": "measured",
+                "finding_id": "F-001", "evidence_type": "measured", "severity": "medium", "confidence": 0.9,
                 "description": "Sample peak exceeds the configured review threshold.",
                 "evidence_ids": ["ev.sample_peak"], "limitations": ["Sample peak is not true peak."],
                 "validation_step": "Check the original audio and meters in the DAW.",
@@ -86,7 +86,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "status": "finding", "summary": "Unsupported claim.", "limitations": [],
             "evidence_ids": ["ev.not-real"],
             "findings": [{
-                "finding_id": "F-002", "evidence_type": "measured",
+                "finding_id": "F-002", "evidence_type": "measured", "severity": "high", "confidence": 0.8,
                 "description": "Unsupported claim.", "evidence_ids": ["ev.not-real"],
                 "limitations": [], "validation_step": "Review evidence.",
             }],
@@ -100,7 +100,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "status": "finding", "summary": "Evidence-free claim.", "limitations": [],
             "evidence_ids": [],
             "findings": [{
-                "finding_id": "F-003", "evidence_type": "measured",
+                "finding_id": "F-003", "evidence_type": "measured", "severity": "high", "confidence": 0.8,
                 "description": "Evidence-free claim.", "evidence_ids": [],
                 "limitations": [], "validation_step": "Review evidence.",
             }],
