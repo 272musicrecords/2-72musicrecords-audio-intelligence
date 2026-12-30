@@ -108,6 +108,33 @@ class ReviewSchemaTests(unittest.TestCase):
         }
         self.assertFalse(list(self.knowledge.iter_errors(proposal)))
 
+    def test_valid_department_result(self):
+        department = {
+            "role_id": "LEAD-01", "department_id": "D01", "status": "completed",
+            "specialist_role_ids": [f"SPEC-{index:03d}" for index in range(1, 10)],
+            "summary": "All specialist reviews completed.",
+            "accepted_finding_ids": [], "rejected_findings": [], "conflicts": [],
+            "evidence_ids": [], "limitations": [],
+            "specialist_completion": [
+                {"role_id": f"SPEC-{index:03d}", "execution_status": "completed", "review_status": "no_finding"}
+                for index in range(1, 10)
+            ],
+        }
+        self.assertFalse(list(self.department.iter_errors(department)))
+
+    def test_valid_chief_result(self):
+        chief = {
+            "role_id": "CHIEF-001", "status": "completed",
+            "department_lead_role_ids": [f"LEAD-{index:02d}" for index in range(1, 11)],
+            "completion": {
+                "total": 101, "completed": 101, "failed": 0, "timed_out": 0,
+                "skipped": 0, "insufficient_input": 0, "partial": False,
+            },
+            "readiness": "ready_for_engineer_review", "summary": "All required reviews completed.",
+            "cross_domain_conflicts": [], "evidence_ids": [], "limitations": [],
+        }
+        self.assertFalse(list(self.chief.iter_errors(chief)))
+
     def test_approved_knowledge_requires_validation_and_attribution(self):
         proposal = {
             "proposal_id": "K-1", "knowledge_id": "vocal-note-001", "title": "Validated note", "claim": "Claim with evidence.",
