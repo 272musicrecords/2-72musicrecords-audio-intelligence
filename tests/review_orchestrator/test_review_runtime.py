@@ -1,0 +1,125 @@
+import asyncio
+import unittest
+
+from review_runtime import ReviewContractError, run_review_team, validate_evidence_package
+from review_orchestrator import load_team_manifest
+
+
+def sample_package():
+    inputs = []
+    for input_id, role in [("mix", "full_mix"), ("vox", "vocal_stem"), ("beat", "beat_stem"), ("kick", "instrument_stem")]:
+        inputs.append({
+            "input_id": input_id, "role": role, "sample_rate_hz": 48000,
+            "channels": 2 if role != "vocal_stem" else 1, "duration_seconds": 30.0,
+        })
+    return {
+        "schema_version": "1.0.0",
+        "analysis_id": "TEST-ANALYSIS-001",
+        "engine": {"name": "272MusicRecords Audio Intelligence DSP Core", "version": "0.1.0"},
+        "audio_inputs": inputs,
+        "available_inputs": ["full_mix", "vocal_stem", "beat_stem", "instrument_stem"],
+        "alignment": {"status": "verified", "method": "test fixture exact sample alignment", "input_ids": ["vox", "beat"], "limitations": []},
+        "evidence_items": [
+            {
+                "evidence_id": "E-MIX-PEAK", "domain": "sample_peak", "metric": "sample_peak",
+                "evidence_type": "measured", "value": 0.9, "unit": "linear",
+                "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-INVALID", "domain": "true_peak", "metric": "true_peak",
+                "evidence_type": "measured", "method": "not calculated", "input_id": "mix",
+                "valid": False, "limitations": ["True peak is not implemented yet."],
+            },
+        ],
+    }
+
+
+class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_full_hierarchy_executes_101_contexts_in_order(self):
+        manifest = load_team_manifest()
+        package = sample_package()
+        calls = []
+
+        async def fake_provider(request):
+            calls.append(request["role"]["role_id"])
+            phase = request["phase"]
+            role = request["role"]
+            if phase == "specialist":
+                return {
+                    "role_id": role["role_id"], "department_id": role["department_id"],
+                    "status": "no_finding", "summary": "No supported finding in supplied evidence.",
+                    "evidence_ids": [], "findings": [], "limitations": [],
+                }
+            if phase == "department_lead":
+                dept = next(d for d in manifest["departments"] if d["department_id"] == role["department_id"])
+                return {
+                    "role_id": role["role_id"], "department_id": role["department_id"],
+                    "status": "completed",
+                    "specialist_role_ids": [s["role_id"] for s in dept["specialists"]],
+                    "specialist_completion": [
+                        {"role_id": x["role_id"], "execution_status": x["execution_status"], "review_status": x["review_status"]}
+                        for x in request["payload"]["specialist_reviews"]
+                    ],
+                    "summary": "All nine specialist reviews completed.",
+                    "accepted_finding_ids": [], "rejected_findings": [], "conflicts": [],
+                    "evidence_ids": [], "limitations": [],
+                }
+            counts = request["payload"]["expected_completion_if_final_review_succeeds"]
+            return {
+                "role_id": "CHIEF-001", "status": "completed",
+                "department_lead_role_ids": [d["lead"]["role_id"] for d in manifest["departments"]],
+                "completion": counts, "readiness": "ready_for_engineer_review",
+                "summary": "The simulated review hierarchy completed its structured checks.",
+                "cross_domain_conflicts": [], "evidence_ids": [], "limitations": [],
+            }
+
+        result = await run_review_team(package, fake_provider, manifest=manifest, max_concurrency=3)
+        self.assertEqual(len(calls), 101)
+        self.assertEqual(result["completion"]["completed"], 101)
+        self.assertFalse(result["completion"]["partial"])
+        self.assertEqual(result["status"], "completed")
+
+    async def test_missing_alignment_prevents_beat_vocal_specialists(self):
+        package = sample_package()
+        package["alignment"] = {"status": "not_verified", "limitations": ["No alignment proof."]}
+        _, _, aligned = validate_evidence_package(package)
+        self.assertFalse(aligned)
+        manifest = load_team_manifest()
+        plan_inputs = package["available_inputs"]
+        from review_orchestrator import build_review_plan
+        plan = build_review_plan(plan_inputs, manifest=manifest, alignment_verified=aligned)
+        self.assertEqual(next(d for d in plan["departments"] if d["department_id"] == "D05")["ready_specialist_count"], 0)
+
+    async def test_unknown_evidence_is_rejected_before_provider_call(self):
+        package = sample_package()
+        package["evidence_items"][0]["evidence_id"] = "E-INVALID"
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
+    async def test_mismatched_stem_sample_rates_rejected(self):
+        package = sample_package()
+        package["audio_inputs"][2]["sample_rate_hz"] = 44100
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
+    async def test_invalid_measured_evidence_cannot_be_used_as_numeric_finding(self):
+        package = sample_package()
+        manifest = load_team_manifest()
+        role = manifest["departments"][0]["specialists"][0]
+        from review_orchestrator import validate_specialist_result
+        result = {
+            "role_id": role["role_id"], "department_id": role["department_id"],
+            "status": "finding", "summary": "Claim without valid evidence.",
+            "evidence_ids": ["E-INVALID"], "limitations": [],
+            "findings": [{
+                "finding_id": "F-1", "description": "Unmeasured true peak.",
+                "evidence_type": "measured", "evidence_ids": ["E-INVALID"],
+                "limitations": ["True peak unavailable."], "validation_step": "Measure true peak.",
+            }],
+        }
+        with self.assertRaises(ReviewContractError):
+            validate_specialist_result(result, {"E-MIX-PEAK", "E-INVALID"}, manifest, {"E-MIX-PEAK"})
+
+
+if __name__ == "__main__":
+    unittest.main()
