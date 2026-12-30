@@ -36,22 +36,32 @@ The license defines noncommercial purpose as personal learning, experimentation 
 
 This matches the user's stated private-use intention. The integration must remain personal and noncommercial. If the intended use changes to operating 272MusicRecords as a business, serving clients, charging for the product or obtaining commercial advantage, stop using the DevKit under this license and reassess the integration before that use. Preserve required license, attribution and change notices for any DevKit components used or redistributed.
 
-## Local-only architecture
+## Local sign-in protocol
 
-No public 272MusicRecords AI backend is planned for this personal-use edition.
+Follow the current OpenAI open-source client flow exactly; do not improvise OAuth details.
 
-1. The C++ DSP core analyzes the audio locally and generates validated evidence.
-2. The AU plugin communicates with a local companion process through an authenticated local IPC interface. Do not expose an unauthenticated localhost HTTP endpoint. Evaluate macOS XPC first; if a Unix-domain socket is required, use strict filesystem permissions and per-launch authentication.
-3. The companion process runs the supported local Sign in with ChatGPT client/SDK. Its authentication and token handling stay outside the AU audio-rendering callback.
-4. Sign-in opens the system browser and uses OpenID Connect with PKCE, fresh state and nonce values, plus the documented loopback callback.
-5. The app creates and persists one opaque stable `ext_agent_host_id` for this Mac installation before first sign-in. A UUIDv4 prefixed with `urn:uuid:` is a documented supported option. Never derive it from an email address or other personal identifier.
-6. Save credentials using OS-protected local storage / macOS Keychain. Tokens must never enter the plugin UI, logs, project files or the public repository.
-7. When the user authorizes ChatGPT plan usage, the local client sends eligible Responses API requests using the granted OAuth access token. Use streaming and `store: false` where supported by the selected request path.
-8. The local companion validates returned structures and sends the results back to the plugin/report engine. If the connection is unavailable, local DSP analysis still works.
+1. Before first sign-in, create and persist an opaque stable `ext_agent_host_id` for this Mac. OpenAI now recommends a JWK-thumbprint URI derived from a public key; a UUIDv4 prefixed with `urn:uuid:` remains a supported alternative. Never use an email, account ID or other personal identifier.
+2. Start an IPv4 loopback callback listener before opening the browser. Use `http://127.0.0.1:<port>/auth/callback`; do not substitute `localhost`. Use the exact same callback URI in authorization and token exchange.
+3. For first-time registration use `client_id=dynamic_agent_client` and `agent_name_hint=272MusicRecords Audio Intelligence`. This is only the registration entry point. The callback returns an issued client ID (for example `oaiapp_…`); save that ID and use it on later sign-ins and token exchanges.
+4. For every authorization attempt create fresh cryptographically random `state`, OIDC `nonce` and PKCE verifier. Use `code_challenge_method=S256`.
+5. Request the identity scopes `openid profile email` and, only after the user chooses plan usage, `offline_access resource.invoke chatgpt.tokens.use.direct`. Include `resource=https://api.openai.com/v1`.
+6. Validate callback state and OAuth errors before exchanging a code. Exchange the code at `https://auth.openai.com/api/accounts/oauth/token` using a form-encoded `authorization_code` grant, the issued client ID, code verifier, exact redirect URI and resource. This direct open-source flow does not use a client secret or partner API key.
+7. Verify the ID-token signature against OpenAI's published JWKS. Check issuer, audience against the issued client ID, expiration and nonce. Use the validated subject as the account identity. Never treat an email address alone as a unique account/workspace identifier.
+8. Check the token response's granted scopes. A valid ID token does not imply ChatGPT plan access; `chatgpt.tokens.use.direct` must be present before inference is enabled.
+9. Keep each account/workspace registration separate, retain its issued client ID, validated subject, ID token, granted scopes and tokens. Multiple profiles may share an email address, so never merge them on email alone.
+10. Refresh using the issued client ID, refresh token and same resource. Serialize refresh for each profile and persist the replacement refresh token atomically. On disconnect, revoke the renewable session using the `revocation_endpoint` from OpenID discovery where possible, then clear local tokens.
 
-Reference flow details:
-- OpenAI cookbook: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
-- Host ID and token-sharing overview: https://developers.openai.com/siwc/token-sharing-open-source
+Official protocol references:
+- [Registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+- [Host IDs and token sharing](https://developers.openai.com/siwc/token-sharing-open-source)
+- [Accounts, refresh and revocation](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
+- [Open-source Sign in with ChatGPT cookbook](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt)
+
+## Eligibility and plan limits
+
+OpenAI currently documents ChatGPT-plan usage for open-source clients and locally hosted apps. The current Quickstart/cookbook examples name ChatGPT Plus and Pro for plan usage. The user's ChatGPT Go tier is not listed in those examples, so Go plan usage remains **unconfirmed** until the actual token response grants `chatgpt.tokens.use.direct`. Do not infer eligibility from successful identity sign-in.
+
+The app must show sign-in and plan-sharing as separate states. It must not silently switch to a separately billed API. A user can review and manage app usage in ChatGPT Settings → Usage. ChatGPT-plan limits are controlled by OpenAI; current documentation notes that Plus plan usage across participating apps shares a five-hour allowance rather than providing a separate quota per app.
 
 ## The 101-reviewer model
 
@@ -121,7 +131,7 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 
 ## Failure and usage controls
 
-- Respect OpenAI's current account/model usage limits.
+- Respect OpenAI's current account/model usage limits. ChatGPT-plan usage across multiple apps can share the same plan allowance; do not assume the plugin receives a separate quota.
 - Bound the number of simultaneous specialist requests; provide a setting for a smaller review batch if usage limits are reached.
 - Show which specialist reviews completed, failed, timed out or were skipped.
 - If the account is ineligible, consent is declined, usage is exhausted or the network is unavailable, preserve the local DSP report and mark AI review as unavailable/incomplete.
