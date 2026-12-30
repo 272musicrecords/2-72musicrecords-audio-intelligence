@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://272musicrecords.github.io/audio-intelligence/schemas/chief-result.schema.json",
+  "title": "272MusicRecords Chief Senior Audio Engineer Review Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role_id",
+    "status",
+    "department_lead_role_ids",
+    "completion",
+    "readiness",
+    "summary",
+    "cross_domain_conflicts",
+    "evidence_ids",
+    "limitations"
+  ],
+  "properties": {
+    "role_id": {
+      "const": "CHIEF-001"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "partial"
+      ]
+    },
+    "department_lead_role_ids": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^LEAD-(0[1-9]|10)$"
+      }
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "completed",
+        "failed",
+        "timed_out",
+        "skipped",
+        "insufficient_input"
+      ],
+      "properties": {
+        "total": {
+          "const": 101
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timed_out": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "insufficient_input": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "readiness": {
+      "enum": [
+        "ready_for_engineer_review",
+        "review_required",
+        "not_ready",
+        "insufficient_data"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cross_domain_conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "involved_departments",
+          "resolution"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "involved_departments": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^D(0[1-9]|10)$"
+            }
+          },
+          "resolution": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
