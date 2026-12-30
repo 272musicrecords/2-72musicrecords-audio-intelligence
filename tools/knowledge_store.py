@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -125,12 +126,16 @@ class KnowledgeStore:
             os.chmod(self.path.parent, 0o700)
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self):
         connection = sqlite3.connect(self.path, timeout=10.0, isolation_level=None)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 10000")
-        return connection
+        try:
+            yield connection
+        finally:
+            connection.close()
 
     def _initialize(self) -> None:
         with self._connect() as db:
@@ -301,9 +306,14 @@ class KnowledgeStore:
         sql = f"""
             SELECT knowledge_id, version, title, domain, claim, evidence_ids_json,
                    sources_json, validation_json, approved_by, approved_at_utc, content_sha256
-            FROM knowledge_versions
+            FROM knowledge_versions AS current_version
             WHERE {where}
-            ORDER BY knowledge_id ASC, version DESC
+              AND version = (
+                  SELECT MAX(latest.version)
+                  FROM knowledge_versions AS latest
+                  WHERE latest.knowledge_id = current_version.knowledge_id
+              )
+            ORDER BY knowledge_id ASC
             LIMIT ?
         """
         with self._connect() as db:
