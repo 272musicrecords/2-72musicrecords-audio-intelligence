@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://272musicrecords.github.io/audio-intelligence/schemas/department-result.schema.json",
+  "title": "272MusicRecords Department Lead Review Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role_id",
+    "department_id",
+    "status",
+    "specialist_role_ids",
+    "summary",
+    "accepted_finding_ids",
+    "rejected_findings",
+    "conflicts",
+    "evidence_ids",
+    "limitations"
+  ],
+  "properties": {
+    "role_id": {
+      "type": "string",
+      "pattern": "^LEAD-(0[1-9]|10)$"
+    },
+    "department_id": {
+      "type": "string",
+      "pattern": "^D(0[1-9]|10)$"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "partial",
+        "insufficient_input"
+      ]
+    },
+    "specialist_role_ids": {
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^SPEC-[0-9]{3}$"
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "accepted_finding_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "rejected_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding_id",
+          "origin_role_id",
+          "reason"
+        ],
+        "properties": {
+          "finding_id": {
+            "type": "string"
+          },
+          "origin_role_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "involved_role_ids",
+          "resolution"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "involved_role_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "resolution": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
