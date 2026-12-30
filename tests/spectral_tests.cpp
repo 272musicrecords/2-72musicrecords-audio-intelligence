@@ -112,5 +112,15 @@ int main() {
             "stem comparison propagates non-finite input flag");
     require(!invalid_comparison.frames[0].valid,
             "stem comparison invalidates affected frame");
+
+    auto trailing_invalid = vocal;
+    trailing_invalid.push_back(0.1F);
+    trailing_invalid.push_back(std::numeric_limits<float>::quiet_NaN());
+    const auto trailing_result = aia::analysis::measure_band_energy(
+        trailing_invalid, sr, n, hop, {800.0, 1100.0});
+    require(trailing_result.trailing_sample_count == 2,
+            "unprocessed trailing samples are counted");
+    require(trailing_result.contains_non_finite_samples,
+            "non-finite sample in trailing remainder is still reported");
     std::cout << "All spectral tests passed.\n";
 }
