@@ -44,7 +44,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
         self.assertTrue(all(len(batch["role_ids"]) <= 3 for batch in plan["specialist_batches"]))
 
     def test_vocal_and_beat_make_integration_department_runnable(self):
-        plan = build_review_plan({"vocal_stem", "beat_stem"}, manifest=self.manifest)
+        plan = build_review_plan({"vocal_stem", "beat_stem"}, manifest=self.manifest, alignment_verified=True)
         integration = next(d for d in plan["departments"] if d["department_id"] == "D05")
         self.assertEqual(integration["ready_specialist_count"], 9)
         self.assertEqual(integration["lead_status"], "ready")
