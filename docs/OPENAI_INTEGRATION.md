@@ -6,17 +6,44 @@ Connect the 272MusicRecords Audio Intelligence review system to OpenAI models so
 
 This integration is an AI reasoning and knowledge-retrieval layer. It does not replace the deterministic DSP engine, and it does not turn model output into a measurement.
 
-## Recommended connection
+## Connection options: ChatGPT account or OpenAI API
 
-Use the OpenAI **Responses API** behind a 272MusicRecords-controlled backend service.
+The connection route must match how the product is distributed and operated. Do not assume that a public GitHub repository automatically qualifies for every open-source integration.
 
-- The plugin and local DSP core communicate with our own service contract.
-- The backend service authenticates to OpenAI. The OpenAI API key is stored only as a server-side secret.
-- The backend sends structured analysis evidence and task-specific instructions to the model.
-- The Responses API can use tools such as File Search, web search and function calling. New integrations should use Responses rather than starting with the legacy Chat Completions interface.
-- Keep the OpenAI adapter behind a provider interface so that the analysis engine is not permanently coupled to one AI vendor.
+### Option A — Sign in with ChatGPT for an eligible local open-source app
+
+OpenAI documents a **Sign in with ChatGPT** flow for open-source applications that run locally. When the application is eligible and the user grants the separate plan-usage permission, model requests can use the user's ChatGPT plan through OAuth-issued credentials, without the user creating an API key.
+
+- Show a **Continue with ChatGPT** connection action.
+- Separate account sign-in from permission to use the user's ChatGPT plan.
+- Use PKCE and the documented local callback flow; store tokens only in protected local credential storage.
+- The user must be able to see connection status, granted plan-usage permission, available models and a link to manage usage.
+- This does not grant access to the user's ChatGPT conversations or memories.
+- Plan eligibility and usage limits are determined by OpenAI and the user's account; never promise unlimited or included use.
 
 Official references:
+- Sign in with ChatGPT quickstart: https://developers.openai.com/siwc/quickstart
+- Open-source app integration guide: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
+- OpenAI Sign in with ChatGPT DevKit: https://github.com/openai/sign-in-with-chatgpt-devkit
+
+**License restriction:** The published OpenAI DevKit is under a Noncommercial License. Its code must not be copied, linked or redistributed as part of a business product used for commercial advantage without a separate written agreement. Before relying on that DevKit, confirm the product's distribution and business status and obtain any required permission. This repository being public is not, by itself, proof that the product qualifies.
+
+### Option B — Standard OpenAI API for commercial operation
+
+For a commercial product or service without approved ChatGPT-plan sharing, use the Responses API with an API project owned by 272MusicRecords.
+
+- Keep the API key only in a protected backend secret store; never embed it in the AU binary or expose it to client-side code.
+- The plugin/local analysis core calls a 272MusicRecords service; that service calls OpenAI.
+- API usage is billed separately from a ChatGPT subscription and depends on model, tokens, tools and storage.
+- Apply per-analysis budgets, account-level spend limits, bounded concurrency and usage reporting.
+
+### Product decision
+
+The repository currently documents both routes but has not implemented either. Before coding authentication, confirm whether the first release is strictly a local open-source tool or a commercial 272MusicRecords product/service. Do not copy the DevKit into this commercial repository without written licensing clearance. If commercial use is intended and ChatGPT-plan sharing is not approved, use the standard API route.
+
+For either route, use the OpenAI **Responses API** for model requests and keep the provider adapter separate from the C++ DSP core. Responses supports tools such as File Search, web search and function calling. New integrations should use Responses rather than starting with the legacy Chat Completions interface.
+
+Official API references:
 - Responses API migration and capabilities: https://developers.openai.com/api/docs/guides/migrate-to-responses
 - Tools overview: https://developers.openai.com/api/docs/guides/tools
 - File Search: https://developers.openai.com/api/docs/guides/tools-file-search
@@ -79,7 +106,8 @@ Rejected, uncertain or unverified proposals remain out of the trusted knowledge 
 ## Security and audio privacy
 
 - Never put an OpenAI API key in the AU plugin binary, desktop UI, source repository, public configuration, log output or client-side code.
-- The API key belongs in a backend secret store or protected environment variable. Rotate it if it is exposed.
+- For API-key authentication, keep the key in a protected backend secret store or protected environment variable and rotate it if exposed. For ChatGPT-plan OAuth, keep refresh/access tokens in OS-protected local credential storage and never pass them to the UI layer or logs.
+- Do not copy or redistribute the OpenAI Sign in with ChatGPT DevKit under its Noncommercial License for a commercial business purpose without a separate written agreement.
 - Do not commit `.env` files, API keys, customer audio, unreleased songs, stems or private reports to this public repository.
 - Default behavior: audio is analyzed locally; the AI service receives only the minimum structured metrics and evidence summaries needed for its task.
 - Sending raw audio or stems to an external AI service must be a separate, explicit opt-in with a clear explanation of what is sent and why. It is not part of the default workflow.
@@ -91,7 +119,7 @@ Data policy reference: https://developers.openai.com/api/docs/guides/your-data
 
 ## Cost and availability controls
 
-OpenAI API use is billed separately from a ChatGPT subscription in the normal API-key workflow. Model, token, tool and storage use can incur charges. Therefore:
+Standard API-key use is billed separately from a ChatGPT subscription. Sign in with ChatGPT may let an eligible user use their plan only when OpenAI permits the app and the user explicitly grants plan-usage permission; plan limits still apply. Model, token, tool and storage use can incur charges. Therefore:
 
 - configure a hard per-analysis budget and maximum token/request limits;
 - use bounded concurrency for the 50 specialists;
@@ -102,6 +130,7 @@ OpenAI API use is billed separately from a ChatGPT subscription in the normal AP
 - never claim that all 51 reviews completed unless completion states confirm it.
 
 Billing reference: https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
+Sign in with ChatGPT plan-use reference: https://learn.chatgpt.com/docs/sign-in-with-chatgpt
 
 ## Failure handling
 
@@ -123,4 +152,4 @@ A model outage must not crash Logic Pro, interrupt audio playback or alter the s
 
 ## Implementation status
 
-This document defines the integration design only. The backend service, Responses API adapter, retrieval index, 51-agent orchestration, approval workflow and UI controls are **not implemented yet**. They must be delivered and tested as separate milestones before the product is described as ChatGPT-connected.
+This document defines the integration design only. The ChatGPT sign-in/API authentication, Responses API adapter, retrieval index, 51-agent orchestration, approval workflow and UI controls are **not implemented yet**. They must be delivered and tested as separate milestones before the product is described as ChatGPT-connected.
