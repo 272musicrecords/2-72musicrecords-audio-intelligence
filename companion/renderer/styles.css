@@ -326,6 +326,13 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 .pill.bad { border-color: #682b3d; color: #e59aa9; background: #261119; }
 
 @media (max-width: 1180px) {
+  .workspace-bar { gap: 8px; padding-inline: 12px; }
+  .workspace-heading { flex: 1 1 auto; }
+  .mode-strip { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .mode-tab { padding-inline: 8px; font-size: 10px; }
+  .workspace-actions { flex: 0 1 auto; gap: 6px; }
+  .workspace-actions .account-summary { display: none; }
+  .project-control { width: 150px; min-width: 125px; }
   .top-instruments, .mid-instruments, .bottom-instruments { grid-template-columns: minmax(0, 1fr); }
   .top-instruments > .instrument { min-height: 225px; }
   .mid-instruments > .instrument { min-height: 200px; }
