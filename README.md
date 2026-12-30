@@ -72,3 +72,11 @@ The integration is restricted to personal, noncommercial use under the OpenAI Si
 6. No API credentials, customer audio or private reports in this public repository.
 
 See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+
+## Analyzer UI preview
+
+The following image is the approved visual direction for the MeterLab-inspired 272MusicRecords Analyzer workspace. It is a **design preview only**; displayed readings and charts are illustrative and are not measurements from an actual audio session.
+
+![272MusicRecords Audio Intelligence — Analyzer UI design preview](docs/assets/analyzer-social-preview.svg)
+
+See [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md) for layout, behavior, data-integrity and implementation requirements.
