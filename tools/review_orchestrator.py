@@ -141,6 +141,10 @@ def validate_specialist_result(
     if result.get("department_id") != specialist_roles[role_id]:
         raise ReviewContractError("Specialist result references the wrong department.")
 
+    if not isinstance(result.get("summary"), str) or not result["summary"].strip():
+        raise ReviewContractError("Specialist result needs a non-empty summary.")
+    if not isinstance(result.get("limitations"), list):
+        raise ReviewContractError("Specialist result needs a limitations list.")
     status = result.get("status")
     if status not in VALID_STATUSES:
         raise ReviewContractError("Unsupported specialist status.")
@@ -151,6 +155,8 @@ def validate_specialist_result(
         raise ReviewContractError("A finding status requires at least one finding.")
     if status != "finding" and findings:
         raise ReviewContractError("Only a finding status may contain findings.")
+    if status == "insufficient_input" and not result.get("missing_inputs"):
+        raise ReviewContractError("insufficient_input requires an explicit missing_inputs list.")
 
     known_evidence = set(evidence_ids)
     result_evidence = result.get("evidence_ids", [])
@@ -246,6 +252,18 @@ def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | Non
         raise ReviewContractError("Chief review must account for all ten department leads.")
     if result.get("status") not in {"completed", "partial"}:
         raise ReviewContractError("Unsupported Chief review status.")
+    completion = result.get("completion")
+    if not isinstance(completion, dict) or completion.get("total") != 101:
+        raise ReviewContractError("Chief review must provide completion counts for all 101 contexts.")
+    count_keys = ("completed", "failed", "timed_out", "skipped", "insufficient_input")
+    counts = [completion.get(key) for key in count_keys]
+    if any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in counts):
+        raise ReviewContractError("Chief completion counts must be non-negative integers.")
+    if sum(counts) != 101:
+        raise ReviewContractError("Chief completion counts must add up to 101.")
+    complete = completion["completed"] == 101
+    if (result["status"] == "completed") != complete:
+        raise ReviewContractError("Chief status must be partial unless all 101 contexts completed.")
 
 
 def summarize_review_completion(
