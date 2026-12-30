@@ -59,7 +59,9 @@
           "description",
           "evidence_ids",
           "limitations",
-          "validation_step"
+          "validation_step",
+          "severity",
+          "confidence"
         ],
         "properties": {
           "finding_id": {
@@ -267,6 +269,25 @@
         "properties": {
           "findings": {
             "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "no_finding"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_ids": {
+            "minItems": 1
           }
         }
       }
