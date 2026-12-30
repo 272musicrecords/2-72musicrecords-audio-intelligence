@@ -20,16 +20,21 @@ Implemented foundations:
 - CMake build with warnings treated as errors.
 - Automated C++ tests and GitHub Actions matrix for Linux and macOS.
 - Strict JSON Schema for reports and documentation for the algorithm limits.
+- OpenAI/ChatGPT integration architecture documented; no live API connection exists yet.
 
 Not yet implemented:
 - AU plugin wrapper and Logic Pro integration.
 - Audio file/session ingestion and stereo analysis.
 - True-peak, LUFS, phase/mono and full mastering analysis.
 - Calibrated masking detection, listening/perceptual analysis and recommendations.
+- Backend OpenAI Responses API adapter, knowledge retrieval and approval workflow.
 - Live orchestration of the 51 Senior Audio Engineer instances.
 
 ## Expert review architecture
 Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile disagreements and issue the final report.
+
+## OpenAI / ChatGPT knowledge connection
+The planned integration uses a secure backend connection to OpenAI models, retrieval from a curated knowledge base and a controlled approval process for reusable project knowledge. The AI layer interprets evidence from the DSP core; it does not invent measurements or automatically retrain itself. Raw audio is not sent by default. See [OpenAI integration design](docs/OPENAI_INTEGRATION.md).
 
 ## Quality commitments
 1. Never invent measurements, timestamps, plugin capabilities or listening observations.
@@ -37,5 +42,6 @@ Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialis
 3. A numeric recommendation must be supported by evidence and validated in listening.
 4. A feature is not complete until automated tests and reference-audio validation pass.
 5. No release claim until AU loading, stability and behavior are verified in Logic Pro on Apple Silicon.
+6. No API credentials, customer audio or private reports in this public repository.
 
-See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [OpenAI integration design](docs/OPENAI_INTEGRATION.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
