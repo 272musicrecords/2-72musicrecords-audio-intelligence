@@ -29,5 +29,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --parallel
+      - name: Validate report schema JSON
+        run: python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
       - name: Test
         run: ctest --test-dir build --output-on-failure
