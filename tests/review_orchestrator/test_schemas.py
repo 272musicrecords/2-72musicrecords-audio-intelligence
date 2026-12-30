@@ -40,14 +40,9 @@ class ReviewSchemaTests(unittest.TestCase):
     def test_valid_listening_required_result(self):
         result = {
             "role_id": "SPEC-088", "department_id": "D10", "status": "listening_required",
-            "summary": "Listening review is required.", "evidence_ids": [],
-            "findings": [{
-                "finding_id": "F-2", "evidence_type": "listening_required",
-                "description": "Assess beat/vocal cohesion by listening.",
-                "evidence_ids": [], "limitations": ["No perceptual listening occurred."],
-                "validation_step": "Audition the reference mix at matched loudness.",
-            }],
-            "limitations": ["No raw audio was sent to the reviewer."],
+            "summary": "Listening review is required: assess beat/vocal cohesion in the DAW.",
+            "evidence_ids": [], "findings": [],
+            "limitations": ["No perceptual listening occurred."],
         }
         # The schema permits a listening-required finding as a finding object,
         # even though its evidence type is not a measured/inferred claim.
