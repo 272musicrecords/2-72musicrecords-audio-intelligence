@@ -241,7 +241,7 @@ def validate_department_result(result: dict[str, Any], department: dict[str, Any
         review = item.get("review_status")
         if execution not in allowed_execution or review not in allowed_review:
             raise ReviewContractError("Specialist completion record contains an unsupported status.")
-        if execution == "completed" and review in {"not_returned", "insufficient_input"}:
+        if execution == "completed" and review == "not_returned":
             raise ReviewContractError("Completed specialist execution must contain a valid review result.")
         if execution != "completed" and execution != "insufficient_input" and review != "not_returned":
             raise ReviewContractError("Failed/skipped specialist executions cannot claim a review result.")
