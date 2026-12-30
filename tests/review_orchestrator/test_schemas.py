@@ -1,0 +1,107 @@
+import json
+import unittest
+from pathlib import Path
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_DIR = ROOT / "schemas"
+
+
+def load_schema(name):
+    schema = json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+class ReviewSchemaTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.specialist = load_schema("reviewer-result.schema.json")
+        cls.evidence = load_schema("evidence-package.schema.json")
+        cls.department = load_schema("department-result.schema.json")
+        cls.chief = load_schema("chief-result.schema.json")
+        cls.knowledge = load_schema("knowledge-proposal.schema.json")
+
+    def test_measured_finding_requires_evidence(self):
+        result = {
+            "role_id": "SPEC-001", "department_id": "D01", "status": "finding",
+            "summary": "A test finding.", "evidence_ids": [],
+            "findings": [{
+                "finding_id": "F-1", "evidence_type": "measured",
+                "description": "A measured claim.", "evidence_ids": [],
+                "limitations": [], "validation_step": "Check the meter.",
+            }],
+            "limitations": [],
+        }
+        self.assertTrue(list(self.specialist.iter_errors(result)))
+
+    def test_valid_listening_required_result(self):
+        result = {
+            "role_id": "SPEC-088", "department_id": "D10", "status": "listening_required",
+            "summary": "Listening review is required.", "evidence_ids": [],
+            "findings": [{
+                "finding_id": "F-2", "evidence_type": "listening_required",
+                "description": "Assess beat/vocal cohesion by listening.",
+                "evidence_ids": [], "limitations": ["No perceptual listening occurred."],
+                "validation_step": "Audition the reference mix at matched loudness.",
+            }],
+            "limitations": ["No raw audio was sent to the reviewer."],
+        }
+        # The schema permits a listening-required finding as a finding object,
+        # even though its evidence type is not a measured/inferred claim.
+        self.assertFalse(list(self.specialist.iter_errors(result)))
+
+    def test_valid_evidence_package(self):
+        package = {
+            "schema_version": "1.0.0", "analysis_id": "A-001",
+            "engine": {"name": "272MusicRecords Audio Intelligence DSP Core", "version": "0.1.0"},
+            "audio_inputs": [{
+                "input_id": "mix-1", "role": "full_mix", "sample_rate_hz": 48000,
+                "channels": 2, "duration_seconds": 30.0,
+            }],
+            "available_inputs": ["full_mix"],
+            "alignment": {"status": "not_applicable"},
+            "evidence_items": [{
+                "evidence_id": "E-1", "domain": "signal_integrity", "metric": "sample_peak",
+                "evidence_type": "measured", "value": 0.9, "unit": "linear",
+                "method": "sample scan", "valid": True, "limitations": [],
+            }],
+        }
+        self.assertFalse(list(self.evidence.iter_errors(package)))
+
+    def test_invalid_evidence_package_rejects_missing_metric_value(self):
+        package = {
+            "schema_version": "1.0.0", "analysis_id": "A-002",
+            "engine": {"name": "272MusicRecords Audio Intelligence DSP Core", "version": "0.1.0"},
+            "audio_inputs": [{
+                "input_id": "mix-1", "role": "full_mix", "sample_rate_hz": 48000,
+                "channels": 2, "duration_seconds": 30.0,
+            }],
+            "available_inputs": ["full_mix"],
+            "alignment": {"status": "not_applicable"},
+            "evidence_items": [{
+                "evidence_id": "E-1", "domain": "signal_integrity", "metric": "sample_peak",
+                "evidence_type": "measured", "method": "sample scan", "valid": True, "limitations": [],
+            }],
+        }
+        self.assertTrue(list(self.evidence.iter_errors(package)))
+
+    def test_approved_knowledge_requires_validation_and_attribution(self):
+        proposal = {
+            "proposal_id": "K-1", "title": "Validated note", "claim": "Claim with evidence.",
+            "domain": "vocal", "status": "approved", "evidence_ids": ["E-1"],
+            "sources": [{
+                "title": "Official manual", "url": "https://example.com/manual",
+                "retrieved_at_utc": "2026-12-30T12:00:00Z", "source_type": "official_manual",
+            }],
+            "validation": {"test_required": True, "test_status": "not_run", "notes": "Pending"},
+            "created_at_utc": "2026-12-30T12:00:00Z", "reviewed_at_utc": "2026-12-30T13:00:00Z",
+            "approved_by": "maintainer", "version": 1,
+        }
+        self.assertTrue(list(self.knowledge.iter_errors(proposal)))
+
+
+if __name__ == "__main__":
+    unittest.main()
