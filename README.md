@@ -20,7 +20,10 @@ Implemented foundations:
 - Time-aligned beat/vocal band-energy comparison (requires the caller to confirm alignment).
 - CMake build with warnings treated as errors.
 - Automated C++ tests and GitHub Actions matrix for Linux and macOS.
-- Strict JSON Schema for reports and documentation for the algorithm limits.
+- Strict JSON Schemas for analysis reports, immutable DSP evidence packages, specialist/department/Chief results and approved-knowledge proposals.
+- Machine-readable hierarchy of 101 review contexts: one Chief, ten department leads and 90 specialists.
+- Python review planner with source-input gating, bounded specialist batches and evidence-reference validation.
+- Specialist, department-lead and Chief prompt contracts.
 - Private local Sign in with ChatGPT architecture documented; no live sign-in or AI connection exists yet.
 
 Not yet implemented:
@@ -29,10 +32,30 @@ Not yet implemented:
 - True-peak, LUFS, phase/mono and full mastering analysis.
 - Calibrated masking detection, listening/perceptual analysis and recommendations.
 - Local ChatGPT companion, OAuth sign-in, secure IPC and local knowledge index.
-- Live orchestration of the 101 Senior Audio Engineer review contexts.
+- Live Responses API execution of the 101 Senior Audio Engineer review contexts and report generation.
 
 ## Expert review architecture
 Planned orchestration: **101 review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances.** The 90 specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile conflicts and issue the final report.
+
+
+## Review-plan CLI (implemented; no AI requests)
+
+The planner creates a traceable execution plan from the inputs that actually exist. It does **not** call ChatGPT and does not claim that a review was executed.
+
+```bash
+PYTHONPATH=tools python3 tools/review_orchestrator.py \
+  --inputs full_mix vocal_stem beat_stem \
+  --max-concurrency 3 \
+  --output review-plan.json
+```
+
+Allowed input labels are `full_mix`, `vocal_stem`, `beat_stem` and `instrument_stem`. A role whose required source is missing is retained as `insufficient_input`; it is not silently omitted. Specialist jobs are divided into bounded batches. Department leads run after their nine specialist records, and the Chief runs after the ten department records.
+
+The result validator rejects unknown role IDs, invented evidence IDs, evidence-free measured/inferred claims and recommendations that are not explicitly manual-only. Run its tests with:
+
+```bash
+PYTHONPATH=tools python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
+```
 
 ## Private local ChatGPT connection
 The selected design is OpenAI Sign in with ChatGPT for a locally running personal application. With explicit permission and an eligible account, the app can use the user's ChatGPT plan for Responses API requests without a separate API key. The connection does not provide access to ChatGPT conversations or memories. Current OpenAI setup examples name Plus and Pro for plan usage; Go eligibility remains unconfirmed and must be checked in the actual authorization flow.
