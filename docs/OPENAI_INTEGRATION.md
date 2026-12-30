@@ -143,4 +143,4 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 
 ## Implementation status
 
-This is the selected design for the user's stated private, local, noncommercial use. The local sign-in client, OAuth flow, companion process, AU IPC, knowledge index, 51-reviewer orchestration and approval workflow are **not implemented yet**. They must be delivered and tested before the project is described as ChatGPT-connected.
+This is the selected design for the user's stated private, local, noncommercial use. The local sign-in client, OAuth flow, companion process, AU IPC, knowledge index, 101-reviewer orchestration and approval workflow are **not implemented yet**. They must be delivered and tested before the project is described as ChatGPT-connected.
