@@ -27,6 +27,7 @@ Provider = Callable[[dict[str, Any]], dict[str, Any] | Awaitable[dict[str, Any]]
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "prompts"
 ALLOWED_INPUTS = {"full_mix", "vocal_stem", "beat_stem", "instrument_stem"}
+ALLOWED_AUDIO_ROLES = ALLOWED_INPUTS | {"other_stem"}
 EXECUTION_STATES = {"completed", "failed", "timed_out", "skipped", "insufficient_input"}
 
 
@@ -59,8 +60,10 @@ def validate_evidence_package(
         input_id, role = item.get("input_id"), item.get("role")
         if not isinstance(input_id, str) or not input_id or input_id in input_ids:
             raise ReviewContractError("Audio input IDs must be non-empty and unique.")
-        if role not in ALLOWED_INPUTS:
-            raise ReviewContractError("Audio input role is not supported by the review planner.")
+        if role not in ALLOWED_AUDIO_ROLES:
+            raise ReviewContractError("Audio input role is not supported by the evidence contract.")
+        if role in ALLOWED_INPUTS:
+            actual_roles.add(role)
         if not isinstance(item.get("sample_rate_hz"), int) or item["sample_rate_hz"] <= 0:
             raise ReviewContractError("Audio input sample rates must be positive integers.")
         if not isinstance(item.get("channels"), int) or item["channels"] < 1:
@@ -69,7 +72,6 @@ def validate_evidence_package(
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0:
             raise ReviewContractError("Audio input durations must be finite and positive.")
         input_ids.add(input_id)
-        actual_roles.add(role)
 
     declared_roles = package.get("available_inputs")
     if not isinstance(declared_roles, list) or len(declared_roles) != len(set(declared_roles)) or set(declared_roles) != actual_roles:
@@ -244,8 +246,12 @@ async def run_review_team(
     async def execute_specialist(department: dict[str, Any], role: dict[str, Any]) -> None:
         role_id = role["role_id"]
         planned = plan_states[role_id]
-        if planned["status"] == "insufficient_input":
+        scoped_package = _evidence_for_department(evidence_package, department)
+        missing_evidence = not scoped_package["evidence_items"]
+        if planned["status"] == "insufficient_input" or missing_evidence:
             missing = planned.get("missing_inputs", [])
+            if missing_evidence:
+                missing = [*missing, "valid_evidence_in_department_domains"]
             result = {
                 "role_id": role_id,
                 "department_id": department["department_id"],
@@ -260,7 +266,7 @@ async def run_review_team(
             role_states[role_id] = _safe_state(role_id, "insufficient_input", "specialist", missing_inputs=missing)
             return
 
-        scope_evidence = _evidence_for_department(evidence_package, department)
+        scope_evidence = scoped_package
         request = {
             "phase": "specialist",
             "role": role,
