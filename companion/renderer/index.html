@@ -208,7 +208,7 @@
                 <div class="meter-wells" role="img" aria-label="Keine Pegel-Balkenanzeige; reale Peak- und RMS-Messwerte erscheinen je Kanal rechts">
                   <div class="meter-well"><span></span></div>
                   <div class="meter-well"><span></span></div>
-                  <small>Kanäle unbekannt</small>
+                  <small id="meter-channel-label">Messwerte je Kanal</small>
                 </div>
                 <div class="peak-readouts" id="peak-readouts" aria-live="polite">
                   <div class="channel-readout-placeholder">Noch keine Kanal-Messwerte</div>
@@ -319,8 +319,8 @@
               <dl class="measurement-list">
                 <div><dt>Integrated Loudness <small>LUFS-I</small></dt><dd>Nicht implementiert</dd></div>
                 <div><dt>True Peak <small>dBTP</small></dt><dd>Nicht implementiert</dd></div>
-                <div><dt>Sample Peak <small>dBFS</small></dt><dd>Keine Daten</dd></div>
-                <div><dt>RMS <small>dBFS</small></dt><dd>Keine Daten</dd></div>
+                <div><dt>Sample Peak <small>dBFS</small></dt><dd id="sample-peak-summary">Keine Daten</dd></div>
+                <div><dt>RMS <small>dBFS</small></dt><dd id="rms-summary">Keine Daten</dd></div>
                 <div><dt>Loudness Range <small>LU</small></dt><dd>Nicht implementiert</dd></div>
                 <div><dt>Stereo Width <small>%</small></dt><dd>Nicht implementiert</dd></div>
                 <div><dt>Correlation <small>ratio</small></dt><dd>Nicht implementiert</dd></div>

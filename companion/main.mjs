@@ -25,6 +25,7 @@ let socketPath;
 let descriptorPath;
 let activeReview;
 let reviewBusy = false;
+let audioImportBusy = false;
 let quitting = false;
 let currentState = {
   session: { status: "disconnected", sharing: false },
@@ -361,6 +362,7 @@ function validateAudioReport(report) {
       report.analysis_type !== "sample_peak_rms") throw new Error("Unbekanntes Audio-Report-Format.");
   const source = report.source;
   if (!source || typeof source.file_name !== "string" ||
+      !["pcm_integer", "ieee_float"].includes(source.encoding) ||
       !Number.isSafeInteger(source.sample_rate_hz) || source.sample_rate_hz < 1 ||
       !Number.isSafeInteger(source.channel_count) || source.channel_count < 1 || source.channel_count > 8 ||
       !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
@@ -451,16 +453,23 @@ function installIpc() {
   };
   handle("get-state", () => structuredClone(currentState));
   handle("import-audio", async () => {
-    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
-    const selection = await dialog.showOpenDialog(mainWindow, {
-      title: "WAV-Datei für lokale Analyse auswählen",
-      properties: ["openFile"],
-      filters: [{ name: "WAV-Audiodateien", extensions: ["wav", "wave"] }],
-    });
-    if (selection.canceled || selection.filePaths.length !== 1) return { cancelled: true };
-    const selectedPath = selection.filePaths[0];
-    if (!/\.(?:wav|wave)$/i.test(selectedPath)) throw new Error("Bitte wähle eine WAV-Datei aus.");
-    return analyzeWavLocally(selectedPath);
+    if (currentState.accountBusy || reviewBusy || audioImportBusy) {
+      throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
+    }
+    audioImportBusy = true;
+    try {
+      const selection = await dialog.showOpenDialog(mainWindow, {
+        title: "WAV-Datei für lokale Analyse auswählen",
+        properties: ["openFile"],
+        filters: [{ name: "WAV-Audiodateien", extensions: ["wav", "wave"] }],
+      });
+      if (selection.canceled || selection.filePaths.length !== 1) return { cancelled: true };
+      const selectedPath = selection.filePaths[0];
+      if (!/\.(?:wav|wave)$/i.test(selectedPath)) throw new Error("Bitte wähle eine WAV-Datei aus.");
+      return await analyzeWavLocally(selectedPath);
+    } finally {
+      audioImportBusy = false;
+    }
   });
   const performSignIn = async (reconsent) => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");

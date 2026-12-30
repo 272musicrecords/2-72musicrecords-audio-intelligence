@@ -6,6 +6,7 @@ const refreshModels = byId("refresh-models");
 const modelSelect = byId("model");
 const pageTitle = byId("page-title");
 const analyzerModes = byId("analyzer-modes");
+const importWavButton = byId("import-wav");
 let state = null;
 
 const viewTitles = {
@@ -49,6 +50,63 @@ function activateView(name) {
 document.querySelectorAll("[data-view-target]").forEach((item) => {
   item.addEventListener("click", () => activateView(item.dataset.viewTarget));
 });
+
+
+function renderAudioReport(report) {
+  const source = report.source;
+  const duration = source.duration_seconds < 60
+    ? source.duration_seconds.toFixed(2) + " s"
+    : Math.floor(source.duration_seconds / 60) + " min " + Math.round(source.duration_seconds % 60) + " s";
+  const encoding = source.encoding === "ieee_float" ? "Float" : "PCM";
+  byId("audio-source-name").textContent = source.file_name;
+  byId("audio-source-details").textContent =
+    encoding + " " + source.bits_per_sample + "-Bit · " +
+    source.sample_rate_hz.toLocaleString("de-DE") + " Hz · " +
+    source.channel_count + " Kanal/Kanäle · " + duration + " · lokal gemessen";
+  byId("audio-import-status").textContent = report.channels.some((channel) => channel.non_finite_sample_count > 0)
+    ? "Messung · Samples prüfen"
+    : "Analyse abgeschlossen";
+  byId("peak-status").textContent = "Sample Peak / RMS";
+  byId("peak-footnote").textContent =
+    "Sample Peak und ungewichteter RMS · " + source.frame_count.toLocaleString("de-DE") +
+    " Samples je Kanal · kein True-Peak- oder LUFS-Ergebnis";
+  byId("meter-channel-label").textContent = "Messwerte je Kanal rechts";
+  byId("sample-peak-summary").textContent = "Je Kanal oben";
+  byId("rms-summary").textContent = "Je Kanal oben";
+
+  const list = byId("peak-readouts");
+  list.replaceChildren();
+  for (const channel of report.channels) {
+    const card = document.createElement("div");
+    card.className = "channel-readout";
+    const title = document.createElement("strong");
+    title.className = "channel-readout-title";
+    title.textContent = "KANAL " + channel.channel;
+    card.append(title);
+
+    for (const [label, value] of [
+      ["Peak", channel.sample_peak_dbfs],
+      ["RMS", channel.rms_dbfs],
+    ]) {
+      const row = document.createElement("div");
+      row.className = "channel-metric";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const reading = document.createElement("strong");
+      reading.textContent = value.toFixed(2) + " dBFS";
+      row.append(name, reading);
+      card.append(row);
+    }
+    if (channel.non_finite_sample_count > 0) {
+      const warning = document.createElement("small");
+      warning.className = "channel-readout-note";
+      warning.textContent = channel.non_finite_sample_count.toLocaleString("de-DE") +
+        " nicht-endliche Samples ausgeschlossen";
+      card.append(warning);
+    }
+    list.append(card);
+  }
+}
 
 function render(next) {
   if (!next || typeof next !== "object") return;
@@ -163,6 +221,27 @@ function callPreload(method, ...args) {
   }
   return action(...args);
 }
+
+importWavButton.addEventListener("click", () => run(async () => {
+  importWavButton.disabled = true;
+  importWavButton.textContent = "Analysiere lokal …";
+  byId("audio-import-status").textContent = "Analyse läuft …";
+  try {
+    const report = await callPreload("importAudio");
+    if (report?.cancelled) {
+      byId("audio-import-status").textContent = "Auswahl abgebrochen";
+      return;
+    }
+    renderAudioReport(report);
+    byId("notice").textContent = "";
+  } catch (error) {
+    byId("audio-import-status").textContent = "Analyse fehlgeschlagen";
+    throw error;
+  } finally {
+    importWavButton.disabled = false;
+    importWavButton.textContent = "WAV-Datei analysieren";
+  }
+}));
 
 signIn.addEventListener("click", () => run(() => callPreload("signIn")));
 enablePlan.addEventListener("click", () => run(() => callPreload("enablePlanUsage")));
