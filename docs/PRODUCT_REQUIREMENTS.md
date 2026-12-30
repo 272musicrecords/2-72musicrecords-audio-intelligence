@@ -43,7 +43,7 @@ OpenAI's current cookbook example names Plus and Pro for ChatGPT-plan usage; eli
 
 The OpenAI Sign in with ChatGPT DevKit is licensed for noncommercial purposes such as personal learning, experimentation and development. This project configuration must remain private and noncommercial. Any later business/client/paid use requires a licensing and integration review before changing the intended use.
 
-The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
+The AI layer supports 101 distinct Senior Audio Engineer review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances (nine specialists per department). The 90 specialist scopes are maintained in `docs/EXPERT_REVIEW_ROLES.md`.
 
 ## 6. Knowledge and controlled learning
 The AI layer may retrieve verified technical information from a local approved project knowledge library and current primary sources when available. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
@@ -65,7 +65,7 @@ Every finding should contain:
 - Validation step for the engineer.
 - Evidence IDs and, for retrieved external claims, source title, URL and retrieval date.
 
-The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete.
+The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete. The report must show the 101-context completion state by specialist, department lead and Chief review.
 
 ## 8. User experience
 - Analyze the full selected material before producing the final report.
