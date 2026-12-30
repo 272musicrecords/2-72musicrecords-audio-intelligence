@@ -68,7 +68,8 @@ class ReviewOrchestratorTests(unittest.TestCase):
     def test_valid_specialist_result(self):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
-            "status": "finding", "evidence_ids": ["ev.sample_peak"],
+            "status": "finding", "summary": "One measured sample-peak finding.", "limitations": [],
+            "evidence_ids": ["ev.sample_peak"],
             "findings": [{
                 "finding_id": "F-001", "evidence_type": "measured",
                 "description": "Sample peak exceeds the configured review threshold.",
@@ -82,7 +83,8 @@ class ReviewOrchestratorTests(unittest.TestCase):
     def test_unknown_evidence_is_rejected(self):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
-            "status": "finding", "evidence_ids": ["ev.not-real"],
+            "status": "finding", "summary": "Unsupported claim.", "limitations": [],
+            "evidence_ids": ["ev.not-real"],
             "findings": [{
                 "finding_id": "F-002", "evidence_type": "measured",
                 "description": "Unsupported claim.", "evidence_ids": ["ev.not-real"],
@@ -95,7 +97,8 @@ class ReviewOrchestratorTests(unittest.TestCase):
     def test_measured_finding_without_evidence_is_rejected(self):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
-            "status": "finding", "evidence_ids": [],
+            "status": "finding", "summary": "Evidence-free claim.", "limitations": [],
+            "evidence_ids": [],
             "findings": [{
                 "finding_id": "F-003", "evidence_type": "measured",
                 "description": "Evidence-free claim.", "evidence_ids": [],
@@ -140,9 +143,14 @@ class ReviewOrchestratorTests(unittest.TestCase):
         result = {
             "role_id": self.manifest["chief"]["role_id"], "status": "completed",
             "department_lead_role_ids": [department["lead"]["role_id"] for department in self.departments],
+            "completion": {"total": 101, "completed": 101, "failed": 0, "timed_out": 0, "skipped": 0, "insufficient_input": 0},
         }
         validate_chief_result(result, self.manifest)
         result["department_lead_role_ids"].pop()
+        with self.assertRaises(ReviewContractError):
+            validate_chief_result(result, self.manifest)
+        result["department_lead_role_ids"] = [department["lead"]["role_id"] for department in self.departments]
+        result["completion"]["skipped"] = 1
         with self.assertRaises(ReviewContractError):
             validate_chief_result(result, self.manifest)
 
