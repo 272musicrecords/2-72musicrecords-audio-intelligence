@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -39,13 +39,13 @@ def _valid_timestamp(value: Any) -> bool:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return False
-    return parsed.tzinfo is not None
+    return parsed.tzinfo is not None and parsed.utcoffset() == timedelta(0)
 
 
 def _required_text(value: Any, field: str, max_length: int = 4000) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > max_length:
         raise KnowledgeStoreError(f"{field} must be a non-empty string no longer than {max_length} characters.")
-    if any(ord(char) < 32 and char not in "\\t\\n\\r" for char in value):
+    if any(ord(char) < 32 and char not in "\t\n\r" for char in value):
         raise KnowledgeStoreError(f"{field} contains unsupported control characters.")
     return value.strip()
 
@@ -66,8 +66,8 @@ def validate_proposal(payload: dict[str, Any]) -> dict[str, Any]:
     if not _valid_timestamp(created):
         raise KnowledgeStoreError("created_at_utc must be an ISO 8601 timestamp with timezone.")
     evidence_ids = proposal.get("evidence_ids")
-    if not isinstance(evidence_ids, list) or any(not isinstance(item, str) or not item for item in evidence_ids):
-        raise KnowledgeStoreError("evidence_ids must be an array of non-empty IDs.")
+    if not isinstance(evidence_ids, list) or not evidence_ids or any(not isinstance(item, str) or not item for item in evidence_ids):
+        raise KnowledgeStoreError("evidence_ids must be a non-empty array of non-empty IDs.")
     if len(evidence_ids) != len(set(evidence_ids)):
         raise KnowledgeStoreError("evidence_ids must be unique.")
     sources = proposal.get("sources")
@@ -88,12 +88,15 @@ def validate_proposal(payload: dict[str, Any]) -> dict[str, Any]:
         source_type = source.get("source_type")
         if source_type not in _SOURCE_TYPES:
             raise KnowledgeStoreError("Source type is not supported.")
+        excerpt = source.get("excerpt_or_reference", "")
+        if not isinstance(excerpt, str) or len(excerpt) > 4000:
+            raise KnowledgeStoreError("Source excerpt_or_reference must be a string of at most 4000 characters.")
         normalized_sources.append({
             "title": title,
             "url": url,
             "retrieved_at_utc": retrieved,
             "source_type": source_type,
-            "excerpt_or_reference": source.get("excerpt_or_reference", ""),
+            "excerpt_or_reference": excerpt,
         })
     validation = proposal.get("validation")
     if not isinstance(validation, dict) or set(validation) - {"test_required", "test_status", "test_reference", "notes"}:
@@ -106,12 +109,20 @@ def validate_proposal(payload: dict[str, Any]) -> dict[str, Any]:
         raise KnowledgeStoreError("A required test must be not_run, passed or failed.")
     if not validation["test_required"] and validation["test_status"] != "not_applicable":
         raise KnowledgeStoreError("A proposal without required tests must use not_applicable.")
+    test_reference = validation.get("test_reference", "")
+    notes = validation.get("notes", "")
+    if not isinstance(test_reference, str) or len(test_reference) > 1000:
+        raise KnowledgeStoreError("validation.test_reference must be a string of at most 1000 characters.")
+    if not isinstance(notes, str) or len(notes) > 4000:
+        raise KnowledgeStoreError("validation.notes must be a string of at most 4000 characters.")
+    if validation["test_required"] and validation["test_status"] == "passed" and not test_reference.strip():
+        raise KnowledgeStoreError("A passed required test must include a test_reference.")
     proposal["sources"] = normalized_sources
     proposal["validation"] = {
         "test_required": validation["test_required"],
         "test_status": validation["test_status"],
-        "test_reference": validation.get("test_reference", ""),
-        "notes": validation.get("notes", ""),
+        "test_reference": test_reference,
+        "notes": notes,
     }
     return proposal
 
