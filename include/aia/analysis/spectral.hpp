@@ -3,7 +3,7 @@
 #include <span>
 #include <vector>
 namespace aia::analysis {
-enum class BandAnalysisError { none, invalid_sample_rate, invalid_frame_size, invalid_hop_size, invalid_frequency_band, insufficient_samples };
+enum class BandAnalysisError { none, invalid_sample_rate, invalid_frame_size, invalid_hop_size, invalid_frequency_band, frequency_resolution_too_low, insufficient_samples, mismatched_input_lengths };
 struct FrequencyBand { double low_hz{0.0}; double high_hz{0.0}; };
 struct BandEnergyFrame {
     std::size_t start_sample{0};
