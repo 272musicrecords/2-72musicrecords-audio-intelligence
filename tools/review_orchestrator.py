@@ -156,8 +156,12 @@ def validate_specialist_result(
         raise ReviewContractError("A finding status requires at least one finding.")
     if status != "finding" and findings:
         raise ReviewContractError("Only a finding status may contain findings.")
-    if status == "insufficient_input" and not result.get("missing_inputs"):
-        raise ReviewContractError("insufficient_input requires an explicit missing_inputs list.")
+    if status == "insufficient_input":
+        missing_inputs = result.get("missing_inputs")
+        if not isinstance(missing_inputs, list) or not missing_inputs or any(not isinstance(item, str) or not item for item in missing_inputs):
+            raise ReviewContractError("insufficient_input requires a non-empty missing_inputs list.")
+    if status == "listening_required" and not result["limitations"]:
+        raise ReviewContractError("listening_required must explain its listening limitations.")
 
     known_evidence = set(evidence_ids)
     result_evidence = result.get("evidence_ids", [])
@@ -174,11 +178,15 @@ def validate_specialist_result(
         if valid_evidence_ids is not None and not set(result_evidence).intersection(set(valid_evidence_ids)):
             raise ReviewContractError("no_finding requires at least one valid measured evidence item.")
 
+    finding_ids: set[str] = set()
     for finding in findings:
         if not isinstance(finding, dict):
             raise ReviewContractError("Each finding must be an object.")
         if not isinstance(finding.get("finding_id"), str) or not finding["finding_id"].strip():
             raise ReviewContractError("Each finding needs a stable finding_id.")
+        if finding["finding_id"] in finding_ids:
+            raise ReviewContractError("Finding IDs must be unique within a specialist result.")
+        finding_ids.add(finding["finding_id"])
         if not isinstance(finding.get("description"), str) or not finding["description"].strip():
             raise ReviewContractError("Each finding needs a non-empty description.")
         if not isinstance(finding.get("limitations"), list) or not isinstance(finding.get("validation_step"), str) or not finding["validation_step"].strip():
@@ -232,7 +240,12 @@ def validate_specialist_result(
                     raise ReviewContractError("Recommendation setting values must be finite.")
 
 
-def validate_department_result(result: dict[str, Any], department: dict[str, Any], specialist_results: list[dict[str, Any]]) -> None:
+def validate_department_result(
+    result: dict[str, Any],
+    department: dict[str, Any],
+    specialist_results: list[dict[str, Any]],
+    evidence_ids: set[str] | list[str] | None = None,
+) -> None:
     """Ensure the lead accounts for all nine specialist executions and review states."""
     if not isinstance(result, dict):
         raise ReviewContractError("Department result must be an object.")
@@ -279,6 +292,41 @@ def validate_department_result(result: dict[str, Any], department: dict[str, Any
         if completion_by_id[expected_entry["role_id"]] != expected_entry:
             raise ReviewContractError("Department result changed a specialist execution or review status.")
 
+    all_specialist_findings: dict[str, str] = {}
+    for item in specialist_results:
+        specialist_result = item.get("result")
+        if isinstance(specialist_result, dict):
+            for finding in specialist_result.get("findings", []):
+                if isinstance(finding, dict) and isinstance(finding.get("finding_id"), str):
+                    all_specialist_findings[finding["finding_id"]] = item["role_id"]
+    accepted = result.get("accepted_finding_ids", [])
+    rejected = result.get("rejected_findings", [])
+    if not isinstance(accepted, list) or any(not isinstance(value, str) for value in accepted) or len(accepted) != len(set(accepted)):
+        raise ReviewContractError("accepted_finding_ids must be a unique string list.")
+    if not set(accepted).issubset(set(all_specialist_findings)):
+        raise ReviewContractError("Department lead accepted a finding that no specialist submitted.")
+    if not isinstance(rejected, list):
+        raise ReviewContractError("rejected_findings must be a list.")
+    for item in rejected:
+        if not isinstance(item, dict):
+            raise ReviewContractError("Rejected finding entries must be objects.")
+        finding_id = item.get("finding_id")
+        origin_role_id = item.get("origin_role_id")
+        if finding_id not in all_specialist_findings or all_specialist_findings[finding_id] != origin_role_id:
+            raise ReviewContractError("Rejected finding must point to its actual specialist origin.")
+        if not isinstance(item.get("reason"), str) or not item["reason"].strip():
+            raise ReviewContractError("Rejected findings need a reason.")
+    for conflict in result.get("conflicts", []):
+        if not isinstance(conflict, dict) or not isinstance(conflict.get("involved_role_ids"), list):
+            raise ReviewContractError("Conflict records must identify involved specialist roles.")
+        if not set(conflict["involved_role_ids"]).issubset(expected):
+            raise ReviewContractError("Department conflict references a role outside its department.")
+    department_evidence = result.get("evidence_ids", [])
+    if not isinstance(department_evidence, list) or len(department_evidence) != len(set(department_evidence)):
+        raise ReviewContractError("Department evidence_ids must be a unique list.")
+    if evidence_ids is not None and not set(department_evidence).issubset(set(evidence_ids)):
+        raise ReviewContractError("Department summary contains unknown evidence IDs.")
+
     unavailable_count = sum(
         item["execution_status"] != "completed" or item["review_status"] == "insufficient_input"
         for item in specialist_results
@@ -292,15 +340,23 @@ def validate_department_result(result: dict[str, Any], department: dict[str, Any
     if result.get("status") != required_status:
         raise ReviewContractError(f"Department status must be {required_status} for the supplied specialist completion states.")
 
-def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | None = None) -> None:
+def validate_chief_result(
+    result: dict[str, Any],
+    manifest: dict[str, Any] | None = None,
+    evidence_ids: set[str] | list[str] | None = None,
+) -> None:
     """Ensure the Chief review covers all ten department summaries."""
     team = manifest or load_team_manifest()
+    if not isinstance(result, dict):
+        raise ReviewContractError("Chief result must be an object.")
     if result.get("role_id") != team["chief"]["role_id"]:
         raise ReviewContractError("Final review has the wrong Chief role.")
     expected = {department["lead"]["role_id"] for department in team["departments"]}
     lead_ids = result.get("department_lead_role_ids", [])
     if not isinstance(lead_ids, list) or len(lead_ids) != 10:
         raise ReviewContractError("Chief review must list exactly ten department leads.")
+    if any(not isinstance(value, str) for value in lead_ids):
+        raise ReviewContractError("Department lead IDs must be strings.")
     supplied = set(lead_ids)
     if supplied != expected:
         raise ReviewContractError("Chief review must account for all ten department leads.")
@@ -318,8 +374,13 @@ def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | Non
     complete = completion["completed"] == 101
     if (result["status"] == "completed") != complete:
         raise ReviewContractError("Chief status must be partial unless all 101 contexts completed.")
-    if completion.get("partial") is not (not complete):
+    if not isinstance(completion.get("partial"), bool) or completion["partial"] is not (not complete):
         raise ReviewContractError("Chief completion.partial must match the completion counts.")
+    chief_evidence = result.get("evidence_ids", [])
+    if not isinstance(chief_evidence, list) or len(chief_evidence) != len(set(chief_evidence)) or any(not isinstance(value, str) for value in chief_evidence):
+        raise ReviewContractError("Chief evidence_ids must be a unique string list.")
+    if evidence_ids is not None and not set(chief_evidence).issubset(set(evidence_ids)):
+        raise ReviewContractError("Chief result contains unknown evidence IDs.")
 
 
 def summarize_review_completion(
@@ -335,6 +396,8 @@ def summarize_review_completion(
     if len(role_states) != 101 or any(not isinstance(item, dict) for item in role_states):
         raise ReviewContractError("Completion tracking must contain exactly 101 role states.")
     role_ids = [item.get("role_id") for item in role_states]
+    if any(not isinstance(role_id, str) for role_id in role_ids):
+        raise ReviewContractError("Every completion entry must have a string role_id.")
     if len(set(role_ids)) != 101 or set(role_ids) != expected:
         raise ReviewContractError("Completion tracking must contain each registered role exactly once.")
     allowed = {"completed", "failed", "timed_out", "skipped", "insufficient_input"}
