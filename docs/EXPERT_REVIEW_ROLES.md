@@ -1,61 +1,194 @@
-# 50 Specialist Senior Audio Engineer Review Profiles
+# 90 Specialist Senior Audio Engineer Profiles
 
-These are the 50 planned specialist review profiles. They are **not currently 50 running agents**. Each profile must return structured findings backed by supplied measurements or explicitly request listening review. The lead Senior Audio Engineer instance checks evidence, resolves disagreements and owns the final report.
+## Team size and status
 
-1. Input integrity and session metadata
-2. Gain staging and internal headroom
-3. Sample-peak analysis
-4. True-peak and inter-sample peak analysis
-5. RMS and short-term energy analysis
-6. Integrated loudness and loudness range
-7. Broadband tonal balance
-8. Spectral tilt and low/high-frequency balance
-9. Narrow-band resonances
-10. Low-frequency translation
-11. Sub-bass and infrasonic content
-12. Kick/bass interaction
-13. Vocal fundamental and body
-14. Vocal presence and articulation
-15. Speech intelligibility
-16. Sibilance and de-essing
-17. Plosives, breaths and mouth-noise review
-18. Harshness and upper-mid fatigue
-19. Static spectral competition
-20. Time-varying spectral competition
-21. EQ topology and filter integrity
-22. High-pass/low-pass filter review
-23. Compressor attack/release behavior
-24. Vocal dynamics consistency
-25. Parallel compression
-26. Transient preservation and crest factor
-27. De-esser behavior and artifacts
-28. Saturation and harmonic enhancement
-29. Distortion and clipping artifacts
-30. Noise floor and recording artifacts
-31. Reverb amount and decay
-32. Delay timing and feedback
-33. Early reflections and ambience
-34. Stereo width and balance
-35. Phase correlation and polarity
-36. Mono compatibility
-37. Mid/side spectral balance
-38. Panning and lateral placement
-39. Depth hierarchy and foreground/background
-40. Automation and phrase-level rides
-41. Vocal edit timing and continuity
-42. Pitch correction artifacts (listening-required where necessary)
-43. Doubles and ad-lib placement
-44. Backing-vocal stack clarity
-45. Vocal-bus interaction
-46. Beat arrangement density and masking context
-47. Stem alignment and source-attribution reliability
-48. Playback translation across systems
-49. Mastering readiness and limiter risk
-50. Genre/context and artistic-intent review
+The planned review organization contains **101 Senior Audio Engineer review instances**:
+
+- 1 Chief Senior Audio Engineer: overall technical lead and final sign-off.
+- 10 Senior Audio Engineer department leads: one lead for each domain below.
+- 90 specialist Senior Audio Engineer instances: nine specialists per department.
+
+These are planned, separately auditable model-driven review contexts, not 101 human employees or 101 separately trained foundation models. Each specialist has a defined scope, receives only relevant evidence and returns a structured review. None of the 101 review instances is currently deployed as a running agent.
+
+## Department 1 — Signal integrity, metering and session validation
+
+**Department lead:** Senior Engineer — Signal Integrity
+
+1. Source-file integrity and decode validation.
+2. Sample-rate and resampling integrity.
+3. Bit depth, quantization behavior and dither assessment.
+4. Sample-peak, clipping and DC-offset analysis.
+5. True-peak and inter-sample peak analysis.
+6. RMS, crest factor and short-term energy analysis.
+7. Gain staging, internal headroom and level consistency.
+8. Stem synchronization, latency and sample-accurate alignment.
+9. Session metadata, channel layout and input inventory validation.
+
+## Department 2 — Vocal capture, editing and preparation
+
+**Department lead:** Senior Engineer — Vocal Preparation
+
+10. Recording noise, room tone and capture artifacts.
+11. Breath, plosive, mouth-click and handling-noise review.
+12. Clip-gain preparation and phrase-level consistency.
+13. Vocal edit transitions, crossfades, clicks and discontinuities.
+14. Timing accuracy and rhythmic placement of lead vocals.
+15. Pitch-correction artifacts and tuning continuity (listening-required where necessary).
+16. Comping integrity, take continuity and edit quality.
+17. Consonant preservation and articulation preparation.
+18. Vocal performance consistency and phrase-to-phrase delivery review.
+
+## Department 3 — Vocal tonal balance and intelligibility
+
+**Department lead:** Senior Engineer — Vocal Tonality
+
+19. Vocal fundamental, body and proximity-effect assessment.
+20. Low-mid mud, boxiness and congestion.
+21. Upper-mid harshness and listening fatigue.
+22. Presence, articulation and intelligibility.
+23. Air band, high-frequency extension and tonal tilt.
+24. Narrow-band resonances and ringing frequencies.
+25. Sibilance detection and de-esser suitability.
+26. Broadband vocal tonal balance and spectral envelope.
+27. Vocal EQ topology, filter interactions and phase side effects.
+
+## Department 4 — Dynamics, compression and level control
+
+**Department lead:** Senior Engineer — Dynamics
+
+28. Compressor detector behavior and level-dependent response.
+29. Compressor attack, release, ratio and knee suitability.
+30. Serial compression interaction and cumulative gain reduction.
+31. Parallel compression balance and phase interaction.
+32. Phrase-level vocal rides and automation consistency.
+33. Transient and consonant preservation through dynamics processing.
+34. Gate, expander and downward-expansion artifacts.
+35. Dynamic-range consistency and crest-factor changes.
+36. Limiting and peak-control behavior on vocal and vocal buses.
+
+## Department 5 — Beat and vocal integration
+
+**Department lead:** Senior Engineer — Beat/Vocal Integration
+
+37. Static spectral competition between vocal and instrumental.
+38. Time-varying spectral masking and dynamic overlap.
+39. Kick-to-vocal low-frequency and low-mid interaction.
+40. Bass-to-vocal body and lower-mid interaction.
+41. Lead synth, sample and melody competition with vocal presence.
+42. Percussion transient masking of consonants and vocal attacks.
+43. Arrangement density and masking changes across song sections.
+44. Dynamic EQ, sidechain and frequency-selective space recommendations.
+45. Beat/vocal level envelope, timing, alignment and cohesion review.
+
+## Department 6 — Reverb, delay and spatial effects
+
+**Department lead:** Senior Engineer — Effects and Depth
+
+46. Reverb pre-delay, decay time and density.
+47. Early reflections, room character and distance cues.
+48. Delay timing, feedback, filtering and rhythmic fit.
+49. Slapback, doubling and short-delay interaction.
+50. FX send/return gain structure and routing integrity.
+51. Wet/dry balance and effect masking.
+52. Modulation effects, chorus, flanging and pitch movement.
+53. Foreground/background depth hierarchy.
+54. Effect-tail automation, transitions and cleanup.
+
+## Department 7 — Stereo, phase and spatial compatibility
+
+**Department lead:** Senior Engineer — Stereo and Phase
+
+55. Stereo width and left/right balance.
+56. Mono compatibility and fold-down stability.
+57. Polarity, phase correlation and phase instability.
+58. Mid/side spectral and level balance.
+59. Low-frequency mono stability and side-channel control.
+60. Panning and lateral placement.
+61. Frequency-dependent stereo image and width consistency.
+62. Inter-channel delay, comb filtering and phase interactions.
+63. Stereo effect and export/codec fold-down behavior.
+
+## Department 8 — Harmonics, saturation and noise control
+
+**Department lead:** Senior Engineer — Harmonics and Noise
+
+64. Saturation character and harmonic enhancement.
+65. Clipping, hard distortion and unwanted nonlinear artifacts.
+66. Harmonic density, intermodulation and cumulative coloration.
+67. Hiss, hum, buzz and underlying noise-floor review.
+68. Denoising and restoration artifacts.
+69. Low-frequency handling noise, rumble and unwanted mechanical content.
+70. Aliasing, oversampling and high-frequency nonlinear artifacts.
+71. Transient damage and distortion caused by processing.
+72. Cumulative color, saturation and distortion across buses and master chain.
+
+## Department 9 — Mastering, loudness and delivery
+
+**Department lead:** Senior Engineer — Mastering
+
+73. Integrated loudness and target-context assessment.
+74. Momentary and short-term loudness behavior.
+75. Loudness range and macro-dynamic integrity.
+76. True-peak ceiling and inter-sample safety margin.
+77. Limiter behavior, pumping and transient loss.
+78. Sub-bass and low-frequency translation on the master.
+79. Overall master tonal balance and spectral tilt.
+80. Master stereo compatibility, phase and width stability.
+81. Export format, sample rate, bit depth, dither and delivery specification.
+
+## Department 10 — Musical context, translation and final QA
+
+**Department lead:** Senior Engineer — Translation and Quality Assurance
+
+82. Genre, style and artistic-intent context.
+83. Reference-track comparison and level-matched context review.
+84. Playback translation across consumer and professional systems.
+85. Headphone, nearfield and room-listening verification plan.
+86. Arrangement and frequency occupancy across song sections.
+87. Full-song automation, transitions and continuity.
+88. Overall beat/vocal cohesion and perceptual listening review.
+89. Export reproducibility, file integrity and delivery verification.
+90. False-positive audit, evidence traceability and report consistency.
 
 ## Review protocol
-- Every specialist must return one of: no_finding, finding, listening_required.
-- A finding must cite evidence IDs; unsupported claims are rejected.
-- Exact plugin settings are forbidden unless the plugin and parameter model are verified.
-- Specialists may disagree. The lead records material disagreement rather than hiding it.
-- Specialist confidence is not a substitute for evidence.
+
+Every specialist returns exactly one primary status:
+
+- `no_finding`
+- `finding`
+- `listening_required`
+- `insufficient_input`
+
+Every finding must include:
+- stable finding ID and specialist role ID;
+- valid evidence IDs;
+- timestamp/time range where the evidence supports one;
+- measured, inferred or listening-required evidence type;
+- severity, confidence and explicit limitations;
+- manual recommendation and exact parameter values only where justified;
+- an engineer validation step.
+
+A specialist must not invent measurements, source stems, timestamps, plugin functions or listening observations. If the required source or stem is unavailable, the specialist must return `insufficient_input` rather than guessing.
+
+## Hierarchical orchestration
+
+1. The 90 specialists perform scoped reviews from the immutable analysis evidence package.
+2. Each of the 10 department leads checks its nine specialist outputs, detects duplication and records within-domain disagreements.
+3. The Chief Senior Audio Engineer reviews the ten domain summaries, checks cross-domain interactions, resolves or explicitly records conflicts and issues the final report.
+4. No department lead may silently delete a material specialist finding. Rejections and consolidations must remain traceable.
+5. The final report states how many of the 101 review contexts completed, failed, timed out or were skipped.
+
+## Execution and usage limits
+
+The 101 contexts are a review architecture, not a promise that 101 model requests can run simultaneously or fit into one ChatGPT-plan allowance.
+
+- Run only relevant specialist work for the available inputs; roles that lack required evidence return `insufficient_input`.
+- Schedule calls in bounded batches, with conservative concurrency and retry limits.
+- If the account's plan limits are reached, pause or stop and mark remaining reviews as incomplete.
+- Never silently switch to a separately billed API.
+- Do not claim a 101-role sign-off when any required role did not complete.
+- The local DSP report remains available even when AI review is unavailable.
+
+## Quality rule
+
+The number of reviewers does not replace measurement validity or reference-audio testing. A larger panel is useful only when its responsibilities are distinct, evidence is shared consistently, overlap is controlled and the final reviewer audits the whole chain.
