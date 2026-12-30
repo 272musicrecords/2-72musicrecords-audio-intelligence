@@ -29,6 +29,8 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --parallel
+      - name: Test companion JavaScript syntax
+        run: node --test tests/companion_syntax.test.mjs
       - name: Install JSON Schema validator
         run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
       - name: Validate JSON configuration and schemas
