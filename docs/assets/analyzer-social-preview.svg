@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<defs>
+ <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#10091a"/><stop offset="1" stop-color="#050507"/></linearGradient>
+ <linearGradient id="side" x2="1" y2="0"><stop stop-color="#180d23"/><stop offset="1" stop-color="#09070d"/></linearGradient>
+ <linearGradient id="mag" x2="1" y2="0"><stop stop-color="#7b1da0"/><stop offset="1" stop-color="#e0218a"/></linearGradient>
+ <linearGradient id="meter" x2="0" y2="1"><stop stop-color="#29ee91"/><stop offset="1" stop-color="#0b9c9b"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<rect x="0" y="0" width="210" height="640" fill="url(#side)"/>
+<rect x="209" y="0" width="1" height="640" fill="#382442"/>
+<g font-family="Arial,Helvetica,sans-serif" fill="#f7f5fa">
+ <g transform="translate(20 18)"><path d="M0 17h4v22h-4zM10 7h4v42h-4zM20 0h4v56h-4zM30 12h4v32h-4zM40 19h4v18h-4z" fill="#e0218a"/><text x="54" y="23" font-size="17" font-weight="700">272MusicRecords</text><text x="54" y="42" font-size="10" letter-spacing="2.1" fill="#bba9c8">AUDIO INTELLIGENCE</text></g>
+ <rect x="12" y="88" width="184" height="42" rx="8" fill="#351247" stroke="#e0218a"/><text x="55" y="114" font-size="14" font-weight="700">Analyzer</text>
+ <g font-size="14" fill="#ded8e5"><text x="38" y="165">▱  Projekte</text><text x="38" y="211">▣  Findings</text><text x="38" y="257">♧  Review-Team</text><text x="38" y="303">▤  Berichte</text><text x="38" y="349">⚙  Einstellungen</text></g>
+ <rect x="16" y="560" width="178" height="32" rx="7" fill="#17131d" stroke="#382b42"/><circle cx="31" cy="576" r="5" fill="#22ef88"/><text x="45" y="580" font-size="10">Lokale Verbindung</text>
+ <rect x="210" y="0" width="1070" height="58" fill="#0b0910"/><path d="M210 58H1280" stroke="#382442"/>
+ <g font-size="13"><rect x="230" y="9" width="111" height="40" rx="6" fill="#351247" stroke="#e0218a"/><text x="250" y="34" font-weight="700">Mix Analysis</text><text x="362" y="34">Vocal</text><text x="435" y="34">Beat</text><text x="494" y="34">Master</text><text x="586" y="34">A/B Vergleich</text><rect x="985" y="10" width="228" height="36" rx="7" fill="#15111b" stroke="#493653"/><text x="1002" y="33" fill="#bbaec6">Projekt:  Demo_Song_V1</text></g>
+</g>
+<!-- panels -->
+<g fill="#100e16" stroke="#40304b">
+ <rect x="230" y="78" width="300" height="195" rx="10"/><rect x="544" y="78" width="450" height="195" rx="10"/><rect x="1008" y="78" width="250" height="195" rx="10"/>
+ <rect x="230" y="287" width="600" height="170" rx="10"/><rect x="844" y="287" width="414" height="170" rx="10"/>
+ <rect x="230" y="471" width="755" height="145" rx="10"/><rect x="1000" y="471" width="258" height="145" rx="10"/>
+</g>
+<g font-family="Arial,Helvetica,sans-serif" fill="#f7f5fa" font-size="15" font-weight="700">
+ <text x="248" y="104">Loudness (LUFS)</text><text x="562" y="104">Spectrum Analyzer</text><text x="1026" y="104">Peak / RMS</text>
+ <text x="248" y="313">Waveform</text><text x="862" y="313">Phase / Stereo</text><text x="248" y="497">Findings</text><text x="1018" y="497">Messübersicht</text>
+</g>
+<!-- loudness -->
+<g font-family="Arial" fill="#f7f5fa"><text x="248" y="169" font-size="41" font-weight="700">—.—</text><text x="366" y="168" font-size="18">LUFS</text><text x="249" y="200" font-size="11" fill="#b8aabe">Integrated     Short-Term      Momentary       LRA</text><path d="M250 232H506" stroke="#4a3b54" stroke-width="8" stroke-linecap="round"/><path d="M250 232H340" stroke="#1bdc90" stroke-width="7" stroke-linecap="round"/></g>
+<!-- spectrum -->
+<g stroke="#3a3042" stroke-width="1"><path d="M580 132H975M580 158H975M580 184H975M580 210H975M580 236H975M580 122V247M640 122V247M700 122V247M760 122V247M820 122V247M880 122V247M940 122V247"/></g>
+<path d="M580 226 C600 202 614 142 640 149 S671 190 692 175 S720 130 741 168 S770 192 790 173 S824 199 845 186 S866 211 890 199 S923 218 950 207 L975 219" fill="none" stroke="#e021c2" stroke-width="2.4" filter="url(#glow)"/>
+<path d="M580 226 C600 202 614 142 640 149 S671 190 692 175 S720 130 741 168 S770 192 790 173 S824 199 845 186 S866 211 890 199 S923 218 950 207 L975 219V247H580Z" fill="#8b24b6" opacity=".18"/>
+<g font-family="Arial" font-size="9" fill="#b8aabe"><text x="580" y="262">20</text><text x="636" y="262">50</text><text x="700" y="262">100</text><text x="755" y="262">500</text><text x="818" y="262">1k</text><text x="880" y="262">5k</text><text x="942" y="262">20k Hz</text></g>
+<!-- meters -->
+<g><rect x="1038" y="134" width="30" height="108" rx="4" fill="#24202b"/><rect x="1038" y="183" width="30" height="59" rx="3" fill="url(#meter)"/><rect x="1082" y="134" width="30" height="108" rx="4" fill="#24202b"/><rect x="1082" y="183" width="30" height="59" rx="3" fill="url(#meter)"/><g fill="#bcb1c7" font-size="11" font-family="Arial"><text x="1047" y="259">L</text><text x="1092" y="259">R</text><text x="1132" y="157">Peak</text><text x="1132" y="176" fill="#fff">— dBFS</text><text x="1132" y="205">RMS</text><text x="1132" y="224" fill="#fff">— dBFS</text></g></g>
+<!-- waveform -->
+<g stroke="#e0218a" stroke-width="1.5" opacity=".95"><path d="M252 375 l5 -18 5 38 5 -51 5 64 5 -35 5 28 5 -46 5 42 5 -59 5 45 5 -25 5 40 5 -53 5 62 5 -42 5 37 5 -49 5 22 5 -33 5 41 5 -60 5 56 5 -36 5 48 5 -40 5 27 5 -51 5 61 5 -43 5 40 5 -30 5 19 5 -38 5 45 5 -57 5 51 5 -34 5 40 5 -29 5 22 5 -44 5 37 5 -52 5 47 5 -31 5 25 5 -40 5 43 5 -54 5 45 5 -27 5 35 5 -42 5 44 5 -34 5 29 5 -46 5 38 5 -52 5 43 5 -31 5 25 5 -42 5 48 5 -55 5 43 5 -31 5 26 5 -40 5 45 5 -33 5 32 5 -46 5 39 5 -52 5 44 5 -33 5 26 5 -41 5 38 5 -51 5 47 5 -35 5 27 5 -42 5 45 5 -32 5 30 5 -44 5 39 5 -55 5 45 5 -34 5 28 5 -41 5 45 5 -34 5 26 5 -44 5 40 5 -52 5 43 5 -34 5 25 5 -41 5 40 5 -51 5 46 5 -31 5 25 5 -40 5 41 5 -34 5 24 5 -42 5 35 5 -51 5 42 5 -31 5 25 5 -39 5 38 5 -47 5 34 5 -26 5 39 5 -32 5 24 5 -41 5 36 5 -49 5 37 5 -29 5 22 5 -36 5 35 5 -28 5 22 5 -37 5 32 5 -47 5 38 5 -31 5 21 5 -35 5 30 5 -25 5 20 5 -33 5 29 5 -44 5 31 5 -24 5 18 5 -31 5 27 5 -23 5 17 5 -29 5 26 5 -40 5 29 5 -21 5 16 5 -26 5 24 5 -19 5 15 5 -24 5 22 5 -35 5 27 5 -19 5 14 5 -22 5 19 5 -16 5 13 5 -20 5 18 5 -31 5 24 5 -17 5 12 5 -19 5 16 5 -14 5 11 5 -17 5 15 5 -25 5 20 5 -15 5 10 5 -15 5 14 5 -12 5 8" fill="none" transform="translate(0 0)"/></g>
+<path d="M530 328V426" stroke="#ffffff" stroke-width="1.5"/><g fill="#b8aabe" font-family="Arial" font-size="10"><text x="250" y="445">0:00</text><text x="378" y="445">0:30</text><text x="508" y="445">1:00</text><text x="638" y="445">1:30</text><text x="758" y="445">2:00</text></g>
+<!-- phase stereo -->
+<circle cx="930" cy="383" r="57" fill="#100e16" stroke="#4b3b56"/><path d="M873 383H987M930 326V440" stroke="#51415d"/><g fill="#e021c2" opacity=".8"><circle cx="925" cy="380" r="3"/><circle cx="938" cy="375" r="3"/><circle cx="919" cy="391" r="2"/><circle cx="945" cy="390" r="2"/><circle cx="928" cy="366" r="2"/><circle cx="936" cy="399" r="2"/><circle cx="914" cy="377" r="2"/><circle cx="949" cy="382" r="2"/></g>
+<g font-family="Arial" font-size="11" fill="#d9d1df"><text x="1007" y="351">Correlation</text><text x="1195" y="351" fill="#27e99c">—</text><text x="1007" y="381">Stereo Width</text><text x="1195" y="381">—</text><text x="1007" y="411">Mid / Side</text><text x="1195" y="411">—</text></g>
+<!-- findings and metrics -->
+<g font-family="Arial" font-size="12" fill="#e7e0eb">
+ <rect x="248" y="513" width="340" height="27" rx="5" fill="#21132a" stroke="#e0218a"/><text x="260" y="531">◈  Findings werden hier evidenzbasiert angezeigt</text>
+ <path d="M248 550H965M248 579H965" stroke="#3a3042"/><text x="260" y="569" fill="#bcb1c7">Keine Analyse gestartet · Noch keine Befunde</text>
+ <text x="1018" y="527">Sample Peak</text><text x="1210" y="527">—</text><path d="M1018 537H1240" stroke="#3a3042"/><text x="1018" y="554">RMS</text><text x="1210" y="554">—</text><path d="M1018 564H1240" stroke="#3a3042"/><text x="1018" y="581">True Peak / LUFS</text><text x="1210" y="581">—</text><path d="M1018 591H1240" stroke="#3a3042"/><text x="1018" y="608" fill="#9b90a4" font-size="9">Keine Messdaten vorhanden</text>
+</g>
+<rect x="1014" y="621" width="244" height="19" fill="#3b1247"/><text x="1026" y="634" font-family="Arial" font-size="10" font-weight="700" fill="#fff">272 DESIGN PREVIEW · NOT LIVE</text>
+</svg>
