@@ -1,6 +1,9 @@
 import asyncio
+import tempfile
 import unittest
+from pathlib import Path
 
+from knowledge_store import KnowledgeStore
 from review_runtime import ReviewContractError, run_review_team, validate_evidence_package
 from review_orchestrator import load_team_manifest
 
@@ -129,39 +132,44 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 "cross_domain_conflicts": [], "evidence_ids": [], "limitations": [],
             }
 
-        class ApprovedKnowledgeStub:
-            def search_approved(self, query, *, limit=10):
-                if "vocal" not in query.lower():
-                    return []
-                return [{
-                    "knowledge_id": "vocal-fundamental-baseline",
-                    "version": 1,
-                    "title": "Vocal fundamental review note",
-                    "domain": "vocal_tonality",
-                    "claim": "Use the supplied evidence; confirm any perceptual conclusion by listening.",
-                    "evidence_ids": ["E-D03"],
-                    "sources": [{
-                        "title": "Approved technical reference",
-                        "url": "https://example.com/vocal-reference",
-                        "retrieved_at_utc": "2026-12-30T12:00:00Z",
-                        "source_type": "official_manual",
-                    }],
-                    "validation": {"test_required": True, "test_status": "passed", "test_reference": "fixture-001"},
-                    "approved_by": "local-user",
-                    "approved_at_utc": "2026-12-30T13:00:00Z",
-                    "content_sha256": "a" * 64,
-                }]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            knowledge_store = KnowledgeStore(Path(temp_dir) / "knowledge.db")
+            knowledge_store.add_proposal({
+                "proposal_id": "P-RUNTIME-001",
+                "knowledge_id": "vocal-fundamental-baseline",
+                "title": "Vocal fundamental review note",
+                "claim": "Use the supplied evidence; confirm any perceptual conclusion by listening.",
+                "domain": "vocal_tonality",
+                "status": "pending",
+                "evidence_ids": ["E-D03"],
+                "sources": [{
+                    "title": "Approved technical reference",
+                    "url": "https://example.com/vocal-reference",
+                    "retrieved_at_utc": "2026-12-30T12:00:00Z",
+                    "source_type": "official_manual",
+                }],
+                "validation": {
+                    "test_required": True,
+                    "test_status": "passed",
+                    "test_reference": "tests/reference_audio/VOCAL-001",
+                    "notes": "Controlled reference test passed.",
+                },
+                "created_at_utc": "2026-12-30T12:00:00Z",
+            })
+            knowledge_store.approve("P-RUNTIME-001", "local-user")
 
-        result = await run_review_team(
-            package, fake_provider, manifest=manifest, max_concurrency=3,
-            knowledge_store=ApprovedKnowledgeStub(),
-        )
-        self.assertEqual(len(calls), 101)
-        self.assertEqual(result["completion"]["completed"], 101)
-        self.assertFalse(result["completion"]["partial"])
-        self.assertEqual(result["status"], "completed")
-        self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")
-        self.assertEqual(result["knowledge_retrieval"]["unique_versions_presented"], 1)
+            result = await run_review_team(
+                package, fake_provider, manifest=manifest, max_concurrency=3,
+                knowledge_store=knowledge_store,
+            )
+            self.assertEqual(len(calls), 101)
+            self.assertEqual(result["completion"]["completed"], 101)
+            self.assertFalse(result["completion"]["partial"])
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")
+            self.assertEqual(result["knowledge_retrieval"]["unique_versions_presented"], 1)
+            self.assertEqual(result["knowledge_retrieval"]["references"][0]["knowledge_id"], "vocal-fundamental-baseline")
+
 
     async def test_missing_alignment_prevents_beat_vocal_specialists(self):
         package = sample_package()
