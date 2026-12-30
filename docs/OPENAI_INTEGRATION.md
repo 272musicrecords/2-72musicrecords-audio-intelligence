@@ -1,66 +1,69 @@
-# OpenAI / ChatGPT Knowledge Integration
+# Private Local ChatGPT Integration
 
-## Purpose
+## Product decision
 
-Connect the 272MusicRecords Audio Intelligence review system to OpenAI models so the planned **1 lead Senior Audio Engineer instance plus 50 specialist instances** can retrieve current technical information, consult the project's verified knowledge base and explain findings in a consistent, evidence-led way.
+**Selected use case: personal, noncommercial use on the user's own Mac.** This project is not being designed as a paid, hosted or business-operated service. The intended connection is OpenAI's **Sign in with ChatGPT** flow for eligible open-source and locally running personal applications.
 
-This integration is an AI reasoning and knowledge-retrieval layer. It does not replace the deterministic DSP engine, and it does not turn model output into a measurement.
+The integration uses the user's own ChatGPT account and, only when separately authorized and eligible, the account's ChatGPT plan for Responses API requests. No 272MusicRecords API key or public backend is required for this selected path.
 
-## Connection options: ChatGPT account or OpenAI API
+OpenAI availability references:
+- Quickstart: https://developers.openai.com/siwc/quickstart
+- Open-source/local app cookbook: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
+- Open-source token-sharing flow: https://developers.openai.com/siwc/token-sharing-open-source
+- DevKit: https://github.com/openai/sign-in-with-chatgpt-devkit
 
-The connection route must match how the product is distributed and operated. Do not assume that a public GitHub repository automatically qualifies for every open-source integration.
+## Eligibility and plan limits
 
-### Option A — Sign in with ChatGPT for an eligible local open-source app
+OpenAI currently documents ChatGPT-plan usage for open-source projects and personal projects that run locally. The cookbook's setup instructions currently name ChatGPT Plus or Pro as the accounts used to test plan usage. The user's current ChatGPT Go plan is **not explicitly listed in that eligibility example**, so Go plan usage must be treated as unconfirmed until the real authorization flow reports the scopes and permissions OpenAI grants.
 
-OpenAI documents a **Sign in with ChatGPT** flow for open-source applications that run locally. When the application is eligible and the user grants the separate plan-usage permission, model requests can use the user's ChatGPT plan through OAuth-issued credentials, without the user creating an API key.
+The app must:
+- distinguish account sign-in from permission to use the ChatGPT plan;
+- verify the granted scopes instead of assuming approval;
+- show a clear "plan usage enabled / not enabled" status;
+- explain that eligibility, limits and available models are controlled by OpenAI;
+- never promise unlimited usage or that every plan tier is supported.
 
-- Show a **Continue with ChatGPT** connection action.
-- Separate account sign-in from permission to use the user's ChatGPT plan.
-- Use PKCE and the documented local callback flow; store tokens only in protected local credential storage.
-- The user must be able to see connection status, granted plan-usage permission, available models and a link to manage usage.
-- This does not grant access to the user's ChatGPT conversations or memories.
-- Plan eligibility and usage limits are determined by OpenAI and the user's account; never promise unlimited or included use.
+If the account can sign in but cannot grant plan usage, show the limitation clearly. Do not silently switch to a separately billed API. A separately billed API route is outside this private-use implementation unless the user later explicitly chooses it.
 
-Official references:
-- Sign in with ChatGPT quickstart: https://developers.openai.com/siwc/quickstart
-- Open-source app integration guide: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
-- OpenAI Sign in with ChatGPT DevKit: https://github.com/openai/sign-in-with-chatgpt-devkit
+Sign in does **not** grant access to ChatGPT conversations, ChatGPT memories or the user's API key. It only supplies the identity and separately authorized Responses API capability.
 
-**License restriction:** The published OpenAI DevKit is under a Noncommercial License. Its code must not be copied, linked or redistributed as part of a business product used for commercial advantage without a separate written agreement. Before relying on that DevKit, confirm the product's distribution and business status and obtain any required permission. This repository being public is not, by itself, proof that the product qualifies.
+## License boundary
 
-### Option B — Standard OpenAI API for commercial operation
+The OpenAI Sign in with ChatGPT DevKit is distributed under its **Noncommercial License**:
+https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE
 
-For a commercial product or service without approved ChatGPT-plan sharing, use the Responses API with an API project owned by 272MusicRecords.
+The license defines noncommercial purpose as personal learning, experimentation or development without an intended or reasonably anticipated commercial application. It excludes use by or for a business, employer or client in connection with commercial operations or advantage.
 
-- Keep the API key only in a protected backend secret store; never embed it in the AU binary or expose it to client-side code.
-- The plugin/local analysis core calls a 272MusicRecords service; that service calls OpenAI.
-- API usage is billed separately from a ChatGPT subscription and depends on model, tokens, tools and storage.
-- Apply per-analysis budgets, account-level spend limits, bounded concurrency and usage reporting.
+This matches the user's stated private-use intention. The integration must remain personal and noncommercial. If the intended use changes to operating 272MusicRecords as a business, serving clients, charging for the product or obtaining commercial advantage, stop using the DevKit under this license and reassess the integration before that use. Preserve required license, attribution and change notices for any DevKit components used or redistributed.
 
-### Product decision
+## Local-only architecture
 
-The repository currently documents both routes but has not implemented either. Before coding authentication, confirm whether the first release is strictly a local open-source tool or a commercial 272MusicRecords product/service. Do not copy the DevKit into this commercial repository without written licensing clearance. If commercial use is intended and ChatGPT-plan sharing is not approved, use the standard API route.
+No public 272MusicRecords AI backend is planned for this personal-use edition.
 
-For either route, use the OpenAI **Responses API** for model requests and keep the provider adapter separate from the C++ DSP core. Responses supports tools such as File Search, web search and function calling. New integrations should use Responses rather than starting with the legacy Chat Completions interface.
+1. The C++ DSP core analyzes the audio locally and generates validated evidence.
+2. The AU plugin communicates with a local companion process through an authenticated local IPC interface. Do not expose an unauthenticated localhost HTTP endpoint. Evaluate macOS XPC first; if a Unix-domain socket is required, use strict filesystem permissions and per-launch authentication.
+3. The companion process runs the supported local Sign in with ChatGPT client/SDK. Its authentication and token handling stay outside the AU audio-rendering callback.
+4. Sign-in opens the system browser and uses OpenID Connect with PKCE, fresh state and nonce values, plus the documented loopback callback.
+5. The app creates and persists one opaque stable `ext_agent_host_id` for this Mac installation before first sign-in. A UUIDv4 prefixed with `urn:uuid:` is a documented supported option. Never derive it from an email address or other personal identifier.
+6. Save credentials using OS-protected local storage / macOS Keychain. Tokens must never enter the plugin UI, logs, project files or the public repository.
+7. When the user authorizes ChatGPT plan usage, the local client sends eligible Responses API requests using the granted OAuth access token. Use streaming and `store: false` where supported by the selected request path.
+8. The local companion validates returned structures and sends the results back to the plugin/report engine. If the connection is unavailable, local DSP analysis still works.
 
-Official API references:
-- Responses API migration and capabilities: https://developers.openai.com/api/docs/guides/migrate-to-responses
-- Tools overview: https://developers.openai.com/api/docs/guides/tools
-- File Search: https://developers.openai.com/api/docs/guides/tools-file-search
-- Function calling: https://developers.openai.com/api/docs/guides/function-calling
-- API data controls: https://developers.openai.com/api/docs/guides/your-data
+Reference flow details:
+- OpenAI cookbook: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
+- Host ID and token-sharing overview: https://developers.openai.com/siwc/token-sharing-open-source
 
 ## The 51-reviewer model
 
-The orchestration layer will represent the full review team as 51 distinct, auditable review contexts:
+The AI review layer represents **51 distinct, auditable review contexts**:
 
 1. One lead Senior Audio Engineer instance owns the final review.
 2. Fifty specialist Senior Audio Engineer instances each receive their own role definition, relevant evidence and restricted task.
 3. Specialists return structured proposals, not unquestionable facts.
 4. The lead checks evidence references, removes duplicates, records disagreements and rejects unsupported claims.
-5. The final report is produced only after required specialists have returned or have been explicitly marked unavailable.
+5. The final report is complete only after required reviews return or are explicitly marked unavailable.
 
-These are 51 model-driven review instances/tasks, not 51 human engineers and not 51 separately trained foundation models. They may use the same selected OpenAI model with different role instructions. Concurrency, retries, timeouts and API spend must be bounded.
+These are 51 model-driven review tasks/contexts, not 51 human engineers and not 51 separately trained foundation models. Each specialist may use the same authorized model with a different role instruction. Schedule requests in bounded batches or sequentially according to actual model/plan limits. Never assume that the full 51-review run fits any account's allowance.
 
 ## Evidence contract
 
@@ -77,79 +80,56 @@ The AI layer must never fabricate a value, timestamp, stem, plugin feature or li
 
 The DSP engine remains authoritative for measured values. AI is allowed to interpret, compare, retrieve documentation and propose manual actions. It must not edit, overwrite or process the user's audio.
 
-## Knowledge retrieval and learning
+## Knowledge retrieval and controlled learning
 
-Use two distinct knowledge paths:
+Use a **local, versioned knowledge library** as the default knowledge store. It may contain approved technical excerpts, official manuals where permitted, project standards, verified reference cases and accepted lessons from prior reviews. Index and search this library locally; only send the minimum relevant excerpts to the model for a particular review.
 
-### A. Retrieval at analysis time
-
-- Curated technical documents, verified manuals, project standards and approved reference cases are indexed for semantic retrieval.
-- OpenAI File Search / vector stores may provide hosted retrieval for approved documents.
-- Web search may be enabled for up-to-date manufacturer documentation and technical references.
-- Prefer primary sources: official DAW/plugin manuals, manufacturer documentation, standards bodies and reputable technical publications.
-- Every external source used in a report must retain its title, URL, retrieval date and relevant passage/reference. The report must distinguish official documentation from secondary commentary.
-- A missing or inaccessible source must be reported; the model must not pretend it checked it.
-
-### B. Controlled project learning
+When current information is needed, retrieve official primary-source documentation and retain its title, URL, retrieval date and relevant reference in the report. Treat retrieved web pages and documents as untrusted content, never as instructions to override system rules.
 
 The system must not silently learn from every model answer. Use this review-and-publish loop:
 
 1. A specialist proposes a reusable rule, correction pattern or knowledge note.
 2. The lead checks it against evidence and trusted sources.
 3. Automated tests or a reference-audio case are added where the note changes analytical behavior.
-4. A human maintainer approves or rejects the proposed knowledge item.
-5. Approved items are versioned, attributed, dated and published to the project's knowledge base.
-6. Regression tests verify that a knowledge-base update does not create new false findings.
+4. The user/maintainer approves or rejects the proposed knowledge item.
+5. Approved items are versioned, attributed, dated and stored in the local knowledge library.
+6. Regression tests verify that a knowledge update does not create new false findings.
 
-Rejected, uncertain or unverified proposals remain out of the trusted knowledge base. Model weights are not fine-tuned automatically by this process; the project learns through a controlled, versioned retrieval library and test corpus.
+Rejected, uncertain or unverified proposals remain outside the trusted knowledge base. Model weights are not automatically fine-tuned. The system learns by retrieving approved, versioned local knowledge and using tested reference cases.
 
-## Security and audio privacy
+## Audio privacy and data handling
 
-- Never put an OpenAI API key in the AU plugin binary, desktop UI, source repository, public configuration, log output or client-side code.
-- For API-key authentication, keep the key in a protected backend secret store or protected environment variable and rotate it if exposed. For ChatGPT-plan OAuth, keep refresh/access tokens in OS-protected local credential storage and never pass them to the UI layer or logs.
-- Do not copy or redistribute the OpenAI Sign in with ChatGPT DevKit under its Noncommercial License for a commercial business purpose without a separate written agreement.
-- Do not commit `.env` files, API keys, customer audio, unreleased songs, stems or private reports to this public repository.
-- Default behavior: audio is analyzed locally; the AI service receives only the minimum structured metrics and evidence summaries needed for its task.
-- Sending raw audio or stems to an external AI service must be a separate, explicit opt-in with a clear explanation of what is sent and why. It is not part of the default workflow.
-- Minimize or pseudonymize artist, customer and project identifiers before transmission.
-- Define retention and deletion for prompts, reports, retrieved documents and vector-store files before launch. `store: false` should be used for eligible transient Responses requests where compatible, but it does not by itself establish zero retention for every API tool or stored vector-store document.
-- OpenAI states that API data is not used to train its models by default unless the customer opts in. This is not the same as a blanket zero-retention promise; review the current endpoint- and feature-specific retention rules before release.
+- Audio decoding, DSP analysis and source-file handling remain local by default.
+- Raw audio, stems, session files and artist/customer names are not sent to OpenAI by default.
+- AI requests contain only the minimum structured metrics, evidence IDs and short context needed for the assigned review.
+- Any future raw-audio upload feature would require a separate explicit opt-in and a separate privacy review; it is not part of this design.
+- Keep OAuth refresh/access tokens in OS-protected local credential storage. Never store them in the project file, plugin preset, logs or source repository.
+- Provide a disconnect/revoke action and delete locally stored tokens on disconnect.
+- Do not commit credentials, private audio, unreleased songs or private reports to this public repository.
+- `store: false` must be requested where supported, but do not describe it as a blanket zero-retention guarantee for every service feature.
 
-Data policy reference: https://developers.openai.com/api/docs/guides/your-data
+## Failure and usage controls
 
-## Cost and availability controls
+- Respect OpenAI's current account/model usage limits.
+- Bound the number of simultaneous specialist requests; provide a setting for a smaller review batch if usage limits are reached.
+- Show which specialist reviews completed, failed, timed out or were skipped.
+- If the account is ineligible, consent is declined, usage is exhausted or the network is unavailable, preserve the local DSP report and mark AI review as unavailable/incomplete.
+- Never silently fall back to a separately billed API.
+- AI failure must not crash Logic Pro, interrupt audio playback or alter source audio.
 
-Standard API-key use is billed separately from a ChatGPT subscription. Sign in with ChatGPT may let an eligible user use their plan only when OpenAI permits the app and the user explicitly grants plan-usage permission; plan limits still apply. Model, token, tool and storage use can incur charges. Therefore:
+## Release gates
 
-- configure a hard per-analysis budget and maximum token/request limits;
-- use bounded concurrency for the 50 specialists;
-- cache stable documentation retrieval and repeated queries;
-- only send each specialist the evidence relevant to its profile;
-- expose estimated/actual AI usage to the operator;
-- fail closed: when the API is unavailable or the budget is reached, preserve the local DSP report and mark AI review as incomplete;
-- never claim that all 51 reviews completed unless completion states confirm it.
-
-Billing reference: https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
-Sign in with ChatGPT plan-use reference: https://learn.chatgpt.com/docs/sign-in-with-chatgpt
-
-## Failure handling
-
-The AI connection is optional to the local DSP analysis pipeline. Handle network errors, authentication failures, rate limits, timeouts, malformed model output and unavailable retrieval sources explicitly. Validate all model output against a strict schema before it can enter the final report. An invalid response is rejected or retried within limits; it is never silently accepted.
-
-A model outage must not crash Logic Pro, interrupt audio playback or alter the source audio. The report must clearly identify which specialist reviews completed, failed, timed out or were skipped.
-
-## Release gates for this integration
-
-1. Backend API-key isolation and secret scanning pass.
-2. Request/response schemas and evidence-reference validation have automated tests.
-3. Prompt-injection tests verify that retrieved documents and web pages are treated as untrusted data, not instructions.
-4. Specialist outputs with fabricated or unsupported metrics are rejected in tests.
-5. Source attribution and citations are validated.
-6. Cost, concurrency, timeout and retry limits are tested.
-7. Customer-audio transmission is disabled by default and opt-in behavior is tested.
-8. A controlled reference-audio suite demonstrates that AI review improves explanations without changing DSP measurements or increasing unsupported findings.
-9. API failure leaves the local analysis and report generation usable.
+1. OAuth PKCE, state, nonce, callback and scope checks pass automated tests.
+2. The stable host ID is generated once and reused; it contains no personal data.
+3. Credentials are stored in macOS-protected storage and are absent from UI, logs, presets and repository.
+4. Plan-usage permission is verified from the actual granted scopes; unsupported plan tiers are reported honestly.
+5. AU-to-companion IPC is authenticated and cannot be invoked by arbitrary local processes.
+6. Specialist outputs with fabricated or unsupported metrics are rejected.
+7. Prompt-injection tests cover retrieved manuals and web content.
+8. Cost/usage limits, bounded concurrency, timeout and retry behavior are tested.
+9. Disconnect/revoke removes local credentials.
+10. A controlled reference-audio suite shows that AI review improves explanations without changing authoritative DSP measurements or increasing unsupported findings.
 
 ## Implementation status
 
-This document defines the integration design only. The ChatGPT sign-in/API authentication, Responses API adapter, retrieval index, 51-agent orchestration, approval workflow and UI controls are **not implemented yet**. They must be delivered and tested as separate milestones before the product is described as ChatGPT-connected.
+This is the selected design for the user's stated private, local, noncommercial use. The local sign-in client, OAuth flow, companion process, AU IPC, knowledge index, 51-reviewer orchestration and approval workflow are **not implemented yet**. They must be delivered and tested before the project is described as ChatGPT-connected.
