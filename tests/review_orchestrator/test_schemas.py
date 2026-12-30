@@ -23,6 +23,17 @@ class ReviewSchemaTests(unittest.TestCase):
         cls.department = load_schema("department-result.schema.json")
         cls.chief = load_schema("chief-result.schema.json")
         cls.knowledge = load_schema("knowledge-proposal.schema.json")
+        cls.team = load_schema("review-team.schema.json")
+
+    def test_review_team_manifest_matches_exact_101_role_schema(self):
+        manifest = json.loads((ROOT / "config" / "review-team.json").read_text(encoding="utf-8"))
+        self.assertFalse(list(self.team.iter_errors(manifest)))
+        role_ids = [manifest["chief"]["role_id"]]
+        for department in manifest["departments"]:
+            role_ids.append(department["lead"]["role_id"])
+            role_ids.extend(role["role_id"] for role in department["specialists"])
+        self.assertEqual(len(role_ids), 101)
+        self.assertEqual(len(set(role_ids)), 101)
 
     def test_measured_finding_requires_evidence(self):
         result = {
@@ -72,7 +83,7 @@ class ReviewSchemaTests(unittest.TestCase):
             "engine": {"name": "272MusicRecords Audio Intelligence DSP Core", "version": "0.1.0"},
             "audio_inputs": [{
                 "input_id": "mix-1", "role": "full_mix", "sample_rate_hz": 48000,
-                "channels": 2, "duration_seconds": 30.0,
+                "channels": 2, "duration_seconds": 30.0, "sample_count": 1440000,
             }],
             "available_inputs": ["full_mix"],
             "alignment": {"status": "not_applicable"},
@@ -92,7 +103,7 @@ class ReviewSchemaTests(unittest.TestCase):
                 "title": "Official manual", "url": "https://example.com/manual",
                 "retrieved_at_utc": "2026-12-30T12:00:00Z", "source_type": "official_manual",
             }],
-            "validation": {"test_required": True, "test_status": "passed", "notes": "Regression passed."},
+            "validation": {"test_required": True, "test_status": "passed", "test_reference": "tests/reference_audio/RESO-02", "notes": "Regression passed."},
             "created_at_utc": "2026-12-30T12:00:00Z",
         }
         self.assertFalse(list(self.knowledge.iter_errors(proposal)))
@@ -105,7 +116,7 @@ class ReviewSchemaTests(unittest.TestCase):
                 "title": "Official manual", "url": "https://example.com/manual",
                 "retrieved_at_utc": "2026-12-30T12:00:00Z", "source_type": "official_manual",
             }],
-            "validation": {"test_required": True, "test_status": "not_run", "notes": "Pending"},
+            "validation": {"test_required": True, "test_status": "not_run", "test_reference": "tests/reference_audio/RESO-01", "notes": "Pending"},
             "created_at_utc": "2026-12-30T12:00:00Z", "reviewed_at_utc": "2026-12-30T13:00:00Z",
             "approved_by": "maintainer", "version": 1,
         }
