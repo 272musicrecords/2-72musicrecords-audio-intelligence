@@ -34,6 +34,7 @@ jobs:
       - name: Validate JSON configuration and schemas
         run: |
           python3 -m json.tool config/review-team.json > /dev/null
+          python3 -m json.tool schemas/review-team.schema.json > /dev/null
           python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
           python3 -m json.tool schemas/reviewer-result.schema.json > /dev/null
           python3 -m json.tool schemas/knowledge-proposal.schema.json > /dev/null
