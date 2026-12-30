@@ -115,6 +115,26 @@ int main() {
     require(float_metrics.contains_non_finite_samples, "non-finite float remains visible");
     require(float_metrics.non_finite_sample_count == 1U, "non-finite count explicit");
 
+    std::vector<std::uint8_t> pcm32_data;
+    append_u32(pcm32_data, 0x7fffffffU);
+    append_u32(pcm32_data, 0x80000000U);
+    const auto pcm32_path = write_temp(make_wav(1U, 1U, 48000U, 32U, pcm32_data));
+    const auto pcm32 = read_wav_file(pcm32_path);
+    require(static_cast<bool>(pcm32), "32-bit PCM imports");
+    require(near(pcm32.audio.channels[0][0], 2147483647.0 / 2147483648.0),
+            "PCM32 positive maximum");
+    require(near(pcm32.audio.channels[0][1], -1.0), "PCM32 negative minimum");
+
+    const auto empty_path = write_temp(make_wav(1U, 1U, 48000U, 16U, {}));
+    require(read_wav_file(empty_path).error == WavReadError::empty_audio,
+            "empty audio data rejected");
+    require(read_wav_file(stereo_path, 512U * 1024U * 1024U, 3U).error ==
+                WavReadError::too_many_samples,
+            "decoded sample limit enforced");
+    require(read_wav_file(stereo_path.string() + ".missing").error ==
+                WavReadError::cannot_open,
+            "missing file rejected");
+
     const auto malformed_path = write_temp(make_wav(1U, 1U, 48000U, 16U, {0U, 0U}));
     {
         std::fstream file(malformed_path, std::ios::binary | std::ios::in | std::ios::out);
@@ -134,6 +154,8 @@ int main() {
             "partial sample frame rejected");
 
     std::filesystem::remove(stereo_path);
+    std::filesystem::remove(pcm32_path);
+    std::filesystem::remove(empty_path);
     std::filesystem::remove(pcm24_path);
     std::filesystem::remove(pcm8_path);
     std::filesystem::remove(float_path);

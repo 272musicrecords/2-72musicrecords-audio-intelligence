@@ -42,4 +42,14 @@ if(AIA_BUILD_TESTS)
     target_link_libraries(aia_wav_reader_tests PRIVATE aia_core)
     aia_enable_warnings(aia_wav_reader_tests)
     add_test(NAME wav_reader COMMAND aia_wav_reader_tests)
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME wav_cli_json
+            COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_analyze_cli_test.py"
+                    "$<TARGET_FILE:aia_audio_analyze>"
+        )
+    endif()
 endif()
