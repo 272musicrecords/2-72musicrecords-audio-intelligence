@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace aia::analysis {
 namespace {
@@ -20,36 +19,30 @@ SignalMetrics measure_signal(std::span<const float> samples) noexcept {
     SignalMetrics result{};
     result.sample_count = samples.size();
 
-    if (samples.empty()) {
-        return result;
-    }
-
     long double sum_squares = 0.0L;
     double peak = 0.0;
 
     for (const float sample : samples) {
         if (!std::isfinite(sample)) {
+            ++result.non_finite_sample_count;
             result.contains_non_finite_samples = true;
             continue;
         }
 
+        ++result.finite_sample_count;
         const double value = static_cast<double>(sample);
         peak = std::max(peak, std::abs(value));
         sum_squares += static_cast<long double>(value) *
                        static_cast<long double>(value);
     }
 
-    const auto valid_count = static_cast<std::size_t>(
-        std::count_if(samples.begin(), samples.end(),
-                      [](float value) { return std::isfinite(value); }));
-
     result.sample_peak_linear = peak;
     result.sample_peak_dbfs = to_dbfs(peak);
 
-    if (valid_count > 0) {
+    if (result.finite_sample_count > 0) {
         result.rms_linear = std::sqrt(
             static_cast<double>(sum_squares /
-                                static_cast<long double>(valid_count)));
+                                static_cast<long double>(result.finite_sample_count)));
         result.rms_dbfs = to_dbfs(result.rms_linear);
     }
 
