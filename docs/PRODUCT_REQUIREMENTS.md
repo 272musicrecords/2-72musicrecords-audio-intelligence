@@ -34,7 +34,16 @@ When separate beat and vocal inputs exist, compare them directly and identify:
 
 Do not recommend generic cuts simply because a frequency is commonly associated with vocals. Identify the competing source or state that the available inputs do not support source attribution.
 
-## 5. Report contract
+## 5. OpenAI / ChatGPT connection and knowledge
+The product is intended to connect to OpenAI models through a secure backend integration using the Responses API. The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
+
+The AI layer may retrieve verified technical information from an approved project knowledge base and, when enabled, current primary sources such as official manuals. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
+
+Reusable project knowledge must follow a controlled learning process: proposed notes are checked against evidence and trusted references, tested where applicable, approved by a maintainer and versioned before publication. Model responses must not be automatically treated as verified knowledge or automatically change analytical rules.
+
+Default data flow sends only the minimum structured evidence needed for review. Raw audio/stem transfer to an external AI service requires separate explicit opt-in. API credentials remain on the backend and never in the plugin binary or public repository. See [OpenAI integration design](OPENAI_INTEGRATION.md).
+
+## 6. Report contract
 Every finding should contain:
 - Stable finding ID.
 - Category and severity / priority.
@@ -45,27 +54,30 @@ Every finding should contain:
 - Reasoning / expected effect.
 - Confidence and limitations.
 - Validation step for the engineer.
+- Evidence IDs and, for retrieved external claims, source title, URL and retrieval date.
 
-The report must separate confirmed measurements from hypotheses and listening checks.
+The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete.
 
-## 6. User experience
+## 7. User experience
 - Analyze the full selected material before producing the final report.
 - Show progress and clearly indicate completion or failure.
 - Provide concise overview plus detailed findings.
 - Allow findings to be navigated by timestamp.
 - Never silently modify source audio.
 - Export a report in a documented format (initial target: JSON plus human-readable HTML/PDF later).
+- Show AI connection status, knowledge-source provenance and whether any specialist review was incomplete.
 
-## 7. Host and platform
+## 8. Host and platform
 - Primary host: Logic Pro on macOS / Apple Silicon.
 - Logic Pro plugin format: Audio Units (AU). Do not describe VST3 as native Logic support.
 - Keep the analysis engine host-independent so additional plugin formats can be considered separately.
 
-## 8. Non-goals
+## 9. Non-goals
 - Automatic mixing, mastering, or destructive processing.
 - Guaranteed “perfect” mixes or zero false positives.
 - Pretending subjective judgments can be fully inferred from numeric DSP measurements.
 - Fabricating plugin-specific instructions or settings for plugins that have not been verified.
+- Uncontrolled self-training or automatic publication of unverified model output.
 
-## 9. Acceptance principles
-A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host.
+## 10. Acceptance principles
+A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. AI features additionally require security, privacy, provenance, cost-control and output-validation tests.
