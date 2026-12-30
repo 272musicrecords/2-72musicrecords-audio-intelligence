@@ -1,0 +1,478 @@
+import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
+import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { createInterface } from "node:readline";
+import { chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const APP_NAME = "272MusicRecords Audio Intelligence";
+const APP_ID = "272musicrecords-audio-intelligence";
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
+const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
+
+app.setName(APP_NAME);
+app.setPath("userData", join(app.getPath("appData"), APP_NAME));
+app.setAppUserModelId("com.272musicrecords.audiointelligence");
+
+let mainWindow;
+let chatgpt;
+let socketServer;
+let socketPath;
+let descriptorPath;
+let activeReview;
+let reviewBusy = false;
+let quitting = false;
+let currentState = {
+  session: { status: "disconnected", sharing: false },
+  profiles: [],
+  models: [],
+  selectedModel: "",
+  accountBusy: false,
+  reviewBusy: false,
+  localService: { status: "starting" },
+  notice: "",
+};
+
+const userData = app.getPath("userData");
+const knowledgePath = join(userData, "knowledge.db");
+const preferencesPath = join(userData, "preferences.json");
+
+function publish() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("aia:state", structuredClone(currentState));
+  }
+}
+
+function safeError(error) {
+  if (error && typeof error.toJSON === "function") {
+    const safe = error.toJSON();
+    return typeof safe.message === "string" ? safe.message : "Die ChatGPT-Verbindung ist fehlgeschlagen.";
+  }
+  if (error instanceof Error && error.name === "AbortError") return "Der Vorgang wurde abgebrochen.";
+  return "Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfe Verbindung und Berechtigungen.";
+}
+
+function createCredentialEncryption() {
+  return {
+    id: "electron-safe-storage-v1",
+    isAvailable() {
+      return app.isReady() && safeStorage.isEncryptionAvailable();
+    },
+    encrypt(plaintext) {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
+      return safeStorage.encryptString(plaintext);
+    },
+    decrypt(ciphertext) {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
+      return safeStorage.decryptString(Buffer.from(ciphertext));
+    },
+  };
+}
+
+function requireMacOS() {
+  if (process.platform !== "darwin") {
+    throw new Error("Dieser private Companion ist zunächst für macOS und Logic Pro auf Apple Silicon vorgesehen.");
+  }
+}
+
+function validateSender(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error("Nicht autorisierter UI-Aufruf.");
+  }
+  const expected = pathToFileURL(join(ROOT, "companion", "renderer", "index.html")).href;
+  if (event.senderFrame.url !== expected) throw new Error("Unbekannte Anwendungsoberfläche.");
+}
+
+const pathToFileURL = (path) => new URL("file://" + resolve(path).replaceAll("\\", "/"));
+
+async function readPreferences() {
+  try {
+    const value = JSON.parse(await readFile(preferencesPath, "utf8"));
+    if (value && typeof value.selectedModel === "string") currentState.selectedModel = value.selectedModel;
+  } catch {
+    currentState.selectedModel = "";
+  }
+}
+
+async function savePreferences() {
+  const temp = preferencesPath + ".tmp";
+  await writeFile(temp, JSON.stringify({ version: 1, selectedModel: currentState.selectedModel }, null, 2), { mode: 0o600 });
+  await chmod(temp, 0o600);
+  await (await import("node:fs/promises")).rename(temp, preferencesPath);
+}
+
+async function refreshModels() {
+  currentState.models = [];
+  if (currentState.session.status !== "connected" || !currentState.session.sharing) return;
+  const models = await chatgpt.listModels();
+  currentState.models = models.map((model) => ({ slug: model.slug, displayName: model.displayName }));
+  if (!currentState.models.some((model) => model.slug === currentState.selectedModel)) {
+    currentState.selectedModel = currentState.models[0]?.slug ?? "";
+    await savePreferences();
+  }
+}
+
+async function refreshConnectionState() {
+  currentState.session = await chatgpt.getSession();
+  currentState.profiles = await chatgpt.listProfiles().catch(() => []);
+  await refreshModels().catch((error) => { currentState.notice = safeError(error); });
+  publish();
+  return structuredClone(currentState);
+}
+
+function safeEqualHex(expected, supplied) {
+  if (typeof expected !== "string" || typeof supplied !== "string" || !/^[a-f0-9]{64}$/i.test(supplied)) return false;
+  const a = Buffer.from(expected, "hex");
+  const b = Buffer.from(supplied, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function writeSocketResponse(socket, id, result, error) {
+  const payload = error
+    ? { id, ok: false, error: { message: error } }
+    : { id, ok: true, result };
+  socket.end(JSON.stringify(payload) + "\n");
+}
+
+async function handleSocketRequest(request, token) {
+  if (!request || typeof request !== "object" || Array.isArray(request)) throw new Error("Ungültige Anfrage.");
+  if (!safeEqualHex(token, request.token)) throw new Error("Authentifizierung fehlgeschlagen.");
+  if (typeof request.id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(request.id)) throw new Error("Ungültige Anfrage-ID.");
+  if (request.type === "status") {
+    return {
+      session: {
+        status: currentState.session.status,
+        sharing: currentState.session.sharing,
+      },
+      service: currentState.localService,
+    };
+  }
+  if (request.type === "review") {
+    if (!request.evidence_package || typeof request.evidence_package !== "object") throw new Error("DSP-Belegpaket fehlt.");
+    return runReview(request.evidence_package);
+  }
+  throw new Error("Nicht unterstützter lokaler Befehl.");
+}
+
+function startLocalSocket() {
+  const token = randomBytes(32).toString("hex");
+  socketPath = join(userData, "bridge-" + randomBytes(12).toString("hex") + ".sock");
+  descriptorPath = join(userData, "bridge.json");
+  socketServer = createServer((socket) => {
+    socket.setTimeout(60_000);
+    let buffer = Buffer.alloc(0);
+    let handled = false;
+    socket.on("data", async (chunk) => {
+      if (handled) return;
+      buffer = Buffer.concat([buffer, chunk]);
+      if (buffer.length > MAX_SOCKET_REQUEST_BYTES) {
+        handled = true;
+        socket.destroy();
+        return;
+      }
+      const newline = buffer.indexOf(10);
+      if (newline < 0) return;
+      handled = true;
+      const line = buffer.subarray(0, newline);
+      if (buffer.length !== newline + 1) {
+        writeSocketResponse(socket, "invalid", null, "Es ist nur eine Anfrage pro Verbindung erlaubt.");
+        return;
+      }
+      let request;
+      try {
+        request = JSON.parse(line.toString("utf8"));
+        const result = await handleSocketRequest(request, token);
+        writeSocketResponse(socket, request.id, result);
+      } catch {
+        writeSocketResponse(socket, request?.id ?? "invalid", null, "Lokale Anfrage abgelehnt oder fehlgeschlagen.");
+      }
+    });
+    socket.on("error", () => {});
+  });
+  socketServer.listen(socketPath, async () => {
+    try {
+      await chmod(socketPath, 0o600);
+      const descriptor = { version: 1, socket_path: socketPath, token };
+      await writeFile(descriptorPath, JSON.stringify(descriptor), { mode: 0o600 });
+      await chmod(descriptorPath, 0o600);
+      currentState.localService = { status: "ready", transport: "unix-domain-socket" };
+    } catch {
+      currentState.localService = { status: "error" };
+      socketServer.close();
+    }
+    publish();
+  });
+  socketServer.on("error", () => {
+    currentState.localService = { status: "error" };
+    publish();
+  });
+}
+
+async function askModelForReview(request, signal) {
+  if (!currentState.session.sharing || currentState.session.status !== "connected") {
+    throw new Error("ChatGPT-Plan-Nutzung ist nicht freigegeben. Es gibt keinen API-Abrechnungs-Fallback.");
+  }
+  if (!currentState.selectedModel || !currentState.models.some((model) => model.slug === currentState.selectedModel)) {
+    throw new Error("Es ist kein für dieses Konto freigegebenes Modell ausgewählt.");
+  }
+  const phase = request?.phase;
+  const schemas = {
+    specialist: "reviewer-result.schema.json",
+    department_lead: "department-result.schema.json",
+    chief: "chief-result.schema.json",
+  };
+  if (!schemas[phase] || !request.instructions || !request.role || !request.payload) {
+    throw new Error("Ungültiger Review-Auftrag.");
+  }
+  const schemaText = await readFile(join(ROOT, "schemas", schemas[phase]), "utf8");
+  const instructions = [
+    request.instructions,
+    "Return exactly one JSON object. No Markdown fences and no prose outside JSON.",
+    "The following JSON Schema is mandatory. Do not add properties or omit required fields:",
+    schemaText,
+  ].join("\n\n");
+  const input = JSON.stringify({
+    phase,
+    role: request.role,
+    payload: request.payload,
+  });
+  const result = await chatgpt.streamResponse({
+    model: currentState.selectedModel,
+    instructions,
+    input,
+    signal,
+  });
+  let parsed;
+  try {
+    parsed = JSON.parse(result.text);
+  } catch {
+    throw new Error("Die KI-Antwort war kein gültiges JSON und wurde verworfen.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Die KI-Antwort war kein JSON-Objekt und wurde verworfen.");
+  }
+  return parsed;
+}
+
+async function runReview(evidencePackage) {
+  if (reviewBusy) throw new Error("Eine Analyse läuft bereits.");
+  const session = await chatgpt.getSession();
+  currentState.session = session;
+  if (session.status !== "connected" || !session.sharing) {
+    publish();
+    throw new Error("Bitte melde dich mit ChatGPT an und erteile ausdrücklich die Berechtigung zur Plan-Nutzung.");
+  }
+  await refreshModels();
+  if (!currentState.selectedModel) throw new Error("Für dein Konto ist derzeit kein Modell verfügbar.");
+  reviewBusy = true;
+  currentState.reviewBusy = true;
+  currentState.notice = "";
+  publish();
+
+  const python = process.env.AIA_PYTHON || "python3";
+  const bridgeScript = join(ROOT, "tools", "review_bridge.py");
+  const child = spawn(python, [bridgeScript], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PYTHONPATH: join(ROOT, "tools"),
+      PYTHONUNBUFFERED: "1",
+      PYTHONDONTWRITEBYTECODE: "1",
+    },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  activeReview = child;
+  const lineReader = createInterface({ input: child.stdout });
+  const controller = new AbortController();
+  let resolveResult;
+  let rejectResult;
+  let finished = false;
+  const resultPromise = new Promise((resolve, reject) => {
+    resolveResult = resolve;
+    rejectResult = reject;
+  });
+
+  async function answerProvider(message) {
+    try {
+      const result = await askModelForReview(message.request, controller.signal);
+      child.stdin.write(JSON.stringify({ id: message.id, response: result }) + "\n");
+    } catch {
+      child.stdin.write(JSON.stringify({ id: message.id, error: "Modellaufruf nicht erfolgreich." }) + "\n");
+    }
+  }
+
+  lineReader.on("line", (line) => {
+    if (Buffer.byteLength(line, "utf8") > MAX_BRIDGE_LINE_BYTES) {
+      controller.abort();
+      rejectResult(new Error("Lokale Review-Antwort überschreitet das Größenlimit."));
+      return;
+    }
+    let message;
+    try { message = JSON.parse(line); } catch {
+      controller.abort();
+      rejectResult(new Error("Lokale Review-Brücke hat ungültige Daten geliefert."));
+      return;
+    }
+    if (message.type === "provider_request" && typeof message.id === "string") {
+      void answerProvider(message);
+    } else if (message.type === "review_complete") {
+      finished = true;
+      resolveResult(message.result);
+    } else if (message.type === "review_error") {
+      finished = true;
+      rejectResult(new Error("Die Review-Brücke konnte die Analyse nicht abschließen."));
+    }
+  });
+  child.once("error", () => {
+    if (!finished) rejectResult(new Error("Python 3 konnte nicht gestartet werden. Installiere Python 3.11 oder neuer."));
+  });
+  child.once("close", (code) => {
+    if (!finished) rejectResult(new Error(code === 0 ? "Die Review-Brücke wurde vorzeitig beendet." : "Die Review-Brücke ist fehlgeschlagen."));
+  });
+
+  try {
+    child.stdin.write(JSON.stringify({
+      type: "start_review",
+      evidence_package: evidencePackage,
+      knowledge_db_path: knowledgePath,
+      max_concurrency: 3,
+    }) + "\n");
+    const result = await resultPromise;
+    return result;
+  } finally {
+    controller.abort();
+    if (child.exitCode === null) child.kill();
+    lineReader.close();
+    activeReview = undefined;
+    reviewBusy = false;
+    currentState.reviewBusy = false;
+    await refreshConnectionState().catch(() => {});
+    publish();
+  }
+}
+
+function installIpc() {
+  const handle = (name, action) => {
+    ipcMain.handle("aia:" + name, (event, ...args) => {
+      validateSender(event);
+      return action(...args);
+    });
+  };
+  handle("get-state", () => structuredClone(currentState));
+  handle("sign-in", async () => {
+    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
+    currentState.accountBusy = true;
+    publish();
+    try {
+      await chatgpt.signIn();
+      await refreshConnectionState();
+      if (currentState.session.sharing) currentState.notice = "ChatGPT-Plan-Nutzung ist freigegeben. Die Verfügbarkeit bleibt von deinen OpenAI-Kontingenten abhängig.";
+      else currentState.notice = "Anmeldung erfolgt, aber die Berechtigung zur ChatGPT-Plan-Nutzung wurde nicht erteilt. Es erfolgt keine API-Abrechnung.";
+      return structuredClone(currentState);
+    } catch (error) {
+      currentState.notice = safeError(error);
+      throw new Error(currentState.notice);
+    } finally {
+      currentState.accountBusy = false;
+      publish();
+    }
+  });
+  handle("disconnect", async () => {
+    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
+    currentState.accountBusy = true;
+    publish();
+    try {
+      await chatgpt.disconnect();
+      currentState.notice = "Lokale ChatGPT-Verbindung getrennt.";
+      await refreshConnectionState();
+    } finally {
+      currentState.accountBusy = false;
+      publish();
+    }
+    return structuredClone(currentState);
+  });
+  handle("refresh-models", async () => {
+    await refreshModels();
+    publish();
+    return structuredClone(currentState);
+  });
+  handle("select-model", async (slug) => {
+    if (typeof slug !== "string" || !currentState.models.some((model) => model.slug === slug)) {
+      throw new Error("Bitte wähle ein Modell aus der aktuellen Kontoliste.");
+    }
+    currentState.selectedModel = slug;
+    await savePreferences();
+    publish();
+    return slug;
+  });
+  handle("open-usage", async () => {
+    await shell.openExternal(CHATGPT_USAGE_URL);
+  });
+}
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 760,
+    height: 680,
+    minWidth: 620,
+    minHeight: 560,
+    title: APP_NAME,
+    show: false,
+    backgroundColor: "#050507",
+    webPreferences: {
+      preload: join(ROOT, "companion", "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: false,
+    },
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
+  mainWindow.on("closed", () => { mainWindow = undefined; });
+  await mainWindow.loadFile(join(ROOT, "companion", "renderer", "index.html"));
+  mainWindow.show();
+}
+
+async function cleanup() {
+  if (quitting) return;
+  quitting = true;
+  activeReview?.kill();
+  if (socketServer) socketServer.close();
+  if (socketPath) await unlink(socketPath).catch(() => {});
+  if (descriptorPath) await unlink(descriptorPath).catch(() => {});
+}
+
+app.on("before-quit", () => { void cleanup(); });
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
+
+await app.whenReady();
+requireMacOS();
+await mkdir(userData, { recursive: true, mode: 0o700 });
+await chmod(userData, 0o700);
+chatgpt = createChatGPT({
+  appName: APP_NAME,
+  appId: APP_ID,
+  redirectPort: 0,
+  storageDir: join(userData, "chatgpt-auth"),
+  credentialEncryption: createCredentialEncryption(),
+  openBrowser: async (url) => {
+    const target = new URL(url);
+    if (target.origin !== "https://auth.openai.com") throw new Error("Unerwartetes Anmeldeziel.");
+    await shell.openExternal(target.href);
+  },
+});
+chatgpt.subscribe((session) => {
+  currentState.session = session;
+  publish();
+});
+await readPreferences();
+await refreshConnectionState().catch((error) => { currentState.notice = safeError(error); });
+startLocalSocket();
+installIpc();
+await createWindow();
