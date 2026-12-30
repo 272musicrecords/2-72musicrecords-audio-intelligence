@@ -34,6 +34,25 @@ int main() {
     require(in_band.frames[0].valid, "valid sine frame");
     require(near(in_band.frames[0].rms_linear, 0.25 / std::sqrt(2.0), 0.01),
             "band RMS for bin-centred sine");
+
+    // A dense multi-tone signal checks power normalization beyond one spectral line.
+    std::vector<float> multi_tone(n);
+    double expected_power = 0.0;
+    for (int tone = 1; tone <= 20; ++tone) {
+        const double amplitude = 0.02 * static_cast<double>(tone);
+        expected_power += amplitude * amplitude * 0.5;
+        const double tone_hz = static_cast<double>(50 * tone) * sr / static_cast<double>(n);
+        for (std::size_t sample = 0; sample < n; ++sample) {
+            multi_tone[sample] += static_cast<float>(amplitude * std::sin(
+                2.0 * std::numbers::pi * tone_hz * static_cast<double>(sample) / sr));
+        }
+    }
+    const auto broadband = aia::analysis::measure_band_energy(
+        multi_tone, sr, n, n, {20.0, sr * 0.5});
+    require(broadband.error == aia::analysis::BandAnalysisError::none,
+            "broadband multi-tone analysis");
+    require(near(broadband.frames[0].rms_linear, std::sqrt(expected_power), 0.015),
+            "broadband power normalization");
     const auto out_band = aia::analysis::measure_band_energy(vocal, sr, n, hop, {2500.0, 3500.0});
     require(out_band.error == aia::analysis::BandAnalysisError::none, "valid out-of-band analysis");
     require(out_band.frames[0].rms_dbfs < -80.0, "out-of-band sine energy");
