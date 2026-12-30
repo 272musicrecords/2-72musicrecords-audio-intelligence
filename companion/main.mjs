@@ -87,8 +87,6 @@ function validateSender(event) {
   if (event.senderFrame.url !== expected) throw new Error("Unbekannte Anwendungsoberfläche.");
 }
 
-const pathToFileURL = (path) => new URL("file://" + resolve(path).replaceAll("\\", "/"));
-
 async function readPreferences() {
   try {
     const value = JSON.parse(await readFile(preferencesPath, "utf8"));
@@ -482,3 +480,4 @@ await refreshConnectionState().catch((error) => { currentState.notice = safeErro
 startLocalSocket();
 installIpc();
 await createWindow();
+
