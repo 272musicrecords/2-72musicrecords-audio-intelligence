@@ -4,7 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -102,7 +102,7 @@ async function savePreferences() {
   const temp = preferencesPath + ".tmp";
   await writeFile(temp, JSON.stringify({ version: 1, selectedModel: currentState.selectedModel }, null, 2), { mode: 0o600 });
   await chmod(temp, 0o600);
-  await (await import("node:fs/promises")).rename(temp, preferencesPath);
+  await rename(temp, preferencesPath);
 }
 
 async function refreshModels() {
@@ -383,7 +383,6 @@ function installIpc() {
       currentState.accountBusy = false;
       publish();
     }
-  });
   };
   handle("sign-in", () => performSignIn(false));
   handle("enable-plan-usage", () => performSignIn(true));
