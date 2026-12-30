@@ -82,6 +82,9 @@ def validate_evidence_package(
         sample_count = item.get("sample_count")
         if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count <= 0:
             raise ReviewContractError("Audio input sample_count must be a positive integer.")
+        expected_duration = sample_count / item["sample_rate_hz"]
+        if abs(duration - expected_duration) > max(1e-9, 0.5 / item["sample_rate_hz"]):
+            raise ReviewContractError("Audio input duration does not match decoded sample count and sample rate.")
         input_ids.add(input_id)
 
     declared_roles = package.get("available_inputs")
