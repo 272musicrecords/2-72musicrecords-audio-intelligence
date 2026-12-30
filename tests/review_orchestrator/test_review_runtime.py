@@ -30,6 +30,51 @@ def sample_package():
                 "evidence_type": "measured", "method": "not calculated", "input_id": "mix",
                 "valid": False, "limitations": ["True peak is not implemented yet."],
             },
+            {
+                "evidence_id": "E-D02", "domain": "recording_noise", "metric": "noise_floor",
+                "evidence_type": "measured", "value": -70.0, "unit": "dBFS",
+                "method": "test fixture", "input_id": "vox", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D03", "domain": "vocal_fundamental", "metric": "fundamental_energy",
+                "evidence_type": "measured", "value": 0.1, "unit": "linear",
+                "method": "test fixture", "input_id": "vox", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D04", "domain": "compression", "metric": "dynamic_variation",
+                "evidence_type": "measured", "value": 3.0, "unit": "dB",
+                "method": "test fixture", "input_id": "vox", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D05", "domain": "beat_vocal", "metric": "relative_band_level",
+                "evidence_type": "measured", "value": 2.0, "unit": "dB",
+                "method": "test fixture", "input_id": "beat", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D06", "domain": "reverb", "metric": "reverb_tail_energy",
+                "evidence_type": "measured", "value": 0.02, "unit": "linear",
+                "method": "test fixture", "input_id": "vox", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D07", "domain": "stereo_width", "metric": "stereo_width_indicator",
+                "evidence_type": "measured", "value": 0.7, "unit": "ratio",
+                "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D08", "domain": "saturation", "metric": "harmonic_energy",
+                "evidence_type": "measured", "value": 0.03, "unit": "linear",
+                "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D09", "domain": "integrated_loudness", "metric": "integrated_loudness",
+                "evidence_type": "measured", "value": -14.0, "unit": "LUFS",
+                "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
+            },
+            {
+                "evidence_id": "E-D10", "domain": "genre", "metric": "genre_context",
+                "evidence_type": "measured", "value": 1.0, "unit": "category_code",
+                "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
+            },
         ],
     }
 
