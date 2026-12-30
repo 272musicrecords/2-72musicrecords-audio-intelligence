@@ -42,8 +42,14 @@ int main() {
     require(comparison.error == aia::analysis::BandAnalysisError::none, "valid stem comparison");
     require(comparison.frames.size() == 2, "comparison frame count");
     require(comparison.frames[0].valid, "comparison frame valid");
+    require(comparison.frames[0].level_difference_valid, "valid non-zero level difference");
     require(near(comparison.frames[0].beat_minus_vocal_db, 6.0206, 0.02),
             "beat-vocal level difference");
+    const std::vector<float> silence(vocal.size(), 0.0F);
+    const auto silent_comparison = aia::analysis::analyze_band_competition(
+        silence, silence, sr, n, hop, {800.0, 1100.0});
+    require(!silent_comparison.frames[0].level_difference_valid,
+            "silence does not produce a misleading level difference");
     const auto mismatch = aia::analysis::analyze_band_competition(
         vocal, std::span<const float>(beat.data(), beat.size() - 1), sr, n, hop, {800.0, 1100.0});
     require(mismatch.error != aia::analysis::BandAnalysisError::none, "mismatched stems rejected");
