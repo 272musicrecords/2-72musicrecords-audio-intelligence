@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <numbers>
+#include <limits>
 #include <span>
 #include <vector>
 namespace {
@@ -49,5 +50,23 @@ int main() {
     const auto bad_frame = aia::analysis::measure_band_energy(vocal, sr, 1000, hop, {800.0, 1100.0});
     require(bad_frame.error == aia::analysis::BandAnalysisError::invalid_frame_size,
             "non-power-of-two frame rejected");
+    const auto too_small = aia::analysis::measure_band_energy(vocal, sr, 32, hop, {800.0, 1100.0});
+    require(too_small.error == aia::analysis::BandAnalysisError::invalid_frame_size,
+            "too-small FFT frame rejected");
+    const auto bad_hop = aia::analysis::measure_band_energy(vocal, sr, n, 0, {800.0, 1100.0});
+    require(bad_hop.error == aia::analysis::BandAnalysisError::invalid_hop_size,
+            "zero hop rejected");
+    const auto bad_rate = aia::analysis::measure_band_energy(vocal, 0.0, n, hop, {800.0, 1100.0});
+    require(bad_rate.error == aia::analysis::BandAnalysisError::invalid_sample_rate,
+            "invalid sample rate rejected");
+    const auto low_resolution = aia::analysis::measure_band_energy(vocal, sr, n, hop, {940.0, 941.0});
+    require(low_resolution.error == aia::analysis::BandAnalysisError::frequency_resolution_too_low,
+            "band without an FFT bin rejected");
+    auto with_nan = vocal;
+    with_nan[100] = std::numeric_limits<float>::quiet_NaN();
+    const auto invalid_window = aia::analysis::measure_band_energy(with_nan, sr, n, hop, {800.0, 1100.0});
+    require(invalid_window.contains_non_finite_samples, "non-finite sample reported");
+    require(!invalid_window.frames[0].valid, "frame with non-finite sample invalidated");
+    require(invalid_window.frames[1].valid, "later clean frame remains available");
     std::cout << "All spectral tests passed.\n";
 }
