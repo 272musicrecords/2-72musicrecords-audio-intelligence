@@ -168,6 +168,11 @@ def validate_specialist_result(
         or not set(result_evidence).issubset(known_evidence)
     ):
         raise ReviewContractError("Result contains invalid, duplicate or unknown evidence IDs.")
+    if status == "no_finding":
+        if not result_evidence:
+            raise ReviewContractError("no_finding requires evidence that was actually reviewed.")
+        if valid_evidence_ids is not None and not set(result_evidence).intersection(set(valid_evidence_ids)):
+            raise ReviewContractError("no_finding requires at least one valid measured evidence item.")
 
     for finding in findings:
         if not isinstance(finding, dict):
@@ -176,8 +181,20 @@ def validate_specialist_result(
             raise ReviewContractError("Each finding needs a stable finding_id.")
         if not isinstance(finding.get("description"), str) or not finding["description"].strip():
             raise ReviewContractError("Each finding needs a non-empty description.")
-        if not isinstance(finding.get("limitations"), list) or not isinstance(finding.get("validation_step"), str):
-            raise ReviewContractError("Each finding needs limitations and a validation step.")
+        if not isinstance(finding.get("limitations"), list) or not isinstance(finding.get("validation_step"), str) or not finding["validation_step"].strip():
+            raise ReviewContractError("Each finding needs limitations and a non-empty validation step.")
+        if finding.get("severity") not in {"critical", "high", "medium", "low", "informational"}:
+            raise ReviewContractError("Each finding needs a valid severity.")
+        confidence = finding.get("confidence")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+            raise ReviewContractError("Each finding needs a confidence value between zero and one.")
+        time_range = finding.get("time_range_seconds")
+        if time_range is not None:
+            if not isinstance(time_range, dict):
+                raise ReviewContractError("Finding time range must be an object.")
+            start, end = time_range.get("start"), time_range.get("end")
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (start, end)) or start < 0 or end < start:
+                raise ReviewContractError("Finding time range must be finite, non-negative and ordered.")
         if finding.get("evidence_type") not in VALID_EVIDENCE_TYPES:
             raise ReviewContractError("Unsupported evidence_type.")
         references = finding.get("evidence_ids", [])
