@@ -45,11 +45,12 @@ The planner creates a traceable execution plan from the inputs that actually exi
 ```bash
 PYTHONPATH=tools python3 tools/review_orchestrator.py \
   --inputs full_mix vocal_stem beat_stem \
+  --alignment-verified \
   --max-concurrency 3 \
   --output review-plan.json
 ```
 
-Allowed input labels are `full_mix`, `vocal_stem`, `beat_stem` and `instrument_stem`. A role whose required source is missing is retained as `insufficient_input`; it is not silently omitted. Specialist jobs are divided into bounded batches. Department leads run after their nine specialist records, and the Chief runs after the ten department records.
+Allowed input labels are `full_mix`, `vocal_stem`, `beat_stem` and `instrument_stem`. Pass `--alignment-verified` only after independently confirming that vocal and beat stems use the same sample rate, start position/time origin and sample alignment. Without this explicit flag, Beat/Vocal Integration specialists remain `insufficient_input`. A role whose required source is missing is retained as `insufficient_input`; it is not silently omitted. Specialist jobs are divided into bounded batches. Department leads run after their nine specialist records, and the Chief runs after the ten department records.
 
 The result validator rejects unknown role IDs, invented evidence IDs, evidence-free measured/inferred claims and recommendations that are not explicitly manual-only. Run its tests with:
 
