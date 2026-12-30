@@ -102,7 +102,7 @@ function makeElement(id, classes = [], dataset = {}) {
   return element;
 }
 
-function makeRendererHarness() {
+function makeRendererHarness({ signInError = null } = {}) {
   const elements = new Map();
   for (const [, id] of html.matchAll(/id="([^"]+)"/g)) elements.set(id, makeElement(id));
   const targets = [...html.matchAll(/<button class="([^"]+)"[^>]*data-view-target="([^"]+)"/g)]
@@ -115,7 +115,7 @@ function makeRendererHarness() {
   const bridge = {
     onState: (listener) => { stateListener = listener; },
     getState: async () => ({ session: { status: "disconnected", sharing: false }, models: [], localService: { status: "starting" } }),
-    signIn: () => { calls.push("signIn"); },
+    signIn: () => { if (signInError) throw signInError; calls.push("signIn"); },
     enablePlanUsage: () => { calls.push("enablePlanUsage"); },
     disconnect: () => { calls.push("disconnect"); },
     refreshModels: () => { calls.push("refreshModels"); },
@@ -135,11 +135,17 @@ function makeRendererHarness() {
 test("navigation switches views and settings controls still call the preload bridge", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
-  harness.targets.find((item) => item.dataset.viewTarget === "settings").listeners.get("click")();
-  assert.equal(harness.elements.get("settings-view").hidden, false);
-  assert.equal(harness.elements.get("analyzer-view").hidden, true);
-  assert.equal(harness.elements.get("page-title").textContent, "Einstellungen");
-  assert.equal(harness.elements.get("analyzer-modes").hidden, true);
+  const expectedTitles = {
+    analyzer: "Analyzer", projects: "Projekte", findings: "Findings",
+    "review-team": "Review-Team", reports: "Berichte", settings: "Einstellungen",
+  };
+  for (const [name, title] of Object.entries(expectedTitles)) {
+    harness.targets.find((item) => item.dataset.viewTarget === name).listeners.get("click")();
+    assert.equal(harness.elements.get(name + "-view").hidden, false);
+    assert.equal(harness.elements.get("page-title").textContent, title);
+    assert.equal(harness.elements.get("analyzer-modes").hidden, name !== "analyzer");
+    for (const view of harness.views) assert.equal(view.hidden, view.id !== name + "-view");
+  }
 
   harness.elements.get("sign-in").listeners.get("click")();
   harness.stateListener({ session: { status: "connected", sharing: false }, models: [], localService: { status: "ready" } });
@@ -155,4 +161,16 @@ test("navigation switches views and settings controls still call the preload bri
   harness.elements.get("model").listeners.get("change")();
   harness.elements.get("open-usage").listeners.get("click")();
   assert.deepEqual(harness.calls, ["signIn", "enablePlanUsage", "disconnect", "refreshModels", "selectModel:local-test-model", "openUsage"]);
+});
+
+test("renderer reports rejected actions and local socket failures", async () => {
+  const harness = makeRendererHarness({ signInError: new Error("Anmeldung fehlgeschlagen") });
+  await Promise.resolve();
+  await harness.elements.get("sign-in").listeners.get("click")();
+  assert.equal(harness.elements.get("notice").textContent, "Anmeldung fehlgeschlagen");
+
+  harness.stateListener({ session: { status: "disconnected", sharing: false }, models: [], localService: { status: "error" } });
+  assert.equal(harness.elements.get("local-pill").textContent, "Nicht verfügbar");
+  assert.equal(harness.elements.get("bridge-summary").textContent, "Lokaler Dienst nicht verfügbar");
+  assert.equal(harness.elements.get("bridge-dot").classList.contains("is-error"), true);
 });
