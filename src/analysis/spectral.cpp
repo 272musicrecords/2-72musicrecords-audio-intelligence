@@ -139,6 +139,8 @@ BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
     if (vocal_result.frames.size() != beat_result.frames.size()) {
         result.error = BandAnalysisError::insufficient_samples; return result;
     }
+    result.contains_non_finite_samples = vocal_result.contains_non_finite_samples ||
+                                           beat_result.contains_non_finite_samples;
     result.frames.reserve(vocal_result.frames.size());
     for (std::size_t i = 0; i < vocal_result.frames.size(); ++i) {
         const auto& vf = vocal_result.frames[i];
@@ -149,7 +151,10 @@ BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
         frame.vocal_rms_dbfs = vf.rms_dbfs;
         frame.beat_rms_dbfs = bf.rms_dbfs;
         frame.valid = vf.valid && bf.valid;
-        if (frame.valid) frame.beat_minus_vocal_db = bf.rms_dbfs - vf.rms_dbfs;
+        if (frame.valid && vf.rms_linear > 0.0 && bf.rms_linear > 0.0) {
+            frame.beat_minus_vocal_db = bf.rms_dbfs - vf.rms_dbfs;
+            frame.level_difference_valid = true;
+        }
         result.frames.push_back(frame);
     }
     return result;
