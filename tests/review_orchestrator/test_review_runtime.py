@@ -97,6 +97,9 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             if phase == "specialist":
                 scoped_items = request["payload"]["evidence_package"]["evidence_items"]
                 self.assertTrue(scoped_items)
+                if role["department_id"] == "D03":
+                    self.assertTrue(request["payload"]["approved_knowledge"])
+                    self.assertEqual(request["payload"]["approved_knowledge"][0]["version"], 1)
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "no_finding", "summary": "No supported finding in supplied evidence.",
@@ -126,11 +129,39 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 "cross_domain_conflicts": [], "evidence_ids": [], "limitations": [],
             }
 
-        result = await run_review_team(package, fake_provider, manifest=manifest, max_concurrency=3)
+        class ApprovedKnowledgeStub:
+            def search_approved(self, query, *, limit=10):
+                if "vocal" not in query.lower():
+                    return []
+                return [{
+                    "knowledge_id": "vocal-fundamental-baseline",
+                    "version": 1,
+                    "title": "Vocal fundamental review note",
+                    "domain": "vocal_tonality",
+                    "claim": "Use the supplied evidence; confirm any perceptual conclusion by listening.",
+                    "evidence_ids": ["E-D03"],
+                    "sources": [{
+                        "title": "Approved technical reference",
+                        "url": "https://example.com/vocal-reference",
+                        "retrieved_at_utc": "2026-12-30T12:00:00Z",
+                        "source_type": "official_manual",
+                    }],
+                    "validation": {"test_required": True, "test_status": "passed", "test_reference": "fixture-001"},
+                    "approved_by": "local-user",
+                    "approved_at_utc": "2026-12-30T13:00:00Z",
+                    "content_sha256": "a" * 64,
+                }]
+
+        result = await run_review_team(
+            package, fake_provider, manifest=manifest, max_concurrency=3,
+            knowledge_store=ApprovedKnowledgeStub(),
+        )
         self.assertEqual(len(calls), 101)
         self.assertEqual(result["completion"]["completed"], 101)
         self.assertFalse(result["completion"]["partial"])
         self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")
+        self.assertEqual(result["knowledge_retrieval"]["unique_versions_presented"], 1)
 
     async def test_missing_alignment_prevents_beat_vocal_specialists(self):
         package = sample_package()
