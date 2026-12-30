@@ -26,73 +26,73 @@
           "role_id": "SPEC-001",
           "sequence": 1,
           "role_type": "specialist",
-          "title": "Source-file integrity and decode validation.",
+          "title": "Source-file integrity and decode validation",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Source-file integrity and decode validation.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Source-file integrity and decode validation. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-002",
           "sequence": 2,
           "role_type": "specialist",
-          "title": "Sample-rate and resampling integrity.",
+          "title": "Sample-rate and resampling integrity",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Sample-rate and resampling integrity.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Sample-rate and resampling integrity. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-003",
           "sequence": 3,
           "role_type": "specialist",
-          "title": "Bit depth, quantization behavior and dither assessment.",
+          "title": "Bit depth, quantization behavior and dither assessment",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Bit depth, quantization behavior and dither assessment.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Bit depth, quantization behavior and dither assessment. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-004",
           "sequence": 4,
           "role_type": "specialist",
-          "title": "Sample-peak, clipping and DC-offset analysis.",
+          "title": "Sample-peak, clipping and DC-offset analysis",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Sample-peak, clipping and DC-offset analysis.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Sample-peak, clipping and DC-offset analysis. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-005",
           "sequence": 5,
           "role_type": "specialist",
-          "title": "True-peak and inter-sample peak analysis.",
+          "title": "True-peak and inter-sample peak analysis",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: True-peak and inter-sample peak analysis.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: True-peak and inter-sample peak analysis. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-006",
           "sequence": 6,
           "role_type": "specialist",
-          "title": "RMS, crest factor and short-term energy analysis.",
+          "title": "RMS, crest factor and short-term energy analysis",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: RMS, crest factor and short-term energy analysis.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: RMS, crest factor and short-term energy analysis. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-007",
           "sequence": 7,
           "role_type": "specialist",
-          "title": "Gain staging, internal headroom and level consistency.",
+          "title": "Gain staging, internal headroom and level consistency",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Gain staging, internal headroom and level consistency.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Gain staging, internal headroom and level consistency. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-008",
           "sequence": 8,
           "role_type": "specialist",
-          "title": "Stem synchronization, latency and sample-accurate alignment.",
+          "title": "Stem synchronization, latency and sample-accurate alignment",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Stem synchronization, latency and sample-accurate alignment.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Stem synchronization, latency and sample-accurate alignment. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-009",
           "sequence": 9,
           "role_type": "specialist",
-          "title": "Session metadata, channel layout and input inventory validation.",
+          "title": "Session metadata, channel layout and input inventory validation",
           "department_id": "D01",
-          "scope": "Independently review only this specialty: Session metadata, channel layout and input inventory validation.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Session metadata, channel layout and input inventory validation. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -114,73 +114,73 @@
           "role_id": "SPEC-010",
           "sequence": 10,
           "role_type": "specialist",
-          "title": "Recording noise, room tone and capture artifacts.",
+          "title": "Recording noise, room tone and capture artifacts",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Recording noise, room tone and capture artifacts.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Recording noise, room tone and capture artifacts. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-011",
           "sequence": 11,
           "role_type": "specialist",
-          "title": "Breath, plosive, mouth-click and handling-noise review.",
+          "title": "Breath, plosive, mouth-click and handling-noise review",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Breath, plosive, mouth-click and handling-noise review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Breath, plosive, mouth-click and handling-noise review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-012",
           "sequence": 12,
           "role_type": "specialist",
-          "title": "Clip-gain preparation and phrase-level consistency.",
+          "title": "Clip-gain preparation and phrase-level consistency",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Clip-gain preparation and phrase-level consistency.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Clip-gain preparation and phrase-level consistency. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-013",
           "sequence": 13,
           "role_type": "specialist",
-          "title": "Vocal edit transitions, crossfades, clicks and discontinuities.",
+          "title": "Vocal edit transitions, crossfades, clicks and discontinuities",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Vocal edit transitions, crossfades, clicks and discontinuities.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Vocal edit transitions, crossfades, clicks and discontinuities. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-014",
           "sequence": 14,
           "role_type": "specialist",
-          "title": "Timing accuracy and rhythmic placement of lead vocals.",
+          "title": "Timing accuracy and rhythmic placement of lead vocals",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Timing accuracy and rhythmic placement of lead vocals.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Timing accuracy and rhythmic placement of lead vocals. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-015",
           "sequence": 15,
           "role_type": "specialist",
-          "title": "Pitch-correction artifacts and tuning continuity (listening-required where necessary).",
+          "title": "Pitch-correction artifacts and tuning continuity (listening-required where necessary)",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Pitch-correction artifacts and tuning continuity (listening-required where necessary).. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Pitch-correction artifacts and tuning continuity (listening-required where necessary). Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-016",
           "sequence": 16,
           "role_type": "specialist",
-          "title": "Comping integrity, take continuity and edit quality.",
+          "title": "Comping integrity, take continuity and edit quality",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Comping integrity, take continuity and edit quality.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Comping integrity, take continuity and edit quality. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-017",
           "sequence": 17,
           "role_type": "specialist",
-          "title": "Consonant preservation and articulation preparation.",
+          "title": "Consonant preservation and articulation preparation",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Consonant preservation and articulation preparation.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Consonant preservation and articulation preparation. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-018",
           "sequence": 18,
           "role_type": "specialist",
-          "title": "Vocal performance consistency and phrase-to-phrase delivery review.",
+          "title": "Vocal performance consistency and phrase-to-phrase delivery review",
           "department_id": "D02",
-          "scope": "Independently review only this specialty: Vocal performance consistency and phrase-to-phrase delivery review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Vocal performance consistency and phrase-to-phrase delivery review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -202,73 +202,73 @@
           "role_id": "SPEC-019",
           "sequence": 19,
           "role_type": "specialist",
-          "title": "Vocal fundamental, body and proximity-effect assessment.",
+          "title": "Vocal fundamental, body and proximity-effect assessment",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Vocal fundamental, body and proximity-effect assessment.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Vocal fundamental, body and proximity-effect assessment. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-020",
           "sequence": 20,
           "role_type": "specialist",
-          "title": "Low-mid mud, boxiness and congestion.",
+          "title": "Low-mid mud, boxiness and congestion",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Low-mid mud, boxiness and congestion.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Low-mid mud, boxiness and congestion. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-021",
           "sequence": 21,
           "role_type": "specialist",
-          "title": "Upper-mid harshness and listening fatigue.",
+          "title": "Upper-mid harshness and listening fatigue",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Upper-mid harshness and listening fatigue.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Upper-mid harshness and listening fatigue. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-022",
           "sequence": 22,
           "role_type": "specialist",
-          "title": "Presence, articulation and intelligibility.",
+          "title": "Presence, articulation and intelligibility",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Presence, articulation and intelligibility.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Presence, articulation and intelligibility. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-023",
           "sequence": 23,
           "role_type": "specialist",
-          "title": "Air band, high-frequency extension and tonal tilt.",
+          "title": "Air band, high-frequency extension and tonal tilt",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Air band, high-frequency extension and tonal tilt.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Air band, high-frequency extension and tonal tilt. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-024",
           "sequence": 24,
           "role_type": "specialist",
-          "title": "Narrow-band resonances and ringing frequencies.",
+          "title": "Narrow-band resonances and ringing frequencies",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Narrow-band resonances and ringing frequencies.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Narrow-band resonances and ringing frequencies. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-025",
           "sequence": 25,
           "role_type": "specialist",
-          "title": "Sibilance detection and de-esser suitability.",
+          "title": "Sibilance detection and de-esser suitability",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Sibilance detection and de-esser suitability.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Sibilance detection and de-esser suitability. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-026",
           "sequence": 26,
           "role_type": "specialist",
-          "title": "Broadband vocal tonal balance and spectral envelope.",
+          "title": "Broadband vocal tonal balance and spectral envelope",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Broadband vocal tonal balance and spectral envelope.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Broadband vocal tonal balance and spectral envelope. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-027",
           "sequence": 27,
           "role_type": "specialist",
-          "title": "Vocal EQ topology, filter interactions and phase side effects.",
+          "title": "Vocal EQ topology, filter interactions and phase side effects",
           "department_id": "D03",
-          "scope": "Independently review only this specialty: Vocal EQ topology, filter interactions and phase side effects.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Vocal EQ topology, filter interactions and phase side effects. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -290,73 +290,73 @@
           "role_id": "SPEC-028",
           "sequence": 28,
           "role_type": "specialist",
-          "title": "Compressor detector behavior and level-dependent response.",
+          "title": "Compressor detector behavior and level-dependent response",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Compressor detector behavior and level-dependent response.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Compressor detector behavior and level-dependent response. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-029",
           "sequence": 29,
           "role_type": "specialist",
-          "title": "Compressor attack, release, ratio and knee suitability.",
+          "title": "Compressor attack, release, ratio and knee suitability",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Compressor attack, release, ratio and knee suitability.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Compressor attack, release, ratio and knee suitability. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-030",
           "sequence": 30,
           "role_type": "specialist",
-          "title": "Serial compression interaction and cumulative gain reduction.",
+          "title": "Serial compression interaction and cumulative gain reduction",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Serial compression interaction and cumulative gain reduction.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Serial compression interaction and cumulative gain reduction. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-031",
           "sequence": 31,
           "role_type": "specialist",
-          "title": "Parallel compression balance and phase interaction.",
+          "title": "Parallel compression balance and phase interaction",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Parallel compression balance and phase interaction.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Parallel compression balance and phase interaction. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-032",
           "sequence": 32,
           "role_type": "specialist",
-          "title": "Phrase-level vocal rides and automation consistency.",
+          "title": "Phrase-level vocal rides and automation consistency",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Phrase-level vocal rides and automation consistency.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Phrase-level vocal rides and automation consistency. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-033",
           "sequence": 33,
           "role_type": "specialist",
-          "title": "Transient and consonant preservation through dynamics processing.",
+          "title": "Transient and consonant preservation through dynamics processing",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Transient and consonant preservation through dynamics processing.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Transient and consonant preservation through dynamics processing. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-034",
           "sequence": 34,
           "role_type": "specialist",
-          "title": "Gate, expander and downward-expansion artifacts.",
+          "title": "Gate, expander and downward-expansion artifacts",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Gate, expander and downward-expansion artifacts.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Gate, expander and downward-expansion artifacts. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-035",
           "sequence": 35,
           "role_type": "specialist",
-          "title": "Dynamic-range consistency and crest-factor changes.",
+          "title": "Dynamic-range consistency and crest-factor changes",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Dynamic-range consistency and crest-factor changes.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Dynamic-range consistency and crest-factor changes. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-036",
           "sequence": 36,
           "role_type": "specialist",
-          "title": "Limiting and peak-control behavior on vocal and vocal buses.",
+          "title": "Limiting and peak-control behavior on vocal and vocal buses",
           "department_id": "D04",
-          "scope": "Independently review only this specialty: Limiting and peak-control behavior on vocal and vocal buses.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Limiting and peak-control behavior on vocal and vocal buses. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -378,73 +378,73 @@
           "role_id": "SPEC-037",
           "sequence": 37,
           "role_type": "specialist",
-          "title": "Static spectral competition between vocal and instrumental.",
+          "title": "Static spectral competition between vocal and instrumental",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Static spectral competition between vocal and instrumental.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Static spectral competition between vocal and instrumental. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-038",
           "sequence": 38,
           "role_type": "specialist",
-          "title": "Time-varying spectral masking and dynamic overlap.",
+          "title": "Time-varying spectral masking and dynamic overlap",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Time-varying spectral masking and dynamic overlap.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Time-varying spectral masking and dynamic overlap. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-039",
           "sequence": 39,
           "role_type": "specialist",
-          "title": "Kick-to-vocal low-frequency and low-mid interaction.",
+          "title": "Kick-to-vocal low-frequency and low-mid interaction",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Kick-to-vocal low-frequency and low-mid interaction.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Kick-to-vocal low-frequency and low-mid interaction. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-040",
           "sequence": 40,
           "role_type": "specialist",
-          "title": "Bass-to-vocal body and lower-mid interaction.",
+          "title": "Bass-to-vocal body and lower-mid interaction",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Bass-to-vocal body and lower-mid interaction.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Bass-to-vocal body and lower-mid interaction. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-041",
           "sequence": 41,
           "role_type": "specialist",
-          "title": "Lead synth, sample and melody competition with vocal presence.",
+          "title": "Lead synth, sample and melody competition with vocal presence",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Lead synth, sample and melody competition with vocal presence.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Lead synth, sample and melody competition with vocal presence. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-042",
           "sequence": 42,
           "role_type": "specialist",
-          "title": "Percussion transient masking of consonants and vocal attacks.",
+          "title": "Percussion transient masking of consonants and vocal attacks",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Percussion transient masking of consonants and vocal attacks.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Percussion transient masking of consonants and vocal attacks. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-043",
           "sequence": 43,
           "role_type": "specialist",
-          "title": "Arrangement density and masking changes across song sections.",
+          "title": "Arrangement density and masking changes across song sections",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Arrangement density and masking changes across song sections.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Arrangement density and masking changes across song sections. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-044",
           "sequence": 44,
           "role_type": "specialist",
-          "title": "Dynamic EQ, sidechain and frequency-selective space recommendations.",
+          "title": "Dynamic EQ, sidechain and frequency-selective space recommendations",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Dynamic EQ, sidechain and frequency-selective space recommendations.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Dynamic EQ, sidechain and frequency-selective space recommendations. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-045",
           "sequence": 45,
           "role_type": "specialist",
-          "title": "Beat/vocal level envelope, timing, alignment and cohesion review.",
+          "title": "Beat/vocal level envelope, timing, alignment and cohesion review",
           "department_id": "D05",
-          "scope": "Independently review only this specialty: Beat/vocal level envelope, timing, alignment and cohesion review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Beat/vocal level envelope, timing, alignment and cohesion review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -467,73 +467,73 @@
           "role_id": "SPEC-046",
           "sequence": 46,
           "role_type": "specialist",
-          "title": "Reverb pre-delay, decay time and density.",
+          "title": "Reverb pre-delay, decay time and density",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Reverb pre-delay, decay time and density.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Reverb pre-delay, decay time and density. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-047",
           "sequence": 47,
           "role_type": "specialist",
-          "title": "Early reflections, room character and distance cues.",
+          "title": "Early reflections, room character and distance cues",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Early reflections, room character and distance cues.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Early reflections, room character and distance cues. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-048",
           "sequence": 48,
           "role_type": "specialist",
-          "title": "Delay timing, feedback, filtering and rhythmic fit.",
+          "title": "Delay timing, feedback, filtering and rhythmic fit",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Delay timing, feedback, filtering and rhythmic fit.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Delay timing, feedback, filtering and rhythmic fit. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-049",
           "sequence": 49,
           "role_type": "specialist",
-          "title": "Slapback, doubling and short-delay interaction.",
+          "title": "Slapback, doubling and short-delay interaction",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Slapback, doubling and short-delay interaction.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Slapback, doubling and short-delay interaction. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-050",
           "sequence": 50,
           "role_type": "specialist",
-          "title": "FX send/return gain structure and routing integrity.",
+          "title": "FX send/return gain structure and routing integrity",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: FX send/return gain structure and routing integrity.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: FX send/return gain structure and routing integrity. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-051",
           "sequence": 51,
           "role_type": "specialist",
-          "title": "Wet/dry balance and effect masking.",
+          "title": "Wet/dry balance and effect masking",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Wet/dry balance and effect masking.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Wet/dry balance and effect masking. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-052",
           "sequence": 52,
           "role_type": "specialist",
-          "title": "Modulation effects, chorus, flanging and pitch movement.",
+          "title": "Modulation effects, chorus, flanging and pitch movement",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Modulation effects, chorus, flanging and pitch movement.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Modulation effects, chorus, flanging and pitch movement. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-053",
           "sequence": 53,
           "role_type": "specialist",
-          "title": "Foreground/background depth hierarchy.",
+          "title": "Foreground/background depth hierarchy",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Foreground/background depth hierarchy.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Foreground/background depth hierarchy. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-054",
           "sequence": 54,
           "role_type": "specialist",
-          "title": "Effect-tail automation, transitions and cleanup.",
+          "title": "Effect-tail automation, transitions and cleanup",
           "department_id": "D06",
-          "scope": "Independently review only this specialty: Effect-tail automation, transitions and cleanup.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Effect-tail automation, transitions and cleanup. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -555,73 +555,73 @@
           "role_id": "SPEC-055",
           "sequence": 55,
           "role_type": "specialist",
-          "title": "Stereo width and left/right balance.",
+          "title": "Stereo width and left/right balance",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Stereo width and left/right balance.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Stereo width and left/right balance. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-056",
           "sequence": 56,
           "role_type": "specialist",
-          "title": "Mono compatibility and fold-down stability.",
+          "title": "Mono compatibility and fold-down stability",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Mono compatibility and fold-down stability.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Mono compatibility and fold-down stability. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-057",
           "sequence": 57,
           "role_type": "specialist",
-          "title": "Polarity, phase correlation and phase instability.",
+          "title": "Polarity, phase correlation and phase instability",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Polarity, phase correlation and phase instability.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Polarity, phase correlation and phase instability. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-058",
           "sequence": 58,
           "role_type": "specialist",
-          "title": "Mid/side spectral and level balance.",
+          "title": "Mid/side spectral and level balance",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Mid/side spectral and level balance.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Mid/side spectral and level balance. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-059",
           "sequence": 59,
           "role_type": "specialist",
-          "title": "Low-frequency mono stability and side-channel control.",
+          "title": "Low-frequency mono stability and side-channel control",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Low-frequency mono stability and side-channel control.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Low-frequency mono stability and side-channel control. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-060",
           "sequence": 60,
           "role_type": "specialist",
-          "title": "Panning and lateral placement.",
+          "title": "Panning and lateral placement",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Panning and lateral placement.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Panning and lateral placement. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-061",
           "sequence": 61,
           "role_type": "specialist",
-          "title": "Frequency-dependent stereo image and width consistency.",
+          "title": "Frequency-dependent stereo image and width consistency",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Frequency-dependent stereo image and width consistency.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Frequency-dependent stereo image and width consistency. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-062",
           "sequence": 62,
           "role_type": "specialist",
-          "title": "Inter-channel delay, comb filtering and phase interactions.",
+          "title": "Inter-channel delay, comb filtering and phase interactions",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Inter-channel delay, comb filtering and phase interactions.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Inter-channel delay, comb filtering and phase interactions. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-063",
           "sequence": 63,
           "role_type": "specialist",
-          "title": "Stereo effect and export/codec fold-down behavior.",
+          "title": "Stereo effect and export/codec fold-down behavior",
           "department_id": "D07",
-          "scope": "Independently review only this specialty: Stereo effect and export/codec fold-down behavior.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Stereo effect and export/codec fold-down behavior. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -643,73 +643,73 @@
           "role_id": "SPEC-064",
           "sequence": 64,
           "role_type": "specialist",
-          "title": "Saturation character and harmonic enhancement.",
+          "title": "Saturation character and harmonic enhancement",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Saturation character and harmonic enhancement.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Saturation character and harmonic enhancement. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-065",
           "sequence": 65,
           "role_type": "specialist",
-          "title": "Clipping, hard distortion and unwanted nonlinear artifacts.",
+          "title": "Clipping, hard distortion and unwanted nonlinear artifacts",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Clipping, hard distortion and unwanted nonlinear artifacts.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Clipping, hard distortion and unwanted nonlinear artifacts. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-066",
           "sequence": 66,
           "role_type": "specialist",
-          "title": "Harmonic density, intermodulation and cumulative coloration.",
+          "title": "Harmonic density, intermodulation and cumulative coloration",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Harmonic density, intermodulation and cumulative coloration.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Harmonic density, intermodulation and cumulative coloration. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-067",
           "sequence": 67,
           "role_type": "specialist",
-          "title": "Hiss, hum, buzz and underlying noise-floor review.",
+          "title": "Hiss, hum, buzz and underlying noise-floor review",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Hiss, hum, buzz and underlying noise-floor review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Hiss, hum, buzz and underlying noise-floor review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-068",
           "sequence": 68,
           "role_type": "specialist",
-          "title": "Denoising and restoration artifacts.",
+          "title": "Denoising and restoration artifacts",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Denoising and restoration artifacts.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Denoising and restoration artifacts. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-069",
           "sequence": 69,
           "role_type": "specialist",
-          "title": "Low-frequency handling noise, rumble and unwanted mechanical content.",
+          "title": "Low-frequency handling noise, rumble and unwanted mechanical content",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Low-frequency handling noise, rumble and unwanted mechanical content.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Low-frequency handling noise, rumble and unwanted mechanical content. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-070",
           "sequence": 70,
           "role_type": "specialist",
-          "title": "Aliasing, oversampling and high-frequency nonlinear artifacts.",
+          "title": "Aliasing, oversampling and high-frequency nonlinear artifacts",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Aliasing, oversampling and high-frequency nonlinear artifacts.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Aliasing, oversampling and high-frequency nonlinear artifacts. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-071",
           "sequence": 71,
           "role_type": "specialist",
-          "title": "Transient damage and distortion caused by processing.",
+          "title": "Transient damage and distortion caused by processing",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Transient damage and distortion caused by processing.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Transient damage and distortion caused by processing. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-072",
           "sequence": 72,
           "role_type": "specialist",
-          "title": "Cumulative color, saturation and distortion across buses and master chain.",
+          "title": "Cumulative color, saturation and distortion across buses and master chain",
           "department_id": "D08",
-          "scope": "Independently review only this specialty: Cumulative color, saturation and distortion across buses and master chain.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Cumulative color, saturation and distortion across buses and master chain. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -731,73 +731,73 @@
           "role_id": "SPEC-073",
           "sequence": 73,
           "role_type": "specialist",
-          "title": "Integrated loudness and target-context assessment.",
+          "title": "Integrated loudness and target-context assessment",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Integrated loudness and target-context assessment.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Integrated loudness and target-context assessment. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-074",
           "sequence": 74,
           "role_type": "specialist",
-          "title": "Momentary and short-term loudness behavior.",
+          "title": "Momentary and short-term loudness behavior",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Momentary and short-term loudness behavior.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Momentary and short-term loudness behavior. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-075",
           "sequence": 75,
           "role_type": "specialist",
-          "title": "Loudness range and macro-dynamic integrity.",
+          "title": "Loudness range and macro-dynamic integrity",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Loudness range and macro-dynamic integrity.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Loudness range and macro-dynamic integrity. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-076",
           "sequence": 76,
           "role_type": "specialist",
-          "title": "True-peak ceiling and inter-sample safety margin.",
+          "title": "True-peak ceiling and inter-sample safety margin",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: True-peak ceiling and inter-sample safety margin.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: True-peak ceiling and inter-sample safety margin. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-077",
           "sequence": 77,
           "role_type": "specialist",
-          "title": "Limiter behavior, pumping and transient loss.",
+          "title": "Limiter behavior, pumping and transient loss",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Limiter behavior, pumping and transient loss.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Limiter behavior, pumping and transient loss. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-078",
           "sequence": 78,
           "role_type": "specialist",
-          "title": "Sub-bass and low-frequency translation on the master.",
+          "title": "Sub-bass and low-frequency translation on the master",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Sub-bass and low-frequency translation on the master.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Sub-bass and low-frequency translation on the master. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-079",
           "sequence": 79,
           "role_type": "specialist",
-          "title": "Overall master tonal balance and spectral tilt.",
+          "title": "Overall master tonal balance and spectral tilt",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Overall master tonal balance and spectral tilt.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Overall master tonal balance and spectral tilt. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-080",
           "sequence": 80,
           "role_type": "specialist",
-          "title": "Master stereo compatibility, phase and width stability.",
+          "title": "Master stereo compatibility, phase and width stability",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Master stereo compatibility, phase and width stability.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Master stereo compatibility, phase and width stability. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-081",
           "sequence": 81,
           "role_type": "specialist",
-          "title": "Export format, sample rate, bit depth, dither and delivery specification.",
+          "title": "Export format, sample rate, bit depth, dither and delivery specification",
           "department_id": "D09",
-          "scope": "Independently review only this specialty: Export format, sample rate, bit depth, dither and delivery specification.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Export format, sample rate, bit depth, dither and delivery specification. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
@@ -819,73 +819,73 @@
           "role_id": "SPEC-082",
           "sequence": 82,
           "role_type": "specialist",
-          "title": "Genre, style and artistic-intent context.",
+          "title": "Genre, style and artistic-intent context",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Genre, style and artistic-intent context.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Genre, style and artistic-intent context. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-083",
           "sequence": 83,
           "role_type": "specialist",
-          "title": "Reference-track comparison and level-matched context review.",
+          "title": "Reference-track comparison and level-matched context review",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Reference-track comparison and level-matched context review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Reference-track comparison and level-matched context review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-084",
           "sequence": 84,
           "role_type": "specialist",
-          "title": "Playback translation across consumer and professional systems.",
+          "title": "Playback translation across consumer and professional systems",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Playback translation across consumer and professional systems.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Playback translation across consumer and professional systems. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-085",
           "sequence": 85,
           "role_type": "specialist",
-          "title": "Headphone, nearfield and room-listening verification plan.",
+          "title": "Headphone, nearfield and room-listening verification plan",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Headphone, nearfield and room-listening verification plan.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Headphone, nearfield and room-listening verification plan. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-086",
           "sequence": 86,
           "role_type": "specialist",
-          "title": "Arrangement and frequency occupancy across song sections.",
+          "title": "Arrangement and frequency occupancy across song sections",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Arrangement and frequency occupancy across song sections.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Arrangement and frequency occupancy across song sections. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-087",
           "sequence": 87,
           "role_type": "specialist",
-          "title": "Full-song automation, transitions and continuity.",
+          "title": "Full-song automation, transitions and continuity",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Full-song automation, transitions and continuity.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Full-song automation, transitions and continuity. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-088",
           "sequence": 88,
           "role_type": "specialist",
-          "title": "Overall beat/vocal cohesion and perceptual listening review.",
+          "title": "Overall beat/vocal cohesion and perceptual listening review",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Overall beat/vocal cohesion and perceptual listening review.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Overall beat/vocal cohesion and perceptual listening review. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-089",
           "sequence": 89,
           "role_type": "specialist",
-          "title": "Export reproducibility, file integrity and delivery verification.",
+          "title": "Export reproducibility, file integrity and delivery verification",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: Export reproducibility, file integrity and delivery verification.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: Export reproducibility, file integrity and delivery verification. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         },
         {
           "role_id": "SPEC-090",
           "sequence": 90,
           "role_type": "specialist",
-          "title": "False-positive audit, evidence traceability and report consistency.",
+          "title": "False-positive audit, evidence traceability and report consistency",
           "department_id": "D10",
-          "scope": "Independently review only this specialty: False-positive audit, evidence traceability and report consistency.. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
+          "scope": "Independently review only this specialty: False-positive audit, evidence traceability and report consistency. Use supplied evidence only; do not infer missing measurements, timestamps, stem identities, plugin behavior or listening observations."
         }
       ],
       "required_inputs": [
