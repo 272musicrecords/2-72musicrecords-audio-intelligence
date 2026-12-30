@@ -29,7 +29,7 @@ class ReviewSchemaTests(unittest.TestCase):
             "role_id": "SPEC-001", "department_id": "D01", "status": "finding",
             "summary": "A test finding.", "evidence_ids": [],
             "findings": [{
-                "finding_id": "F-1", "evidence_type": "measured",
+                "finding_id": "F-1", "evidence_type": "measured", "severity": "medium", "confidence": 0.8,
                 "description": "A measured claim.", "evidence_ids": [],
                 "limitations": [], "validation_step": "Check the meter.",
             }],
