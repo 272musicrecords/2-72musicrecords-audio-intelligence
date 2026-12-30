@@ -34,7 +34,7 @@ Not yet implemented:
 Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile disagreements and issue the final report.
 
 ## OpenAI / ChatGPT knowledge connection
-The planned integration uses a secure backend connection to OpenAI models, retrieval from a curated knowledge base and a controlled approval process for reusable project knowledge. The AI layer interprets evidence from the DSP core; it does not invent measurements or automatically retrain itself. Raw audio is not sent by default. See [OpenAI integration design](docs/OPENAI_INTEGRATION.md).
+The planned integration uses the OpenAI Responses API, retrieval from a curated knowledge base and a controlled approval process for reusable project knowledge. Depending on distribution and eligibility, connection may use Sign in with ChatGPT for a local open-source build or a separately billed API account for commercial operation. The AI layer interprets DSP evidence; it does not invent measurements or automatically retrain itself. Raw audio is not sent by default. OpenAI's Sign in with ChatGPT DevKit is noncommercially licensed and must not be incorporated into a commercial product without written clearance. See [OpenAI integration design](docs/OPENAI_INTEGRATION.md).
 
 ## Quality commitments
 1. Never invent measurements, timestamps, plugin capabilities or listening observations.
