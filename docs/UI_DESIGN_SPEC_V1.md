@@ -188,3 +188,30 @@ Use the user-provided MeterLab screenshot as a visual reference for:
 - restrained technical visual hierarchy.
 
 Do not copy the MeterLab name, logo, exact proprietary assets, or claim affiliation.
+
+## 10. User-approved visual target — exact layout
+
+The user explicitly approved the generated 272MusicRecords Analyzer mockup as the exact desired visual target. Treat it as the primary acceptance reference for the first implementation. Do not reinterpret it as a generic dashboard.
+
+Approved composition:
+- Full desktop analyzer window with a fixed, narrow left sidebar.
+- Brand header at upper left with a compact waveform mark and “272MusicRecords / AUDIO INTELLIGENCE”.
+- Left navigation with Analyzer selected, followed by Projekte, Findings, Review-Team, Berichte and Einstellungen.
+- A horizontal mode/navigation strip across the top of the work area: Mix Analysis, Vocal, Beat, Master and A/B Vergleich.
+- Project selector at the upper right.
+- Main analyzer workspace arranged in a precise multi-panel grid:
+  1. Loudness (LUFS) instrument at upper left, large primary numeric readout and sub-metrics below.
+  2. Spectrum Analyzer in the upper middle, wide logarithmic frequency plot with fine grid.
+  3. Peak / RMS meter at upper right, two vertical channel meters and numeric Peak, RMS and Headroom readouts.
+  4. Waveform timeline across the middle-left, wide horizontal waveform with time ruler and playhead.
+  5. Phase / Stereo instrument at middle-right, vectorscope-style plot and compact correlation/width/M-S values when truly measured.
+  6. Findings at bottom-left/center, with a compact severity-coded finding list and selected-finding detail side-by-side.
+  7. Measurement overview at bottom-right, compact rows of named measurements, units and values/status.
+- Keep the interface dense and instrument-like, with crisp panel borders, restrained magenta selection accents, violet surfaces, white typography and subtle signal colors.
+- The analyzer canvas, not a row of dashboard cards, is the dominant visual element.
+
+Important data-integrity rule:
+The mockup contains illustrative numbers, waveforms, spectrum traces, findings, role counts and connection indicators. These are visual placeholders only. The implemented app must NOT reproduce them as real or default analysis data. Start with truthful “Keine Daten”, “Noch nicht gestartet”, “Nicht verfügbar” or disabled states until real data and functions exist. A DEMO mode is allowed only with a persistent DEMO label and isolated synthetic data.
+
+Acceptance rule:
+The first UI implementation should visually match this composition as closely as possible while respecting the actual implemented capabilities, existing security boundary and this specification’s other constraints. If a desired instrument is not backed by a real data source yet, render its correctly styled empty instrument panel rather than omitting the panel or inventing values.
