@@ -8,7 +8,7 @@ namespace aia::analysis {
 namespace {
 constexpr double kDbFloor = -120.0;
 [[nodiscard]] bool is_power_of_two(std::size_t value) noexcept {
-    return value >= 2 && (value & (value - 1)) == 0;
+    return value >= 64 && value <= (1U << 20) && (value & (value - 1)) == 0;
 }
 [[nodiscard]] double to_dbfs(double linear) noexcept {
     if (!(linear > 0.0) || !std::isfinite(linear)) return kDbFloor;
@@ -69,7 +69,7 @@ void fft_in_place(std::vector<std::complex<double>>& data) {
         }
     }
     if (!has_bin) {
-        result.error = BandAnalysisError::invalid_frequency_band; return result;
+        result.error = BandAnalysisError::frequency_resolution_too_low; return result;
     }
     std::vector<double> window(frame_size);
     double window_sum = 0.0;
@@ -126,7 +126,7 @@ BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
     std::size_t hop_size, FrequencyBand band) {
     BandCompetitionResult result{};
     if (vocal.size() != beat.size()) {
-        result.error = BandAnalysisError::insufficient_samples; return result;
+        result.error = BandAnalysisError::mismatched_input_lengths; return result;
     }
     const auto vocal_result = analyze(vocal, sample_rate, frame_size, hop_size, band);
     if (vocal_result.error != BandAnalysisError::none) {
