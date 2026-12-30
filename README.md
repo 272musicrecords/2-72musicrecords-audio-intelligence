@@ -29,10 +29,10 @@ Not yet implemented:
 - True-peak, LUFS, phase/mono and full mastering analysis.
 - Calibrated masking detection, listening/perceptual analysis and recommendations.
 - Local ChatGPT companion, OAuth sign-in, secure IPC and local knowledge index.
-- Live orchestration of the 51 Senior Audio Engineer instances.
+- Live orchestration of the 101 Senior Audio Engineer review contexts.
 
 ## Expert review architecture
-Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile conflicts and issue the final report.
+Planned orchestration: **101 review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances.** The 90 specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile conflicts and issue the final report.
 
 ## Private local ChatGPT connection
 The selected design is OpenAI Sign in with ChatGPT for a locally running personal application. With explicit permission and an eligible account, the app can use the user's ChatGPT plan for Responses API requests without a separate API key. The connection does not provide access to ChatGPT conversations or memories. Current OpenAI setup examples name Plus and Pro for plan usage; Go eligibility remains unconfirmed and must be checked in the actual authorization flow.
@@ -47,4 +47,4 @@ The integration is restricted to personal, noncommercial use under the OpenAI Si
 5. No release claim until AU loading, stability and behavior are verified in Logic Pro on Apple Silicon.
 6. No API credentials, customer audio or private reports in this public repository.
 
-See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
