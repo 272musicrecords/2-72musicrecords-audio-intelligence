@@ -36,7 +36,7 @@ A local companion process uses OpenAI Sign in with ChatGPT for the user's privat
 The OpenAI DevKit is noncommercially licensed. This architecture is restricted to the user's stated personal, noncommercial purpose. Any future business/client/paid use requires a licensing and integration review before it occurs. See [private local ChatGPT integration](OPENAI_INTEGRATION.md).
 
 ### 6. Expert orchestration
-Planned architecture: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances. Specialist outputs are structured proposals, not unquestionable facts. The lead deduplicates, resolves conflicts, checks evidence and creates the final report. This orchestration is not yet implemented or deployed.
+Planned architecture: 1 Chief Senior Audio Engineer, 10 Senior Audio Engineer department leads and 90 specialist Senior Audio Engineer instances (101 review contexts total). Each department lead audits its nine specialist outputs; the Chief consolidates ten domain reports, resolves or records cross-domain conflicts, validates evidence and issues the final report. Specialist outputs are structured proposals, not unquestionable facts. This orchestration is not yet implemented or deployed. See [90 specialist profiles](EXPERT_REVIEW_ROLES.md).
 
 ### 7. Report and UI
 Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include ChatGPT connection/permission status and a disconnect control.
@@ -53,6 +53,6 @@ For the local ChatGPT companion, evaluate OpenAI's official local Sign in with C
 4. Compare vocal/beat sources if supplied.
 5. Generate candidate findings with evidence.
 6. Pass minimum necessary structured evidence through authenticated local IPC to the companion.
-7. The companion requests specialist reviews with bounded concurrency, validates returned evidence IDs and passes results to the lead reviewer.
+7. The companion schedules the 90 specialist contexts in bounded batches, each of ten department leads audits its nine specialist results, and the Chief validates the ten domain reports and evidence IDs before final sign-off.
 8. Produce report with source provenance and explicit review completion state.
 9. User applies any changes manually in Logic Pro.
