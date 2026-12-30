@@ -32,6 +32,9 @@ int main() {
     require(in_band.error == aia::analysis::BandAnalysisError::none, "valid band analysis");
     require(in_band.frames.size() == 2, "expected frame count");
     require(in_band.frames[0].valid, "valid sine frame");
+    require(in_band.frames[1].start_sample == hop, "second frame sample position");
+    require(near(in_band.frames[1].start_time_seconds, static_cast<double>(hop) / sr),
+            "second frame timestamp");
     require(near(in_band.frames[0].rms_linear, 0.25 / std::sqrt(2.0), 0.01),
             "band RMS for bin-centred sine");
 
@@ -71,7 +74,8 @@ int main() {
             "silence does not produce a misleading level difference");
     const auto mismatch = aia::analysis::analyze_band_competition(
         vocal, std::span<const float>(beat.data(), beat.size() - 1), sr, n, hop, {800.0, 1100.0});
-    require(mismatch.error != aia::analysis::BandAnalysisError::none, "mismatched stems rejected");
+    require(mismatch.error == aia::analysis::BandAnalysisError::mismatched_input_lengths,
+            "mismatched stems rejected with explicit error");
     const auto bad_frame = aia::analysis::measure_band_energy(vocal, sr, 1000, hop, {800.0, 1100.0});
     require(bad_frame.error == aia::analysis::BandAnalysisError::invalid_frame_size,
             "non-power-of-two frame rejected");
@@ -84,6 +88,13 @@ int main() {
     const auto bad_rate = aia::analysis::measure_band_energy(vocal, 0.0, n, hop, {800.0, 1100.0});
     require(bad_rate.error == aia::analysis::BandAnalysisError::invalid_sample_rate,
             "invalid sample rate rejected");
+    const auto short_input = aia::analysis::measure_band_energy(
+        std::span<const float>(vocal.data(), n - 1), sr, n, hop, {800.0, 1100.0});
+    require(short_input.error == aia::analysis::BandAnalysisError::insufficient_samples,
+            "short input rejected");
+    const auto invalid_band = aia::analysis::measure_band_energy(vocal, sr, n, hop, {1000.0, 900.0});
+    require(invalid_band.error == aia::analysis::BandAnalysisError::invalid_frequency_band,
+            "reversed frequency range rejected");
     const auto low_resolution = aia::analysis::measure_band_energy(vocal, sr, n, hop, {940.0, 941.0});
     require(low_resolution.error == aia::analysis::BandAnalysisError::frequency_resolution_too_low,
             "band without an FFT bin rejected");
@@ -93,5 +104,13 @@ int main() {
     require(invalid_window.contains_non_finite_samples, "non-finite sample reported");
     require(!invalid_window.frames[0].valid, "frame with non-finite sample invalidated");
     require(invalid_window.frames[1].valid, "later clean frame remains available");
+    auto beat_with_nan = beat;
+    beat_with_nan[100] = std::numeric_limits<float>::quiet_NaN();
+    const auto invalid_comparison = aia::analysis::analyze_band_competition(
+        vocal, beat_with_nan, sr, n, hop, {800.0, 1100.0});
+    require(invalid_comparison.contains_non_finite_samples,
+            "stem comparison propagates non-finite input flag");
+    require(!invalid_comparison.frames[0].valid,
+            "stem comparison invalidates affected frame");
     std::cout << "All spectral tests passed.\n";
 }
