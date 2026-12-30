@@ -119,6 +119,9 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "role_id": department["lead"]["role_id"], "department_id": department["department_id"],
             "status": "completed",
             "specialist_role_ids": [role["role_id"] for role in department["specialists"]],
+            "summary": "All nine reviews were accounted for.",
+            "accepted_finding_ids": [], "rejected_findings": [], "conflicts": [],
+            "evidence_ids": [], "limitations": [],
             "specialist_completion": [
                 {"role_id": item["role_id"], "execution_status": item["execution_status"], "review_status": item["review_status"]}
                 for item in specialist_results
@@ -129,6 +132,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
             validate_department_result(result, department, specialist_results[:-1])
         specialist_results[0]["execution_status"] = "insufficient_input"
         specialist_results[0]["review_status"] = "insufficient_input"
+        specialist_results[0]["result"]["status"] = "insufficient_input"
         result["specialist_completion"][0]["execution_status"] = "insufficient_input"
         result["specialist_completion"][0]["review_status"] = "insufficient_input"
         with self.assertRaises(ReviewContractError):
@@ -156,6 +160,8 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "role_id": self.manifest["chief"]["role_id"], "status": "completed",
             "department_lead_role_ids": [department["lead"]["role_id"] for department in self.departments],
             "completion": {"total": 101, "completed": 101, "failed": 0, "timed_out": 0, "skipped": 0, "insufficient_input": 0, "partial": False},
+            "readiness": "ready_for_engineer_review", "summary": "All roles completed.",
+            "cross_domain_conflicts": [], "evidence_ids": [], "limitations": [],
         }
         validate_chief_result(result, self.manifest)
         result["department_lead_role_ids"].pop()
