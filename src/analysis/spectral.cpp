@@ -72,14 +72,14 @@ void fft_in_place(std::vector<std::complex<double>>& data) {
         result.error = BandAnalysisError::frequency_resolution_too_low; return result;
     }
     std::vector<double> window(frame_size);
-    double window_sum = 0.0;
+    double window_power_sum = 0.0;
     for (std::size_t i = 0; i < frame_size; ++i) {
         const double phase = 2.0 * std::numbers::pi * static_cast<double>(i) /
                              static_cast<double>(frame_size - 1);
         window[i] = 0.5 - 0.5 * std::cos(phase);
-        window_sum += window[i];
+        window_power_sum += window[i] * window[i];
     }
-    if (!(window_sum > 0.0) || !std::isfinite(window_sum)) {
+    if (!(window_power_sum > 0.0) || !std::isfinite(window_power_sum)) {
         result.error = BandAnalysisError::invalid_frame_size; return result;
     }
     const std::size_t frame_count = 1 + (samples.size() - frame_size) / hop_size;
@@ -107,7 +107,8 @@ void fft_in_place(std::vector<std::complex<double>>& data) {
                 if (frequency < band.low_hz || frequency > band.high_hz) continue;
                 const bool nyquist_bin = (frame_size % 2 == 0) && (bin == frame_size / 2);
                 const double factor = nyquist_bin ? 1.0 : 2.0;
-                power_sum += factor * std::norm(fft_data[bin]) / (window_sum * window_sum);
+                power_sum += factor * std::norm(fft_data[bin]) /
+                             (static_cast<double>(frame_size) * window_power_sum);
             }
             frame.rms_linear = std::sqrt(std::max(0.0, static_cast<double>(power_sum)));
             frame.rms_dbfs = to_dbfs(frame.rms_linear);
