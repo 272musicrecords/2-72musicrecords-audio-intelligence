@@ -54,7 +54,7 @@ class ReviewSchemaTests(unittest.TestCase):
             "engine": {"name": "272MusicRecords Audio Intelligence DSP Core", "version": "0.1.0"},
             "audio_inputs": [{
                 "input_id": "mix-1", "role": "full_mix", "sample_rate_hz": 48000,
-                "channels": 2, "duration_seconds": 30.0,
+                "channels": 2, "duration_seconds": 30.0, "sample_count": 1440000,
             }],
             "available_inputs": ["full_mix"],
             "alignment": {"status": "not_applicable"},
