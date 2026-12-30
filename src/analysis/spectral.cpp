@@ -153,7 +153,8 @@ BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
         frame.beat_rms_dbfs = bf.rms_dbfs;
         frame.valid = vf.valid && bf.valid;
         if (frame.valid && vf.rms_linear > 0.0 && bf.rms_linear > 0.0) {
-            frame.beat_minus_vocal_db = bf.rms_dbfs - vf.rms_dbfs;
+            frame.beat_minus_vocal_db =
+                20.0 * (std::log10(bf.rms_linear) - std::log10(vf.rms_linear));
             frame.level_difference_valid = true;
         }
         result.frames.push_back(frame);
