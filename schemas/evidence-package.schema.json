@@ -10,7 +10,8 @@
     "engine",
     "audio_inputs",
     "available_inputs",
-    "evidence_items"
+    "evidence_items",
+    "alignment"
   ],
   "properties": {
     "schema_version": {
@@ -122,6 +123,16 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "input_ids": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }
@@ -245,5 +256,36 @@
         ]
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "alignment": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "alignment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "alignment": {
+            "required": [
+              "method",
+              "input_ids"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }
