@@ -1,0 +1,205 @@
+"""Deterministic planning and validation for the 101-role audio review team."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "config" / "review-team.json"
+VALID_STATUSES = {"no_finding", "finding", "listening_required", "insufficient_input"}
+VALID_EVIDENCE_TYPES = {"measured", "inferred", "listening_required"}
+
+
+class ReviewContractError(ValueError):
+    """Raised when a review manifest or model result violates the review contract."""
+
+
+def load_team_manifest(path: Path | str = DEFAULT_MANIFEST) -> dict[str, Any]:
+    try:
+        manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ReviewContractError(f"Cannot load review-team manifest: {exc}") from exc
+
+    departments = manifest.get("departments")
+    if manifest.get("schema_version") != "1.0.0" or not isinstance(departments, list):
+        raise ReviewContractError("Unsupported or malformed review-team manifest.")
+    if len(departments) != 10 or manifest.get("total_review_contexts") != 101:
+        raise ReviewContractError("The review team must contain 10 departments and 101 contexts.")
+
+    role_ids = [manifest.get("chief", {}).get("role_id")]
+    for department in departments:
+        specialists = department.get("specialists", [])
+        lead = department.get("lead", {})
+        if len(specialists) != 9 or not lead.get("role_id"):
+            raise ReviewContractError(f"Department {department.get('department_id')} must have one lead and nine specialists.")
+        role_ids.append(lead["role_id"])
+        role_ids.extend(role.get("role_id") for role in specialists)
+
+    if len(role_ids) != 101 or len(set(role_ids)) != 101 or None in role_ids:
+        raise ReviewContractError("Role IDs must be unique and total exactly 101.")
+    return manifest
+
+
+def _inputs_satisfied(required: list[str], available: set[str]) -> bool:
+    if required == ["any_audio_input"]:
+        return bool({"full_mix", "vocal_stem", "beat_stem", "instrument_stem"} & available)
+    return set(required).issubset(available)
+
+
+def build_review_plan(
+    available_inputs: set[str] | list[str],
+    max_concurrency: int = 3,
+    manifest: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Plan all role contexts and schedule eligible specialists in bounded batches.
+
+    Inputs are explicit source types, not claims that a stem has been separated.
+    Missing-input roles remain visible in the plan as insufficient_input.
+    """
+    if not isinstance(max_concurrency, int) or isinstance(max_concurrency, bool) or max_concurrency < 1:
+        raise ReviewContractError("max_concurrency must be a positive integer.")
+    team = manifest or load_team_manifest()
+    available = set(available_inputs)
+    allowed_inputs = {"full_mix", "vocal_stem", "beat_stem", "instrument_stem"}
+    unknown = available - allowed_inputs
+    if unknown:
+        raise ReviewContractError(f"Unsupported input types: {sorted(unknown)}")
+
+    departments_out, specialist_batches, specialist_states, department_lead_jobs = [], [], [], []
+    for department in team["departments"]:
+        ready, unavailable = [], []
+        for role in department["specialists"]:
+            required = department["required_inputs"]
+            if _inputs_satisfied(required, available):
+                ready.append(role["role_id"])
+                specialist_states.append({"role_id": role["role_id"], "status": "ready"})
+            else:
+                missing = ["one_audio_input"] if required == ["any_audio_input"] else sorted(set(required) - available)
+                unavailable.append(role["role_id"])
+                specialist_states.append({"role_id": role["role_id"], "status": "insufficient_input", "missing_inputs": missing})
+
+        chunks = [ready[i:i + max_concurrency] for i in range(0, len(ready), max_concurrency)]
+        for batch_index, chunk in enumerate(chunks, start=1):
+            specialist_batches.append({"department_id": department["department_id"], "batch_index": batch_index, "role_ids": chunk})
+
+        lead_status = "ready" if ready else "insufficient_input"
+        department_lead_jobs.append({
+            "role_id": department["lead"]["role_id"],
+            "department_id": department["department_id"],
+            "status": lead_status,
+            "after_specialist_roles": ready + unavailable,
+        })
+        departments_out.append({
+            "department_id": department["department_id"],
+            "name": department["name"],
+            "ready_specialist_count": len(ready),
+            "insufficient_input_specialist_count": len(unavailable),
+            "lead_status": lead_status,
+        })
+
+    runnable_departments = sum(job["status"] == "ready" for job in department_lead_jobs)
+    return {
+        "team_id": team["team_id"],
+        "total_review_contexts": 101,
+        "available_inputs": sorted(available),
+        "specialist_batch_size": max_concurrency,
+        "specialist_batches": specialist_batches,
+        "specialist_states": specialist_states,
+        "departments": departments_out,
+        "department_lead_jobs": department_lead_jobs,
+        "chief_job": {
+            "role_id": team["chief"]["role_id"],
+            "status": "ready" if runnable_departments else "insufficient_input",
+            "after_department_leads": [job["role_id"] for job in department_lead_jobs],
+        },
+        "completion_rule": "A complete sign-off requires every required specialist, department lead and the Chief to complete successfully. Otherwise the report is partial.",
+    }
+
+
+def validate_specialist_result(
+    result: dict[str, Any],
+    evidence_ids: set[str] | list[str],
+    manifest: dict[str, Any] | None = None,
+) -> None:
+    """Reject unknown roles, malformed findings and evidence references."""
+    team = manifest or load_team_manifest()
+    specialist_roles = {
+        role["role_id"]: department["department_id"]
+        for department in team["departments"]
+        for role in department["specialists"]
+    }
+    role_id = result.get("role_id")
+    if role_id not in specialist_roles:
+        raise ReviewContractError("Result role_id is not a registered specialist.")
+    if result.get("department_id") != specialist_roles[role_id]:
+        raise ReviewContractError("Specialist result references the wrong department.")
+
+    status = result.get("status")
+    if status not in VALID_STATUSES:
+        raise ReviewContractError("Unsupported specialist status.")
+    findings = result.get("findings", [])
+    if not isinstance(findings, list):
+        raise ReviewContractError("findings must be a list.")
+    if status == "finding" and not findings:
+        raise ReviewContractError("A finding status requires at least one finding.")
+    if status != "finding" and findings:
+        raise ReviewContractError("Only a finding status may contain findings.")
+
+    known_evidence = set(evidence_ids)
+    result_evidence = result.get("evidence_ids", [])
+    if not isinstance(result_evidence, list) or not set(result_evidence).issubset(known_evidence):
+        raise ReviewContractError("Result contains unknown evidence IDs.")
+
+    for finding in findings:
+        if not isinstance(finding, dict):
+            raise ReviewContractError("Each finding must be an object.")
+        if finding.get("evidence_type") not in VALID_EVIDENCE_TYPES:
+            raise ReviewContractError("Unsupported evidence_type.")
+        references = finding.get("evidence_ids", [])
+        if not isinstance(references, list) or not set(references).issubset(known_evidence):
+            raise ReviewContractError("Finding contains unknown evidence IDs.")
+        if finding["evidence_type"] in {"measured", "inferred"} and not references:
+            raise ReviewContractError("Measured/inferred findings require evidence references.")
+        if not set(references).issubset(set(result_evidence)):
+            raise ReviewContractError("Finding references must also appear in result evidence_ids.")
+        if finding["evidence_type"] == "listening_required" and not finding.get("limitations"):
+            raise ReviewContractError("Listening-required findings must state their limitations.")
+        recommendation = finding.get("recommendation")
+        if recommendation is not None:
+            if recommendation.get("manual_only") is not True:
+                raise ReviewContractError("Recommendations must be manual_only.")
+            for setting in recommendation.get("settings", []):
+                value = setting.get("value")
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    raise ReviewContractError("Recommendation setting values must be numeric.")
+                if value != value or value in (float("inf"), float("-inf")):
+                    raise ReviewContractError("Recommendation setting values must be finite.")
+
+
+def validate_department_result(result: dict[str, Any], department: dict[str, Any], specialist_results: list[dict[str, Any]]) -> None:
+    """Ensure a department lead accounts for all nine specialist results."""
+    if result.get("role_id") != department["lead"]["role_id"]:
+        raise ReviewContractError("Department result has the wrong lead role.")
+    if result.get("department_id") != department["department_id"]:
+        raise ReviewContractError("Department result has the wrong department.")
+    expected = {role["role_id"] for role in department["specialists"]}
+    supplied = {item.get("role_id") for item in specialist_results}
+    if supplied != expected or len(specialist_results) != 9:
+        raise ReviewContractError("Department lead must account for all nine specialists.")
+    if set(result.get("specialist_role_ids", [])) != expected:
+        raise ReviewContractError("Department summary must preserve all nine specialist role IDs.")
+    if result.get("status") not in {"completed", "partial", "insufficient_input"}:
+        raise ReviewContractError("Unsupported department review status.")
+
+
+def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | None = None) -> None:
+    """Ensure the Chief review covers all ten department summaries."""
+    team = manifest or load_team_manifest()
+    if result.get("role_id") != team["chief"]["role_id"]:
+        raise ReviewContractError("Final review has the wrong Chief role.")
+    expected = {department["lead"]["role_id"] for department in team["departments"]}
+    supplied = set(result.get("department_lead_role_ids", []))
+    if supplied != expected:
+        raise ReviewContractError("Chief review must account for all ten department leads.")
+    if result.get("status") not in {"completed", "partial"}:
+        raise ReviewContractError("Unsupported Chief review status.")
