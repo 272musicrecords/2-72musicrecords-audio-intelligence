@@ -1,6 +1,7 @@
 const byId = (id) => document.getElementById(id);
 const signIn = byId("sign-in");
 const disconnect = byId("disconnect");
+const enablePlan = byId("enable-plan");
 const refreshModels = byId("refresh-models");
 const modelSelect = byId("model");
 let state = null;
@@ -29,7 +30,10 @@ function render(next) {
     byId("status-text").textContent = "Melde dich mit deinem ChatGPT-Konto an, um die Berechtigungen zu prüfen.";
   }
   byId("identity").textContent = session.identity?.email ?? session.identity?.name ?? "";
+  signIn.hidden = connected;
   signIn.disabled = Boolean(next.accountBusy || next.reviewBusy);
+  enablePlan.hidden = !connected || sharing;
+  enablePlan.disabled = Boolean(next.accountBusy || next.reviewBusy);
   disconnect.disabled = !connected || Boolean(next.accountBusy || next.reviewBusy);
   refreshModels.disabled = !sharing || Boolean(next.accountBusy || next.reviewBusy);
   modelSelect.disabled = !sharing || !Array.isArray(next.models) || next.models.length === 0 || Boolean(next.reviewBusy);
@@ -67,6 +71,7 @@ async function run(action) {
 }
 
 signIn.addEventListener("click", () => run(() => window.aia.signIn()));
+enablePlan.addEventListener("click", () => run(() => window.aia.enablePlanUsage()));
 disconnect.addEventListener("click", () => run(() => window.aia.disconnect()));
 refreshModels.addEventListener("click", () => run(() => window.aia.refreshModels()));
 modelSelect.addEventListener("change", () => run(() => window.aia.selectModel(modelSelect.value)));
