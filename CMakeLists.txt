@@ -7,14 +7,32 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(aia_core
     src/analysis/metrics.cpp
+    src/analysis/spectral.cpp
 )
 target_include_directories(aia_core PUBLIC include)
 target_compile_features(aia_core PUBLIC cxx_std_20)
 
+function(aia_enable_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /WX)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+endfunction()
+
+aia_enable_warnings(aia_core)
+
 option(AIA_BUILD_TESTS "Build unit tests" ON)
 if(AIA_BUILD_TESTS)
     enable_testing()
+
     add_executable(aia_metrics_tests tests/metrics_tests.cpp)
     target_link_libraries(aia_metrics_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_metrics_tests)
     add_test(NAME metrics COMMAND aia_metrics_tests)
+
+    add_executable(aia_spectral_tests tests/spectral_tests.cpp)
+    target_link_libraries(aia_spectral_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_spectral_tests)
+    add_test(NAME spectral COMMAND aia_spectral_tests)
 endif()
