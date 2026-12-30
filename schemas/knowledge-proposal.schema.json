@@ -46,7 +46,8 @@
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "minItems": 1
     },
     "sources": {
       "type": "array",
@@ -109,10 +110,12 @@
           ]
         },
         "test_reference": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 1000
         },
         "notes": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 4000
         }
       }
     },
@@ -163,6 +166,44 @@
                   "passed",
                   "not_applicable"
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "validation": {
+            "properties": {
+              "test_required": {
+                "const": true
+              },
+              "test_status": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "test_required",
+              "test_status"
+            ]
+          }
+        },
+        "required": [
+          "validation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "validation": {
+            "required": [
+              "test_reference"
+            ],
+            "properties": {
+              "test_reference": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
