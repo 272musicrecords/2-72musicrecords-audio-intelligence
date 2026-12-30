@@ -10,6 +10,7 @@ The system analyzes audio and creates an evidence-based report. It does **not** 
 - Audio Units (AU) for Logic Pro; VST3 is not native Logic support.
 - Full-mix analysis plus optional separate vocal, beat and instrument stems.
 - Detailed findings with timestamps, measurements, confidence, limitations and manual recommendations.
+- Personal, local and noncommercial use.
 
 ## Current repository status
 Implemented foundations:
@@ -20,21 +21,23 @@ Implemented foundations:
 - CMake build with warnings treated as errors.
 - Automated C++ tests and GitHub Actions matrix for Linux and macOS.
 - Strict JSON Schema for reports and documentation for the algorithm limits.
-- OpenAI/ChatGPT integration architecture documented; no live API connection exists yet.
+- Private local Sign in with ChatGPT architecture documented; no live sign-in or AI connection exists yet.
 
 Not yet implemented:
 - AU plugin wrapper and Logic Pro integration.
 - Audio file/session ingestion and stereo analysis.
 - True-peak, LUFS, phase/mono and full mastering analysis.
 - Calibrated masking detection, listening/perceptual analysis and recommendations.
-- Backend OpenAI Responses API adapter, knowledge retrieval and approval workflow.
+- Local ChatGPT companion, OAuth sign-in, secure IPC and local knowledge index.
 - Live orchestration of the 51 Senior Audio Engineer instances.
 
 ## Expert review architecture
-Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile disagreements and issue the final report.
+Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile conflicts and issue the final report.
 
-## OpenAI / ChatGPT knowledge connection
-The planned integration uses the OpenAI Responses API, retrieval from a curated knowledge base and a controlled approval process for reusable project knowledge. Depending on distribution and eligibility, connection may use Sign in with ChatGPT for a local open-source build or a separately billed API account for commercial operation. The AI layer interprets DSP evidence; it does not invent measurements or automatically retrain itself. Raw audio is not sent by default. OpenAI's Sign in with ChatGPT DevKit is noncommercially licensed and must not be incorporated into a commercial product without written clearance. See [OpenAI integration design](docs/OPENAI_INTEGRATION.md).
+## Private local ChatGPT connection
+The selected design is OpenAI Sign in with ChatGPT for a locally running personal application. With explicit permission and an eligible account, the app can use the user's ChatGPT plan for Responses API requests without a separate API key. The connection does not provide access to ChatGPT conversations or memories. Current OpenAI setup examples name Plus and Pro for plan usage; Go eligibility remains unconfirmed and must be checked in the actual authorization flow.
+
+The integration is restricted to personal, noncommercial use under the OpenAI Sign in with ChatGPT DevKit Noncommercial License. It uses a local companion process and authenticated local IPC; no public AI backend or automatic API-billing fallback is planned. Raw audio stays local by default. See [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md).
 
 ## Quality commitments
 1. Never invent measurements, timestamps, plugin capabilities or listening observations.
@@ -44,4 +47,4 @@ The planned integration uses the OpenAI Responses API, retrieval from a curated 
 5. No release claim until AU loading, stability and behavior are verified in Logic Pro on Apple Silicon.
 6. No API credentials, customer audio or private reports in this public repository.
 
-See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [OpenAI integration design](docs/OPENAI_INTEGRATION.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
