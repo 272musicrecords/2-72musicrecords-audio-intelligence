@@ -71,8 +71,8 @@ def sample_package():
                 "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
             },
             {
-                "evidence_id": "E-D10", "domain": "genre", "metric": "genre_context",
-                "evidence_type": "measured", "value": 1.0, "unit": "category_code",
+                "evidence_id": "E-D10", "domain": "delivery_integrity", "metric": "checksum_validity",
+                "evidence_type": "measured", "value": 1.0, "unit": "ratio",
                 "method": "test fixture", "input_id": "mix", "valid": True, "limitations": [],
             },
         ],
@@ -90,10 +90,13 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             phase = request["phase"]
             role = request["role"]
             if phase == "specialist":
+                scoped_items = request["payload"]["evidence_package"]["evidence_items"]
+                self.assertTrue(scoped_items)
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "no_finding", "summary": "No supported finding in supplied evidence.",
-                    "evidence_ids": [], "findings": [], "limitations": [],
+                    "evidence_ids": [scoped_items[0]["evidence_id"]], "findings": [],
+                    "limitations": [],
                 }
             if phase == "department_lead":
                 dept = next(d for d in manifest["departments"] if d["department_id"] == role["department_id"])
@@ -141,6 +144,12 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ReviewContractError):
             validate_evidence_package(package)
 
+    async def test_raw_audio_is_not_accepted_in_ai_evidence_package(self):
+        package = sample_package()
+        package["raw_audio"] = "base64-audio-placeholder"
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
     async def test_mismatched_stem_sample_rates_rejected(self):
         package = sample_package()
         package["audio_inputs"][2]["sample_rate_hz"] = 44100
@@ -157,7 +166,7 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             "status": "finding", "summary": "Claim without valid evidence.",
             "evidence_ids": ["E-INVALID"], "limitations": [],
             "findings": [{
-                "finding_id": "F-1", "description": "Unmeasured true peak.",
+                "finding_id": "F-1", "description": "Unmeasured true peak.", "severity": "high", "confidence": 0.7,
                 "evidence_type": "measured", "evidence_ids": ["E-INVALID"],
                 "limitations": ["True peak unavailable."], "validation_step": "Measure true peak.",
             }],
