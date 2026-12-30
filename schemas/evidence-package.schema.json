@@ -49,7 +49,8 @@
           "role",
           "sample_rate_hz",
           "channels",
-          "duration_seconds"
+          "duration_seconds",
+          "sample_count"
         ],
         "properties": {
           "input_id": {
@@ -86,6 +87,10 @@
           },
           "time_origin_seconds": {
             "type": "number"
+          },
+          "sample_count": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       }
