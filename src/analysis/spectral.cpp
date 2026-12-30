@@ -83,6 +83,11 @@ void fft_in_place(std::vector<std::complex<double>>& data) {
         result.error = BandAnalysisError::invalid_frame_size; return result;
     }
     const std::size_t frame_count = 1 + (samples.size() - frame_size) / hop_size;
+    const std::size_t analyzed_end = (frame_count - 1) * hop_size + frame_size;
+    result.trailing_sample_count = samples.size() - analyzed_end;
+    result.contains_non_finite_samples = std::any_of(
+        samples.begin(), samples.end(),
+        [](float sample) { return !std::isfinite(sample); });
     result.frames.reserve(frame_count);
     std::vector<std::complex<double>> fft_data(frame_size);
     for (std::size_t frame_index = 0; frame_index < frame_count; ++frame_index) {
@@ -142,6 +147,7 @@ BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
     }
     result.contains_non_finite_samples = vocal_result.contains_non_finite_samples ||
                                            beat_result.contains_non_finite_samples;
+    result.trailing_sample_count = vocal_result.trailing_sample_count;
     result.frames.reserve(vocal_result.frames.size());
     for (std::size_t i = 0; i < vocal_result.frames.size(); ++i) {
         const auto& vf = vocal_result.frames[i];
