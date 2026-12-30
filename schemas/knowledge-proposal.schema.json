@@ -13,7 +13,8 @@
     "evidence_ids",
     "sources",
     "validation",
-    "created_at_utc"
+    "created_at_utc",
+    "knowledge_id"
   ],
   "properties": {
     "proposal_id": {
@@ -129,6 +130,11 @@
     "version": {
       "type": "integer",
       "minimum": 1
+    },
+    "knowledge_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
     }
   },
   "allOf": [
