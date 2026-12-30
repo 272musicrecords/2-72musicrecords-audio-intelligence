@@ -15,6 +15,7 @@ struct BandEnergyFrame {
 struct BandEnergyResult {
     BandAnalysisError error{BandAnalysisError::none};
     bool contains_non_finite_samples{false};
+    std::size_t trailing_sample_count{0};
     std::vector<BandEnergyFrame> frames;
 };
 // Windowed FFT band-energy estimate, not perceptual loudness or a masking verdict.
@@ -34,6 +35,7 @@ struct BandCompetitionFrame {
 struct BandCompetitionResult {
     BandAnalysisError error{BandAnalysisError::none};
     bool contains_non_finite_samples{false};
+    std::size_t trailing_sample_count{0};
     std::vector<BandCompetitionFrame> frames;
 };
 // Inputs are single analysis channels and must already share sample rate,
