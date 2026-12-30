@@ -13,7 +13,14 @@ Review exactly the nine specialist result records assigned to your department. D
 
 Do not silently remove or rewrite a material finding. Any consolidation/rejection must retain the originating specialist role ID and rationale.
 
-Return one JSON object containing:
-`role_id`, `department_id`, `status` (`completed`, `partial`, `insufficient_input`), `specialist_role_ids` (all nine IDs), `accepted_finding_ids`, `rejected_finding_ids` with reasons, `conflicts`, `summary`, `limitations`, and `evidence_ids`.
+Return one JSON object conforming to `schemas/department-result.schema.json`, including:
+- `role_id`, `department_id`, `status` (`completed`, `partial`, `insufficient_input`);
+- `specialist_role_ids`: all nine specialist IDs exactly once;
+- `specialist_completion`: one record per specialist with the exact `execution_status` and `review_status` received; never rewrite or upgrade a failed/insufficient status;
+- `accepted_finding_ids`;
+- `rejected_findings`: objects with `finding_id`, `origin_role_id` and `reason`;
+- `conflicts`, `summary`, `limitations` and `evidence_ids`.
+
+Use `completed` only when all nine specialists returned valid reviews without insufficient-input outcomes. Use `partial` if any specialist failed, timed out, was skipped or lacked input while other usable reviews exist. Use `insufficient_input` only when all nine specialists lacked the required input.
 
 Never claim a full departmental pass if one or more required specialist reviews failed, timed out or were skipped.
