@@ -267,6 +267,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 .peak-readouts > div:last-child { border-bottom: 0; }
 .peak-readouts span { color: var(--secondary); font-size: 9px; }
 .peak-readouts strong { color: #ece8ef; font-size: 14px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.peak-readouts .channel-readout-title { color: #c5a5c8; font-size: 8px; }
+.peak-readouts .channel-metric strong { color: #eee8f2; font-size: 10px; font-weight: 580; }
 .peak-readouts strong small { color: var(--secondary); font-size: 9px; font-weight: 500; }
 .peak-readouts .readout-state { color: var(--quiet); font-size: 9px; }
 .waveform-instrument { min-width: 0; }

@@ -25,6 +25,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
@@ -53,6 +57,13 @@ jobs:
         run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
       - name: Test C++ core
         run: ctest --test-dir build --output-on-failure
+      - name: Check Companion JavaScript syntax
+        run: |
+          node --check companion/main.mjs
+          node --check companion/preload.cjs
+          node --check companion/renderer/renderer.js
+          node --check companion/preview-server.mjs
+          node --check companion/preview/mock-preload.js
       - name: Upload macOS WAV analyzer
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
