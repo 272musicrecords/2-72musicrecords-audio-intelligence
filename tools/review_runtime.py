@@ -211,11 +211,29 @@ def _approved_knowledge(store: Any | None, query: str) -> list[dict[str, Any]]:
         required = {"knowledge_id", "version", "title", "domain", "claim", "evidence_ids", "sources", "validation", "approved_by", "approved_at_utc", "content_sha256"}
         if not required.issubset(item):
             raise ReviewContractError("Local knowledge record is missing approval metadata.")
-        if not isinstance(item["knowledge_id"], str) or not item["knowledge_id"] or not isinstance(item["version"], int) or item["version"] < 1:
+        if (
+            not isinstance(item["knowledge_id"], str) or not item["knowledge_id"]
+            or not isinstance(item["version"], int) or isinstance(item["version"], bool) or item["version"] < 1
+        ):
             raise ReviewContractError("Local knowledge identity or version is invalid.")
+        validation = item["validation"]
+        if not isinstance(validation, dict):
+            raise ReviewContractError("Approved knowledge validation metadata is invalid.")
+        if validation.get("test_required") is True and validation.get("test_status") != "passed":
+            raise ReviewContractError("Knowledge with required tests must be approved only after tests pass.")
+        if validation.get("test_required") is False and validation.get("test_status") != "not_applicable":
+            raise ReviewContractError("Knowledge without required tests must be explicitly not_applicable.")
+        if not isinstance(item.get("approved_by"), str) or not item["approved_by"] or not isinstance(item.get("approved_at_utc"), str):
+            raise ReviewContractError("Approved knowledge must retain approval attribution and time.")
+        if not isinstance(item.get("evidence_ids"), list) or not item["evidence_ids"]:
+            raise ReviewContractError("Approved knowledge must retain supporting evidence IDs.")
         if not isinstance(item["sources"], list) or not item["sources"]:
             raise ReviewContractError("Approved knowledge must retain its sources.")
-        if not isinstance(item["content_sha256"], str) or len(item["content_sha256"]) != 64:
+        for source in item["sources"]:
+            if not isinstance(source, dict) or not isinstance(source.get("url"), str) or not source["url"].startswith(("https://", "http://")):
+                raise ReviewContractError("Approved knowledge contains an invalid source reference.")
+        digest = item["content_sha256"]
+        if not isinstance(digest, str) or len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest.lower()):
             raise ReviewContractError("Approved knowledge hash is invalid.")
         approved.append(item)
     return approved
