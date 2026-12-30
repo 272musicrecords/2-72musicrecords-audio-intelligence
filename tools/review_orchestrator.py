@@ -125,6 +125,7 @@ def validate_specialist_result(
     result: dict[str, Any],
     evidence_ids: set[str] | list[str],
     manifest: dict[str, Any] | None = None,
+    valid_evidence_ids: set[str] | list[str] | None = None,
 ) -> None:
     """Reject unknown roles, malformed findings and evidence references."""
     team = manifest or load_team_manifest()
@@ -189,6 +190,9 @@ def validate_specialist_result(
             raise ReviewContractError("Finding contains invalid, duplicate or unknown evidence IDs.")
         if finding["evidence_type"] in {"measured", "inferred"} and not references:
             raise ReviewContractError("Measured/inferred findings require evidence references.")
+        if finding["evidence_type"] == "measured" and valid_evidence_ids is not None:
+            if not set(references).issubset(set(valid_evidence_ids)):
+                raise ReviewContractError("Measured findings may cite only valid numeric DSP evidence.")
         if not set(references).issubset(set(result_evidence)):
             raise ReviewContractError("Finding references must also appear in result evidence_ids.")
         if finding["evidence_type"] == "listening_required" and not finding.get("limitations"):
@@ -212,31 +216,64 @@ def validate_specialist_result(
 
 
 def validate_department_result(result: dict[str, Any], department: dict[str, Any], specialist_results: list[dict[str, Any]]) -> None:
-    """Ensure a department lead accounts for all nine specialist results."""
+    """Ensure the lead accounts for all nine specialist executions and review states."""
+    if not isinstance(result, dict):
+        raise ReviewContractError("Department result must be an object.")
     if result.get("role_id") != department["lead"]["role_id"]:
         raise ReviewContractError("Department result has the wrong lead role.")
     if result.get("department_id") != department["department_id"]:
         raise ReviewContractError("Department result has the wrong department.")
     expected = {role["role_id"] for role in department["specialists"]}
-    supplied = {item.get("role_id") for item in specialist_results if isinstance(item, dict)}
-    if supplied != expected or len(specialist_results) != 9:
+    if not isinstance(specialist_results, list) or len(specialist_results) != 9:
         raise ReviewContractError("Department lead must account for all nine specialists.")
-    if any(item.get("status") not in VALID_STATUSES for item in specialist_results):
-        raise ReviewContractError("Every specialist must have a valid result status.")
+    supplied = {item.get("role_id") for item in specialist_results if isinstance(item, dict)}
+    if supplied != expected:
+        raise ReviewContractError("Department lead must account for each registered specialist exactly once.")
     listed = result.get("specialist_role_ids", [])
     if not isinstance(listed, list) or len(listed) != 9 or set(listed) != expected:
         raise ReviewContractError("Department summary must preserve all nine specialist role IDs.")
-    if result.get("status") not in {"completed", "partial", "insufficient_input"}:
-        raise ReviewContractError("Unsupported department review status.")
-    unavailable = sum(item["status"] == "insufficient_input" for item in specialist_results)
-    runnable = 9 - unavailable
-    if unavailable and result["status"] == "completed":
-        raise ReviewContractError("A department with insufficient-input specialists cannot claim a complete technical pass.")
-    if unavailable == 9 and result["status"] != "insufficient_input":
-        raise ReviewContractError("A department with no runnable specialists must report insufficient_input.")
-    if 0 < unavailable < 9 and result["status"] != "partial":
-        raise ReviewContractError("A department with mixed input coverage must report partial.")
 
+    allowed_execution = {"completed", "failed", "timed_out", "skipped", "insufficient_input"}
+    allowed_review = {*VALID_STATUSES, "not_returned"}
+    expected_completion = []
+    for item in specialist_results:
+        execution = item.get("execution_status")
+        review = item.get("review_status")
+        if execution not in allowed_execution or review not in allowed_review:
+            raise ReviewContractError("Specialist completion record contains an unsupported status.")
+        if execution == "completed" and review in {"not_returned", "insufficient_input"}:
+            raise ReviewContractError("Completed specialist execution must contain a valid review result.")
+        if execution != "completed" and execution != "insufficient_input" and review != "not_returned":
+            raise ReviewContractError("Failed/skipped specialist executions cannot claim a review result.")
+        if execution == "insufficient_input" and review != "insufficient_input":
+            raise ReviewContractError("Missing-input specialists must be marked insufficient_input.")
+        expected_completion.append({
+            "role_id": item["role_id"],
+            "execution_status": execution,
+            "review_status": review,
+        })
+    supplied_completion = result.get("specialist_completion")
+    if not isinstance(supplied_completion, list) or len(supplied_completion) != 9:
+        raise ReviewContractError("Department result must list the status of all nine specialists.")
+    completion_by_id = {entry.get("role_id"): entry for entry in supplied_completion if isinstance(entry, dict)}
+    if set(completion_by_id) != expected:
+        raise ReviewContractError("Department result completion list must contain exactly its nine specialists.")
+    for expected_entry in expected_completion:
+        if completion_by_id[expected_entry["role_id"]] != expected_entry:
+            raise ReviewContractError("Department result changed a specialist execution or review status.")
+
+    unavailable_count = sum(
+        item["execution_status"] != "completed" or item["review_status"] == "insufficient_input"
+        for item in specialist_results
+    )
+    all_unavailable = all(
+        item["execution_status"] == "insufficient_input" or
+        (item["execution_status"] == "completed" and item["review_status"] == "insufficient_input")
+        for item in specialist_results
+    )
+    required_status = "insufficient_input" if all_unavailable else ("partial" if unavailable_count else "completed")
+    if result.get("status") != required_status:
+        raise ReviewContractError(f"Department status must be {required_status} for the supplied specialist completion states.")
 
 def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | None = None) -> None:
     """Ensure the Chief review covers all ten department summaries."""
@@ -264,6 +301,8 @@ def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | Non
     complete = completion["completed"] == 101
     if (result["status"] == "completed") != complete:
         raise ReviewContractError("Chief status must be partial unless all 101 contexts completed.")
+    if completion.get("partial") is not (not complete):
+        raise ReviewContractError("Chief completion.partial must match the completion counts.")
 
 
 def summarize_review_completion(
