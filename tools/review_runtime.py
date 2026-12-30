@@ -69,7 +69,7 @@ def validate_evidence_package(
             raise ReviewContractError("Audio input role is not supported by the evidence contract.")
         if role in ALLOWED_INPUTS:
             actual_roles.add(role)
-        allowed_input_keys = {"input_id", "role", "sample_rate_hz", "channels", "duration_seconds", "sha256", "alignment_group", "time_origin_seconds"}
+        allowed_input_keys = {"input_id", "role", "sample_rate_hz", "channels", "duration_seconds", "sample_count", "sha256", "alignment_group", "time_origin_seconds"}
         if set(item) - allowed_input_keys:
             raise ReviewContractError("Audio input metadata contains unsupported fields.")
         if not isinstance(item.get("sample_rate_hz"), int) or isinstance(item.get("sample_rate_hz"), bool) or item["sample_rate_hz"] <= 0:
@@ -79,6 +79,9 @@ def validate_evidence_package(
         duration = item.get("duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0:
             raise ReviewContractError("Audio input durations must be finite and positive.")
+        sample_count = item.get("sample_count")
+        if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count <= 0:
+            raise ReviewContractError("Audio input sample_count must be a positive integer.")
         input_ids.add(input_id)
 
     declared_roles = package.get("available_inputs")
@@ -111,8 +114,18 @@ def validate_evidence_package(
             raise ReviewContractError("Alignment input IDs must identify one vocal stem and one beat stem.")
         if selected[0]["sample_rate_hz"] != selected[1]["sample_rate_hz"]:
             raise ReviewContractError("Aligned stems must use the same sample rate.")
+        if selected[0]["sample_count"] != selected[1]["sample_count"]:
+            raise ReviewContractError("Aligned stems must have the same decoded sample count.")
         if abs(selected[0]["duration_seconds"] - selected[1]["duration_seconds"]) > 1e-9:
             raise ReviewContractError("Aligned stems must have the same duration.")
+        if any("time_origin_seconds" not in item or "alignment_group" not in item for item in selected):
+            raise ReviewContractError("Verified stems need a time origin and alignment group.")
+        origins = [item["time_origin_seconds"] for item in selected]
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in origins) or abs(origins[0] - origins[1]) > 1e-9:
+            raise ReviewContractError("Aligned stems must share the same finite time origin.")
+        groups = [item["alignment_group"] for item in selected]
+        if any(not isinstance(value, str) or not value for value in groups) or groups[0] != groups[1]:
+            raise ReviewContractError("Aligned stems must share the same documented alignment group.")
         if not isinstance(alignment.get("method"), str) or not alignment["method"].strip():
             raise ReviewContractError("Verified alignment requires a documented alignment method.")
         alignment_verified = True
