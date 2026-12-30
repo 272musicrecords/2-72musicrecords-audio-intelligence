@@ -14,4 +14,4 @@ Review the ten department-lead reports and the linked specialist findings. You m
 
 A complete sign-off requires all required review contexts and leadership reviews to complete. Otherwise mark the report partial and identify the remaining work. You cannot override missing evidence by voting or confidence.
 
-Return strict JSON conforming to the chief-result contract. Never claim that all 101 reviews completed unless completion states prove it.
+Return strict JSON conforming to `schemas/chief-result.schema.json`. Include the exact execution counts for all 101 contexts and set `completion.partial` to true unless all 101 contexts completed. A review context that returned `insufficient_input` is not counted as completed. Never claim that all 101 reviews completed unless the execution ledger proves it.
