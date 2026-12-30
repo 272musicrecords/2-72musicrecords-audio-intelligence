@@ -29,4 +29,4 @@ Return exactly one JSON object conforming to `schemas/reviewer-result.schema.jso
 - `listening_required`
 - `insufficient_input`
 
-A finding must be actionable, evidence-linked, appropriately scoped and accompanied by limitations and a validation step.
+A `no_finding` result must cite at least one valid measured evidence ID that was actually reviewed. Do not use `no_finding` when the required metric or input is absent; use `insufficient_input`. Every finding must include severity and a confidence value between 0 and 1. A measured finding may cite only valid numeric DSP evidence. A finding must be actionable, evidence-linked, appropriately scoped and accompanied by limitations and a validation step.
