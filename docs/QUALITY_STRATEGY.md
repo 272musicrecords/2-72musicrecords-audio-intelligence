@@ -11,7 +11,7 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 5. Beat/vocal tests with controlled masking examples and known source stems.
 6. Report-schema tests ensuring every finding includes evidence, limitations and confidence.
 7. Host validation in Logic Pro on Apple Silicon: load, playback stability, UI behavior, offline analysis and no audio alteration.
-8. OpenAI integration tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, API timeout/rate-limit handling, retry limits, cost caps and incomplete-agent reporting.
+8. OpenAI integration tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, OAuth PKCE/state/nonce validation where Sign in with ChatGPT is supported, protected token storage, API timeout/rate-limit handling, retry limits, cost caps and incomplete-agent reporting.
 9. Knowledge-base tests: approved-source metadata, versioning, human approval, rollback and regression checks after every published knowledge update.
 10. Privacy tests: no API keys in client binaries or repository; raw audio transfer disabled by default; opt-in and deletion paths verified.
 
