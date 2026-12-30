@@ -80,6 +80,42 @@ class ReviewOrchestratorTests(unittest.TestCase):
         }
         validate_specialist_result(result, {"ev.sample_peak"}, self.manifest)
 
+    def test_valid_specialist_result_with_finite_time_range_and_setting(self):
+        result = {
+            "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
+            "status": "finding", "summary": "A finding with bounded numeric values.", "limitations": [],
+            "evidence_ids": ["ev.sample_peak"],
+            "findings": [{
+                "finding_id": "F-VALID-FINITE", "evidence_type": "measured", "severity": "medium", "confidence": 0.9,
+                "description": "A finite measured finding.", "evidence_ids": ["ev.sample_peak"],
+                "limitations": [], "validation_step": "Check the original audio in the DAW.",
+                "time_range_seconds": {"start": 0.0, "end": 1.25},
+                "recommendation": {
+                    "action": "Review the source gain.", "manual_only": True,
+                    "settings": [{"parameter": "threshold", "value": -6.0, "unit": "dB"}],
+                },
+            }],
+        }
+        validate_specialist_result(result, {"ev.sample_peak"}, self.manifest)
+
+    def test_non_finite_recommendation_setting_is_rejected(self):
+        result = {
+            "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
+            "status": "finding", "summary": "A finding with a non-finite setting.", "limitations": [],
+            "evidence_ids": ["ev.sample_peak"],
+            "findings": [{
+                "finding_id": "F-INVALID-NON-FINITE", "evidence_type": "measured", "severity": "medium", "confidence": 0.9,
+                "description": "A measured finding.", "evidence_ids": ["ev.sample_peak"],
+                "limitations": [], "validation_step": "Check the original audio in the DAW.",
+                "recommendation": {
+                    "action": "Review the source gain.", "manual_only": True,
+                    "settings": [{"parameter": "threshold", "value": float("inf"), "unit": "dB"}],
+                },
+            }],
+        }
+        with self.assertRaises(ReviewContractError):
+            validate_specialist_result(result, {"ev.sample_peak"}, self.manifest)
+
     def test_unknown_evidence_is_rejected(self):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
