@@ -4,6 +4,7 @@ const invoke = (name, ...args) => ipcRenderer.invoke("aia:" + name, ...args);
 
 contextBridge.exposeInMainWorld("aia", {
   getState: () => invoke("get-state"),
+  importAudio: () => invoke("import-audio"),
   signIn: () => invoke("sign-in"),
   enablePlanUsage: () => invoke("enable-plan-usage"),
   disconnect: () => invoke("disconnect"),

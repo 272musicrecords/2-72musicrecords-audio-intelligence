@@ -24,6 +24,7 @@
     writable: false,
     value: Object.freeze({
       getState: async () => copyState(),
+      importAudio: () => unavailable("WAV-Import (nur in der nativen macOS-App verfügbar)"),
       onState(listener) {
         if (typeof listener !== "function") throw new TypeError("listener must be a function");
         queueMicrotask(() => listener(copyState()));

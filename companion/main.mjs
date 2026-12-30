@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -354,6 +354,94 @@ async function runReview(evidencePackage) {
   }
 }
 
+
+function validateAudioReport(report) {
+  if (!report || typeof report !== "object" || Array.isArray(report) ||
+      report.schema_version !== "1.0" || report.status !== "ok" ||
+      report.analysis_type !== "sample_peak_rms") throw new Error("Unbekanntes Audio-Report-Format.");
+  const source = report.source;
+  if (!source || typeof source.file_name !== "string" ||
+      !Number.isSafeInteger(source.sample_rate_hz) || source.sample_rate_hz < 1 ||
+      !Number.isSafeInteger(source.channel_count) || source.channel_count < 1 || source.channel_count > 8 ||
+      !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
+      !Number.isFinite(source.duration_seconds) || source.duration_seconds <= 0 ||
+      !Number.isSafeInteger(source.bits_per_sample)) throw new Error("Ungültige Audio-Metadaten.");
+  if (!Array.isArray(report.channels) || report.channels.length !== source.channel_count ||
+      !Array.isArray(report.limitations) || !report.limitations.every((item) => typeof item === "string")) {
+    throw new Error("Kanal-Messwerte fehlen.");
+  }
+  for (let index = 0; index < report.channels.length; index += 1) {
+    const channel = report.channels[index];
+    if (!channel || channel.channel !== index + 1 || channel.sample_count !== source.frame_count ||
+        !Number.isSafeInteger(channel.finite_sample_count) || !Number.isSafeInteger(channel.non_finite_sample_count) ||
+        channel.finite_sample_count < 0 || channel.non_finite_sample_count < 0 ||
+        channel.finite_sample_count + channel.non_finite_sample_count !== channel.sample_count ||
+        typeof channel.contains_non_finite_samples !== "boolean" ||
+        !Number.isFinite(channel.sample_peak_linear) || channel.sample_peak_linear < 0 ||
+        !Number.isFinite(channel.sample_peak_dbfs) || !Number.isFinite(channel.rms_linear) ||
+        channel.rms_linear < 0 || !Number.isFinite(channel.rms_dbfs)) {
+      throw new Error("Ein Kanal enthält ungültige Messwerte.");
+    }
+  }
+  return report;
+}
+
+function analyzeWavLocally(filePath) {
+  const analyzerPath = join(ROOT, "build", "aia_audio_analyze");
+  return new Promise((resolveResult, rejectResult) => {
+    let settled = false;
+    let stdoutBytes = 0;
+    const stdoutChunks = [];
+    let timer;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (error) rejectResult(error);
+      else resolveResult(value);
+    };
+    let child;
+    try {
+      child = spawn(analyzerPath, [filePath], { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      finish(new Error("Der lokale Audio-Analyzer konnte nicht gestartet werden."));
+      return;
+    }
+    child.stdout.on("data", (chunk) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > 2 * 1024 * 1024) {
+        child.kill();
+        finish(new Error("Der Audio-Report überschreitet das Größenlimit."));
+        return;
+      }
+      stdoutChunks.push(chunk);
+    });
+    child.once("error", (error) => {
+      finish(error?.code === "ENOENT"
+        ? new Error("Audio-Analyzer fehlt. Bitte zuerst „npm run build:audio“ im Companion-Ordner ausführen.")
+        : new Error("Der lokale Audio-Analyzer konnte nicht gestartet werden."));
+    });
+    child.once("close", (code) => {
+      if (settled) return;
+      if (code !== 0) {
+        finish(new Error("WAV-Analyse fehlgeschlagen. Prüfe Dateiformat und Importlimits."));
+        return;
+      }
+      try {
+        finish(null, validateAudioReport(JSON.parse(Buffer.concat(stdoutChunks).toString("utf8"))));
+      } catch (error) {
+        finish(error instanceof SyntaxError
+          ? new Error("Der Audio-Analyzer lieferte keinen gültigen JSON-Report.")
+          : error);
+      }
+    });
+    timer = setTimeout(() => {
+      child.kill();
+      finish(new Error("Die lokale WAV-Analyse überschritt das Zeitlimit von 60 Sekunden."));
+    }, 60_000);
+  });
+}
+
 function installIpc() {
   const handle = (name, action) => {
     ipcMain.handle("aia:" + name, (event, ...args) => {
@@ -362,6 +450,18 @@ function installIpc() {
     });
   };
   handle("get-state", () => structuredClone(currentState));
+  handle("import-audio", async () => {
+    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: "WAV-Datei für lokale Analyse auswählen",
+      properties: ["openFile"],
+      filters: [{ name: "WAV-Audiodateien", extensions: ["wav", "wave"] }],
+    });
+    if (selection.canceled || selection.filePaths.length !== 1) return { cancelled: true };
+    const selectedPath = selection.filePaths[0];
+    if (!/\.(?:wav|wave)$/i.test(selectedPath)) throw new Error("Bitte wähle eine WAV-Datei aus.");
+    return analyzeWavLocally(selectedPath);
+  });
   const performSignIn = async (reconsent) => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;

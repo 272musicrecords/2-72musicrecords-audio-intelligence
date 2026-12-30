@@ -53,3 +53,11 @@ jobs:
         run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
       - name: Test C++ core
         run: ctest --test-dir build --output-on-failure
+      - name: Upload macOS WAV analyzer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-analyzer-macos-${{ runner.arch }}
+          path: build/aia_audio_analyze
+          if-no-files-found: error
+          retention-days: 7

@@ -92,6 +92,15 @@
         <section class="page-view analyzer-view" id="analyzer-view" aria-labelledby="analyzer-title">
           <h2 class="sr-only" id="analyzer-title">Analyzer</h2>
 
+          <div class="audio-import-bar">
+            <button id="import-wav" class="import-button" type="button">WAV-Datei analysieren</button>
+            <div class="audio-source-copy" role="status" aria-live="polite">
+              <strong id="audio-source-name">Noch keine Audiodatei geladen</strong>
+              <small id="audio-source-details">Die Datei wird nach Auswahl lokal auf diesem Mac analysiert.</small>
+            </div>
+            <span class="instrument-status" id="audio-import-status">Keine Messung</span>
+          </div>
+
           <div class="instrument-grid top-instruments">
             <section class="instrument loudness-instrument" aria-labelledby="loudness-title">
               <header class="instrument-header">
@@ -190,24 +199,22 @@
                   <p class="instrument-kicker">03 / LEVEL</p>
                   <h3 id="peak-title">Peak / RMS</h3>
                 </div>
-                <span class="instrument-status">Keine Daten</span>
+                <span class="instrument-status" id="peak-status">Keine Daten</span>
               </header>
               <div class="peak-layout">
                 <div class="meter-scale" aria-label="Pegelachse in dBFS">
                   <span>0</span><span>−6</span><span>−12</span><span>−18</span><span>−24</span><span>−30</span><span>−36</span><span>−42</span><span>−48</span>
                 </div>
-                <div class="meter-wells" role="img" aria-label="Zwei leere Pegelanzeigen; Eingangskanalzahl und Messdaten sind nicht verfügbar">
+                <div class="meter-wells" role="img" aria-label="Keine Pegel-Balkenanzeige; reale Peak- und RMS-Messwerte erscheinen je Kanal rechts">
                   <div class="meter-well"><span></span></div>
                   <div class="meter-well"><span></span></div>
                   <small>Kanäle unbekannt</small>
                 </div>
-                <div class="peak-readouts">
-                  <div><span>Peak</span><strong>— <small>dBFS</small></strong></div>
-                  <div><span>RMS</span><strong>— <small>dBFS</small></strong></div>
-                  <div><span>Headroom</span><strong class="readout-state">Nicht verfügbar</strong></div>
+                <div class="peak-readouts" id="peak-readouts" aria-live="polite">
+                  <div class="channel-readout-placeholder">Noch keine Kanal-Messwerte</div>
                 </div>
               </div>
-              <p class="instrument-footnote">Sample Peak und RMS · Keine Audiodaten</p>
+              <p class="instrument-footnote" id="peak-footnote">Sample Peak und ungewichteter RMS · Noch keine Audiodaten</p>
             </section>
           </div>
 
