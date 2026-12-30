@@ -51,6 +51,7 @@ def build_review_plan(
     available_inputs: set[str] | list[str],
     max_concurrency: int = 3,
     manifest: dict[str, Any] | None = None,
+    alignment_verified: bool = False,
 ) -> dict[str, Any]:
     """Plan all role contexts and schedule eligible specialists in bounded batches.
 
@@ -71,11 +72,13 @@ def build_review_plan(
         ready, unavailable = [], []
         for role in department["specialists"]:
             required = department["required_inputs"]
-            if _inputs_satisfied(required, available):
+            missing = ["one_audio_input"] if required == ["any_audio_input"] and not _inputs_satisfied(required, available) else sorted(set(required) - available)
+            if department["department_id"] == "D05" and not alignment_verified:
+                missing.append("verified_stem_alignment")
+            if not missing:
                 ready.append(role["role_id"])
                 specialist_states.append({"role_id": role["role_id"], "status": "ready"})
             else:
-                missing = ["one_audio_input"] if required == ["any_audio_input"] else sorted(set(required) - available)
                 unavailable.append(role["role_id"])
                 specialist_states.append({"role_id": role["role_id"], "status": "insufficient_input", "missing_inputs": missing})
 
@@ -103,6 +106,7 @@ def build_review_plan(
         "team_id": team["team_id"],
         "total_review_contexts": 101,
         "available_inputs": sorted(available),
+        "alignment_verified": alignment_verified,
         "specialist_batch_size": max_concurrency,
         "specialist_batches": specialist_batches,
         "specialist_states": specialist_states,
@@ -276,12 +280,13 @@ def main() -> int:
         help="Audio sources that are actually available to the local DSP engine.",
     )
     parser.add_argument("--max-concurrency", type=int, default=3)
+    parser.add_argument("--alignment-verified", action="store_true", help="Only set after the vocal/beat stems are sample-aligned and validated.")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--output", type=Path, help="Optional path for the JSON plan; stdout when omitted.")
     args = parser.parse_args()
     try:
         manifest = load_team_manifest(args.manifest)
-        plan = build_review_plan(set(args.inputs), args.max_concurrency, manifest)
+        plan = build_review_plan(set(args.inputs), args.max_concurrency, manifest, alignment_verified=args.alignment_verified)
     except ReviewContractError as exc:
         parser.error(str(exc))
     rendered = json.dumps(plan, indent=2, ensure_ascii=False) + "\n"
