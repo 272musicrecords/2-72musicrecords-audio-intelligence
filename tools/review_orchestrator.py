@@ -208,13 +208,24 @@ def validate_department_result(result: dict[str, Any], department: dict[str, Any
     if result.get("department_id") != department["department_id"]:
         raise ReviewContractError("Department result has the wrong department.")
     expected = {role["role_id"] for role in department["specialists"]}
-    supplied = {item.get("role_id") for item in specialist_results}
+    supplied = {item.get("role_id") for item in specialist_results if isinstance(item, dict)}
     if supplied != expected or len(specialist_results) != 9:
         raise ReviewContractError("Department lead must account for all nine specialists.")
-    if set(result.get("specialist_role_ids", [])) != expected:
+    if any(item.get("status") not in VALID_STATUSES for item in specialist_results):
+        raise ReviewContractError("Every specialist must have a valid result status.")
+    listed = result.get("specialist_role_ids", [])
+    if not isinstance(listed, list) or len(listed) != 9 or set(listed) != expected:
         raise ReviewContractError("Department summary must preserve all nine specialist role IDs.")
     if result.get("status") not in {"completed", "partial", "insufficient_input"}:
         raise ReviewContractError("Unsupported department review status.")
+    unavailable = sum(item["status"] == "insufficient_input" for item in specialist_results)
+    runnable = 9 - unavailable
+    if unavailable and result["status"] == "completed":
+        raise ReviewContractError("A department with insufficient-input specialists cannot claim a complete technical pass.")
+    if unavailable == 9 and result["status"] != "insufficient_input":
+        raise ReviewContractError("A department with no runnable specialists must report insufficient_input.")
+    if 0 < unavailable < 9 and result["status"] != "partial":
+        raise ReviewContractError("A department with mixed input coverage must report partial.")
 
 
 def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | None = None) -> None:
@@ -231,6 +242,30 @@ def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | Non
         raise ReviewContractError("Chief review must account for all ten department leads.")
     if result.get("status") not in {"completed", "partial"}:
         raise ReviewContractError("Unsupported Chief review status.")
+
+
+def summarize_review_completion(
+    role_states: list[dict[str, str]],
+    manifest: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Count all 101 contexts and make partial completion impossible to hide."""
+    team = manifest or load_team_manifest()
+    expected = {team["chief"]["role_id"]}
+    for department in team["departments"]:
+        expected.add(department["lead"]["role_id"])
+        expected.update(role["role_id"] for role in department["specialists"])
+    if len(role_states) != 101 or any(not isinstance(item, dict) for item in role_states):
+        raise ReviewContractError("Completion tracking must contain exactly 101 role states.")
+    role_ids = [item.get("role_id") for item in role_states]
+    if len(set(role_ids)) != 101 or set(role_ids) != expected:
+        raise ReviewContractError("Completion tracking must contain each registered role exactly once.")
+    allowed = {"completed", "failed", "timed_out", "skipped", "insufficient_input"}
+    if any(item.get("status") not in allowed for item in role_states):
+        raise ReviewContractError("A role has an unsupported completion status.")
+    counts = {status: sum(item["status"] == status for item in role_states) for status in sorted(allowed)}
+    counts["total"] = 101
+    counts["partial"] = counts["completed"] != 101
+    return counts
 
 
 def main() -> int:
