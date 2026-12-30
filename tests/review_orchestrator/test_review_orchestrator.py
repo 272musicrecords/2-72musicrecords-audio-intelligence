@@ -5,7 +5,8 @@ from pathlib import Path
 
 from review_orchestrator import (
     ReviewContractError, build_review_plan, load_team_manifest,
-    validate_chief_result, validate_department_result, validate_specialist_result,
+    summarize_review_completion, validate_chief_result, validate_department_result,
+    validate_specialist_result,
 )
 
 
@@ -98,7 +99,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
 
     def test_department_lead_must_account_for_all_nine_specialists(self):
         department = self.departments[0]
-        specialist_results = [{"role_id": role["role_id"]} for role in department["specialists"]]
+        specialist_results = [{"role_id": role["role_id"], "status": "no_finding"} for role in department["specialists"]]
         result = {
             "role_id": department["lead"]["role_id"], "department_id": department["department_id"],
             "status": "completed", "specialist_role_ids": [role["role_id"] for role in department["specialists"]],
@@ -106,6 +107,26 @@ class ReviewOrchestratorTests(unittest.TestCase):
         validate_department_result(result, department, specialist_results)
         with self.assertRaises(ReviewContractError):
             validate_department_result(result, department, specialist_results[:-1])
+        specialist_results[0]["status"] = "insufficient_input"
+        with self.assertRaises(ReviewContractError):
+            validate_department_result(result, department, specialist_results)
+        result["status"] = "partial"
+        validate_department_result(result, department, specialist_results)
+
+    def test_completion_accounting_requires_all_101_roles(self):
+        role_states = [{"role_id": self.manifest["chief"]["role_id"], "status": "completed"}]
+        for department in self.departments:
+            role_states.append({"role_id": department["lead"]["role_id"], "status": "completed"})
+            role_states.extend({"role_id": role["role_id"], "status": "completed"} for role in department["specialists"])
+        complete = summarize_review_completion(role_states, self.manifest)
+        self.assertEqual(complete["total"], 101)
+        self.assertFalse(complete["partial"])
+        role_states[-1]["status"] = "skipped"
+        partial = summarize_review_completion(role_states, self.manifest)
+        self.assertTrue(partial["partial"])
+        self.assertEqual(partial["skipped"], 1)
+        with self.assertRaises(ReviewContractError):
+            summarize_review_completion(role_states[:-1], self.manifest)
 
     def test_chief_must_account_for_all_ten_department_leads(self):
         result = {
