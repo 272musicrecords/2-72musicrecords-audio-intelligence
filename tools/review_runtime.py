@@ -63,8 +63,14 @@ def validate_evidence_package(
         if not isinstance(item, dict):
             raise ReviewContractError("Audio input entries must be objects.")
         input_id, role = item.get("input_id"), item.get("role")
-        if not isinstance(input_id, str) or not input_id or input_id in input_ids:
-            raise ReviewContractError("Audio input IDs must be non-empty and unique.")
+        if (
+            not isinstance(input_id, str)
+            or not input_id
+            or len(input_id) > 80
+            or not all(char.isalnum() or char in "._:-" for char in input_id)
+            or input_id in input_ids
+        ):
+            raise ReviewContractError("Audio input IDs must be short, opaque and unique; do not use filenames or artist/session names.")
         if role not in ALLOWED_AUDIO_ROLES:
             raise ReviewContractError("Audio input role is not supported by the evidence contract.")
         if role in ALLOWED_INPUTS:
@@ -87,6 +93,8 @@ def validate_evidence_package(
             raise ReviewContractError("Audio input duration does not match decoded sample count and sample rate.")
         input_ids.add(input_id)
 
+    if not actual_roles:
+        raise ReviewContractError("At least one supported audio input role is required.")
     declared_roles = package.get("available_inputs")
     if (
         not isinstance(declared_roles, list)
@@ -249,15 +257,23 @@ def _evidence_for_department(package: dict[str, Any], department: dict[str, Any]
     ]
     required_inputs = set(department["required_inputs"])
     if required_inputs == {"any_audio_input"}:
-        audio_inputs = package["audio_inputs"]
+        selected_inputs = package["audio_inputs"]
     else:
-        audio_inputs = [item for item in package["audio_inputs"] if item["role"] in required_inputs or item["role"] == "full_mix"]
+        selected_inputs = [item for item in package["audio_inputs"] if item["role"] in required_inputs or item["role"] == "full_mix"]
+    # Only synthetic IDs and technical metadata leave the local analysis process.
+    audio_inputs = [
+        {
+            key: item[key]
+            for key in ("input_id", "role", "sample_rate_hz", "channels", "duration_seconds", "sample_count")
+        }
+        for item in selected_inputs
+    ]
     return {
         "analysis_id": package["analysis_id"],
         "engine": package["engine"],
         "audio_inputs": audio_inputs,
         "available_inputs": package["available_inputs"],
-        "alignment": package["alignment"],
+        "alignment": {"status": package["alignment"]["status"]},
         "evidence_items": evidence,
     }
 
