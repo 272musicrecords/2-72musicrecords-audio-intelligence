@@ -11,7 +11,12 @@ def sample_package():
         inputs.append({
             "input_id": input_id, "role": role, "sample_rate_hz": 48000,
             "channels": 2 if role != "vocal_stem" else 1, "duration_seconds": 30.0,
+            "sample_count": 1440000,
         })
+    for item in inputs:
+        if item["role"] in {"vocal_stem", "beat_stem"}:
+            item["time_origin_seconds"] = 0.0
+            item["alignment_group"] = "session-export-001"
     return {
         "schema_version": "1.0.0",
         "analysis_id": "TEST-ANALYSIS-001",
@@ -153,6 +158,24 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_mismatched_stem_sample_rates_rejected(self):
         package = sample_package()
         package["audio_inputs"][2]["sample_rate_hz"] = 44100
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
+    async def test_misaligned_stem_sample_counts_rejected(self):
+        package = sample_package()
+        package["audio_inputs"][2]["sample_count"] -= 1
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
+    async def test_mismatched_stem_time_origin_rejected(self):
+        package = sample_package()
+        package["audio_inputs"][2]["time_origin_seconds"] = 0.25
+        with self.assertRaises(ReviewContractError):
+            validate_evidence_package(package)
+
+    async def test_different_alignment_groups_rejected(self):
+        package = sample_package()
+        package["audio_inputs"][2]["alignment_group"] = "different-session"
         with self.assertRaises(ReviewContractError):
             validate_evidence_package(package)
 
