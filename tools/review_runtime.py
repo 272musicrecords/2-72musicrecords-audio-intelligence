@@ -41,6 +41,13 @@ def validate_evidence_package(
     team = manifest or load_team_manifest()
     if not isinstance(package, dict) or package.get("schema_version") != "1.0.0":
         raise ReviewContractError("Unsupported or malformed DSP evidence package.")
+    allowed_package_keys = {"schema_version", "analysis_id", "engine", "audio_inputs", "available_inputs", "alignment", "evidence_items"}
+    if set(package) - allowed_package_keys:
+        raise ReviewContractError("Evidence package contains unsupported fields; raw audio and private metadata are not accepted.")
+    if not isinstance(package.get("engine"), dict) or set(package["engine"]) != {"name", "version"}:
+        raise ReviewContractError("DSP engine metadata contains unsupported fields.")
+    if package["engine"].get("name") != "272MusicRecords Audio Intelligence DSP Core":
+        raise ReviewContractError("Unexpected DSP engine identity.")
     if not isinstance(package.get("analysis_id"), str) or not package["analysis_id"].strip():
         raise ReviewContractError("Evidence package requires an analysis_id.")
     engine = package.get("engine")
@@ -62,9 +69,12 @@ def validate_evidence_package(
             raise ReviewContractError("Audio input role is not supported by the evidence contract.")
         if role in ALLOWED_INPUTS:
             actual_roles.add(role)
-        if not isinstance(item.get("sample_rate_hz"), int) or item["sample_rate_hz"] <= 0:
+        allowed_input_keys = {"input_id", "role", "sample_rate_hz", "channels", "duration_seconds", "sha256", "alignment_group", "time_origin_seconds"}
+        if set(item) - allowed_input_keys:
+            raise ReviewContractError("Audio input metadata contains unsupported fields.")
+        if not isinstance(item.get("sample_rate_hz"), int) or isinstance(item.get("sample_rate_hz"), bool) or item["sample_rate_hz"] <= 0:
             raise ReviewContractError("Audio input sample rates must be positive integers.")
-        if not isinstance(item.get("channels"), int) or item["channels"] < 1:
+        if not isinstance(item.get("channels"), int) or isinstance(item.get("channels"), bool) or item["channels"] < 1:
             raise ReviewContractError("Audio input channel counts must be positive integers.")
         duration = item.get("duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0:
@@ -72,18 +82,29 @@ def validate_evidence_package(
         input_ids.add(input_id)
 
     declared_roles = package.get("available_inputs")
-    if not isinstance(declared_roles, list) or len(declared_roles) != len(set(declared_roles)) or set(declared_roles) != actual_roles:
+    if (
+        not isinstance(declared_roles, list)
+        or any(not isinstance(role, str) or role not in ALLOWED_INPUTS for role in declared_roles)
+        or len(declared_roles) != len(set(declared_roles))
+        or set(declared_roles) != actual_roles
+    ):
         raise ReviewContractError("available_inputs must exactly match the audio inputs actually supplied.")
 
     alignment = package.get("alignment")
-    if not isinstance(alignment, dict) or alignment.get("status") not in {"verified", "not_verified", "not_applicable"}:
-        raise ReviewContractError("Evidence package needs an explicit alignment status.")
+    if not isinstance(alignment, dict) or set(alignment) - {"status", "method", "input_ids", "limitations"} or alignment.get("status") not in {"verified", "not_verified", "not_applicable"}:
+        raise ReviewContractError("Evidence package needs a supported, explicit alignment status.")
     alignment_verified = False
     if alignment["status"] == "verified":
         if not {"vocal_stem", "beat_stem"}.issubset(actual_roles):
             raise ReviewContractError("Verified beat/vocal alignment requires both supplied stems.")
         alignment_input_ids = alignment.get("input_ids")
-        if not isinstance(alignment_input_ids, list) or len(alignment_input_ids) != 2 or not set(alignment_input_ids).issubset(input_ids):
+        if (
+            not isinstance(alignment_input_ids, list)
+            or len(alignment_input_ids) != 2
+            or any(not isinstance(value, str) for value in alignment_input_ids)
+            or len(set(alignment_input_ids)) != 2
+            or not set(alignment_input_ids).issubset(input_ids)
+        ):
             raise ReviewContractError("Verified alignment must identify the exact two aligned input IDs.")
         selected = [item for item in audio_inputs if item["input_id"] in set(alignment_input_ids)]
         if {item["role"] for item in selected} != {"vocal_stem", "beat_stem"}:
@@ -107,13 +128,16 @@ def validate_evidence_package(
         evidence_id = item.get("evidence_id")
         if not isinstance(evidence_id, str) or not evidence_id or evidence_id in all_ids:
             raise ReviewContractError("Evidence IDs must be non-empty and unique.")
+        allowed_evidence_keys = {"evidence_id", "domain", "metric", "evidence_type", "value", "unit", "method", "input_id", "time_range_seconds", "analysis_window_seconds", "valid", "limitations", "algorithm_version"}
+        if set(item) - allowed_evidence_keys:
+            raise ReviewContractError("Evidence item contains unsupported fields.")
         if not isinstance(item.get("domain"), str) or not item["domain"]:
             raise ReviewContractError("Every evidence item needs a domain.")
         if item.get("evidence_type") != "measured" or not isinstance(item.get("method"), str) or not item["method"]:
             raise ReviewContractError("DSP evidence items must identify a measurement method.")
         if not isinstance(item.get("valid"), bool):
             raise ReviewContractError("Every evidence item needs an explicit validity flag.")
-        if item.get("input_id") is not None and item["input_id"] not in input_ids:
+        if item.get("input_id") is not None and (not isinstance(item["input_id"], str) or item["input_id"] not in input_ids):
             raise ReviewContractError("Evidence item references an unknown audio input.")
         if item["valid"]:
             value = item.get("value")
