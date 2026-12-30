@@ -29,7 +29,15 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --parallel
-      - name: Validate report schema JSON
-        run: python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
-      - name: Test
+      - name: Validate JSON configuration and schemas
+        run: |
+          python3 -m json.tool config/review-team.json > /dev/null
+          python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
+          python3 -m json.tool schemas/reviewer-result.schema.json > /dev/null
+          python3 -m json.tool schemas/knowledge-proposal.schema.json > /dev/null
+      - name: Test Python review orchestrator
+        env:
+          PYTHONPATH: tools
+        run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
+      - name: Test C++ core
         run: ctest --test-dir build --output-on-failure
