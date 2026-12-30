@@ -23,14 +23,19 @@ Compares beat and vocal inputs when both are available. Includes time-aligned sp
 Converts validated metrics into candidate findings. Rules must be testable and calibrated against reference material. Findings include evidence, confidence, severity, limits and recommended validation.
 
 ### 5. AI knowledge and orchestration service
-A separate backend service connects to the OpenAI Responses API. It provides:
+A separate AI integration layer connects to the OpenAI Responses API. Authentication must match the product's distribution model:
+- for an eligible local open-source build, evaluate Sign in with ChatGPT with separate user consent for plan usage and OS-protected local token storage;
+- for commercial operation without approved plan-sharing access, use the standard Responses API through a protected 272MusicRecords backend secret;
+- do not redistribute OpenAI's noncommercial Sign in with ChatGPT DevKit as part of a commercial product without written clearance.
+
+The layer provides:
 - one lead Senior Audio Engineer review instance;
 - fifty specialist Senior Audio Engineer review instances with role-specific instructions;
 - retrieval from an approved knowledge base and, when enabled, current primary-source documentation;
 - schema-validated findings tied to evidence IDs;
 - a controlled approval and versioning loop for reusable knowledge.
 
-The service receives structured evidence by default, not raw customer audio. Any external audio transfer requires a separate explicit opt-in. The OpenAI API key must remain server-side. This service is planned and is not yet implemented; see [OpenAI integration design](OPENAI_INTEGRATION.md).
+The layer receives structured evidence by default, not raw customer audio. Any external audio transfer requires a separate explicit opt-in. This integration is planned and is not yet implemented; see [OpenAI integration design](OPENAI_INTEGRATION.md).
 
 ### 6. Expert orchestration
 Planned architecture: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances. Specialist outputs are structured proposals, not unquestionable facts. The lead deduplicates, resolves conflicts, checks evidence and creates the final report. This orchestration is not yet implemented or deployed.
