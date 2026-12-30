@@ -62,7 +62,9 @@ class ReviewOrchestratorTests(unittest.TestCase):
             "status": "finding", "evidence_ids": ["ev.sample_peak"],
             "findings": [{
                 "finding_id": "F-001", "evidence_type": "measured",
+                "description": "Sample peak exceeds the configured review threshold.",
                 "evidence_ids": ["ev.sample_peak"], "limitations": ["Sample peak is not true peak."],
+                "validation_step": "Check the original audio and meters in the DAW.",
                 "recommendation": {"action": "Check the source gain.", "manual_only": True, "settings": []},
             }],
         }
@@ -72,7 +74,11 @@ class ReviewOrchestratorTests(unittest.TestCase):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
             "status": "finding", "evidence_ids": ["ev.not-real"],
-            "findings": [{"finding_id": "F-002", "evidence_type": "measured", "evidence_ids": ["ev.not-real"]}],
+            "findings": [{
+                "finding_id": "F-002", "evidence_type": "measured",
+                "description": "Unsupported claim.", "evidence_ids": ["ev.not-real"],
+                "limitations": [], "validation_step": "Review evidence.",
+            }],
         }
         with self.assertRaises(ReviewContractError):
             validate_specialist_result(result, {"ev.sample_peak"}, self.manifest)
@@ -81,7 +87,11 @@ class ReviewOrchestratorTests(unittest.TestCase):
         result = {
             "role_id": self.specialist["role_id"], "department_id": self.specialist["department_id"],
             "status": "finding", "evidence_ids": [],
-            "findings": [{"finding_id": "F-003", "evidence_type": "measured", "evidence_ids": []}],
+            "findings": [{
+                "finding_id": "F-003", "evidence_type": "measured",
+                "description": "Evidence-free claim.", "evidence_ids": [],
+                "limitations": [], "validation_step": "Review evidence.",
+            }],
         }
         with self.assertRaises(ReviewContractError):
             validate_specialist_result(result, set(), self.manifest)
