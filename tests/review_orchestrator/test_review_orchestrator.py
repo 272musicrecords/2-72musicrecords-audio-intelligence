@@ -49,6 +49,14 @@ class ReviewOrchestratorTests(unittest.TestCase):
         self.assertEqual(integration["ready_specialist_count"], 9)
         self.assertEqual(integration["lead_status"], "ready")
 
+    def test_vocal_beat_stems_without_alignment_verification_are_not_run(self):
+        plan = build_review_plan({"vocal_stem", "beat_stem"}, manifest=self.manifest)
+        integration = next(d for d in plan["departments"] if d["department_id"] == "D05")
+        self.assertEqual(integration["ready_specialist_count"], 0)
+        self.assertEqual(integration["insufficient_input_specialist_count"], 9)
+        states = [s for s in plan["specialist_states"] if s["role_id"].startswith("SPEC-037")]
+        self.assertEqual(states[0]["missing_inputs"], ["verified_stem_alignment"])
+
     def test_unknown_input_is_rejected(self):
         with self.assertRaises(ReviewContractError):
             build_review_plan({"mystery_track"}, manifest=self.manifest)
