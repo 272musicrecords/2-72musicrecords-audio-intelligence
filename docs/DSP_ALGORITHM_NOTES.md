@@ -10,6 +10,28 @@
 
 These calculations do not constitute true-peak, LUFS, clipping-duration or perceptual analysis.
 
+## WAV ingestion
+The local C++ reader currently accepts little-endian RIFF/WAVE files with:
+- PCM integer samples at 8, 16, 24 or 32 bits.
+- IEEE-float samples at 32 bits.
+- One through eight channels.
+- Sample rates above zero and up to 768 kHz.
+
+The reader separates channels and does not downmix stereo. It validates RIFF/chunk boundaries, format metadata, block alignment, complete sample frames and configured file/sample limits before decoding. The initial limits are 512 MiB per file and 100 million decoded sample values. Non-finite IEEE-float samples remain in the decoded channel data so the existing DSP can count and flag them.
+
+AIFF, RF64, WAVE_FORMAT_EXTENSIBLE, compressed WAVE codecs, 64-bit float, MP3, AAC and FLAC are not supported by this initial reader. Unsupported or malformed input returns an explicit error. The \`aia_audio_analyze\` command-line tool emits JSON containing per-channel sample peak and unweighted sample RMS. It does not emit LUFS, true peak, phase, stereo width, masking or mastering-readiness results.
+
+Example after building with CMake:
+
+\`\`\`sh
+cmake -S . -B build -DAIA_BUILD_TESTS=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/aia_audio_analyze "/path/to/export.wav"
+\`\`\`
+
+The command writes report JSON to standard output and errors to standard error. It includes the source filename only, not the full local path.
+
 ## Frequency-band energy
 The initial spectral implementation uses:
 - radix-2 FFT,
