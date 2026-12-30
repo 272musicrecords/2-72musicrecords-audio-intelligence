@@ -29,6 +29,8 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --parallel
+      - name: Install JSON Schema validator
+        run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
       - name: Validate JSON configuration and schemas
         run: |
           python3 -m json.tool config/review-team.json > /dev/null
@@ -44,7 +46,7 @@ jobs:
         run: |
           python3 tools/review_orchestrator.py --inputs full_mix vocal_stem beat_stem --alignment-verified --max-concurrency 3 --output build/review-plan.json
           python3 -c "import json; p=json.load(open('build/review-plan.json', encoding='utf-8')); assert p['total_review_contexts'] == 101; assert all(len(b['role_ids']) <= 3 for b in p['specialist_batches'])"
-      - name: Test Python review orchestrator
+      - name: Test Python review orchestrator and JSON Schemas
         env:
           PYTHONPATH: tools
         run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
