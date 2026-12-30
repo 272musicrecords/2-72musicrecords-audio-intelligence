@@ -35,13 +35,13 @@ When separate beat and vocal inputs exist, compare them directly and identify:
 Do not recommend generic cuts simply because a frequency is commonly associated with vocals. Identify the competing source or state that the available inputs do not support source attribution.
 
 ## 5. OpenAI / ChatGPT connection and knowledge
-The product is intended to connect to OpenAI models through a secure backend integration using the Responses API. The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
+The product is intended to connect to OpenAI models through the Responses API. Authentication must fit the distribution model: an eligible local open-source build may evaluate Sign in with ChatGPT and user-authorized ChatGPT-plan usage; a commercial product without approved plan-sharing access must use standard API authentication through a protected service. No OpenAI noncommercial DevKit code may be included in a commercial product without written licensing clearance. The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
 
 The AI layer may retrieve verified technical information from an approved project knowledge base and, when enabled, current primary sources such as official manuals. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
 
 Reusable project knowledge must follow a controlled learning process: proposed notes are checked against evidence and trusted references, tested where applicable, approved by a maintainer and versioned before publication. Model responses must not be automatically treated as verified knowledge or automatically change analytical rules.
 
-Default data flow sends only the minimum structured evidence needed for review. Raw audio/stem transfer to an external AI service requires separate explicit opt-in. API credentials remain on the backend and never in the plugin binary or public repository. See [OpenAI integration design](OPENAI_INTEGRATION.md).
+Default data flow sends only the minimum structured evidence needed for review. Raw audio/stem transfer to an external AI service requires separate explicit opt-in. API keys remain server-side and never in the plugin binary or public repository; ChatGPT OAuth tokens, where supported, remain in OS-protected local credential storage and are never exposed to the UI or logs. See [OpenAI integration design](OPENAI_INTEGRATION.md).
 
 ## 6. Report contract
 Every finding should contain:
