@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>272MusicRecords Audio Intelligence</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="mark">272</div>
+      <div>
+        <p class="eyebrow">AUDIO INTELLIGENCE</p>
+        <h1>ChatGPT-Verbindung</h1>
+        <p class="sub">Lokaler Begleitprozess für Logic Pro auf macOS</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="section-title">
+        <h2>Kontostatus</h2>
+        <span id="status-pill" class="pill neutral">Prüfung</span>
+      </div>
+      <p id="status-text" class="status-text">Verbindungsstatus wird geprüft …</p>
+      <p id="identity" class="muted"></p>
+      <div class="actions">
+        <button id="sign-in" class="primary">Mit ChatGPT anmelden</button>
+        <button id="disconnect" class="secondary" disabled>Trennen</button>
+      </div>
+      <p class="small">Die Anmeldung und die Freigabe zur Nutzung deines ChatGPT-Plans sind getrennte Berechtigungen. Eine API-Abrechnung wird nicht automatisch aktiviert.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">
+        <h2>Modell</h2>
+        <button id="refresh-models" class="text-button">Modelle aktualisieren</button>
+      </div>
+      <select id="model" disabled><option>Erst anmelden</option></select>
+      <p id="model-help" class="small">Es werden nur Modelle angezeigt, die OpenAI für die angemeldete Verbindung freigibt.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-title"><h2>Lokale Plugin-Verbindung</h2><span id="local-pill" class="pill neutral">Startet</span></div>
+      <p id="local-text" class="status-text">Lokaler Dienst wird gestartet …</p>
+      <p class="small">Die AU kommuniziert über einen geschützten Unix-Domain-Socket. Es wird kein offener Netzwerk-Port bereitgestellt.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Datenschutz und Prüfregeln</h2>
+      <ul>
+        <li>Audio und Stems bleiben standardmäßig auf deinem Mac.</li>
+        <li>Zum Modell gehen strukturierte DSP-Messwerte und nur benötigter Kontext.</li>
+        <li>Freigegebenes Fachwissen wird lokal gespeichert und versioniert.</li>
+        <li>Messwerte werden niemals von der KI erfunden oder überschrieben.</li>
+      </ul>
+      <p class="small">Die Verbindung gibt keinen Zugriff auf deine ChatGPT-Unterhaltungen oder Erinnerungen.</p>
+    </section>
+
+    <footer>
+      <button id="open-usage" class="text-button">ChatGPT-Nutzung verwalten</button>
+      <span id="notice" role="status" aria-live="polite"></span>
+    </footer>
+  </main>
+</body>
+</html>
