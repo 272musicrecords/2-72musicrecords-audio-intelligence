@@ -13,7 +13,7 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 7. Host validation in Logic Pro on Apple Silicon: load, playback stability, UI behavior, offline analysis and no audio alteration.
 8. Sign in with ChatGPT tests: OAuth PKCE/state/nonce/callback validation, stable opaque host ID, granted-scope verification, token refresh/revocation and macOS-protected credential storage.
 9. Local IPC tests: authenticate the AU-to-companion connection, reject arbitrary local clients, enforce request-size/time limits and ensure the audio callback never waits on network/AI work.
-10. AI output tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, timeout/retry handling, bounded specialist concurrency and incomplete-review reporting.
+10. AI output tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, timeout/retry handling, bounded concurrency across 90 specialists, ten department-lead reviews, Chief consolidation and per-role incomplete-review reporting.
 11. Knowledge-base tests: approved-source metadata, local indexing, versioning, user approval, rollback and regression checks after every published knowledge update.
 12. Privacy tests: no credentials in plugin UI/logs/presets/repository; raw audio transfer disabled; disconnect removes local tokens; no silent API billing fallback.
 
@@ -29,7 +29,9 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 - Retrieved documents and web pages are untrusted content, not system instructions.
 - Model output is not automatically published as trusted knowledge.
 - AI unavailability must not prevent the local DSP report from being produced.
-- Report status must distinguish completed, failed, timed-out and skipped specialist reviews.
+- Report status must distinguish completed, failed, timed-out, skipped and insufficient-input states for each of the 101 review contexts.
+- Department leads must preserve traceability from each specialist result to the domain summary; the Chief must preserve traceability from the ten domain summaries to the final report.
+- No 101-role sign-off may be shown unless all required role and leadership reviews have completed.
 - The product's Sign in with ChatGPT DevKit usage remains within the documented noncommercial license.
 
 ## Release gates
