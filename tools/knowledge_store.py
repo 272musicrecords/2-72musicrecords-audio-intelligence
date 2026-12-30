@@ -309,7 +309,7 @@ class KnowledgeStore:
         for term in terms:
             clauses.append("lower(title || ' ' || claim || ' ' || domain) LIKE ?")
             params.append(f"%{term}%")
-        where = " AND ".join(clauses) if clauses else "1=1"
+        where = "(" + " OR ".join(clauses) + ")" if clauses else "1=0"
         if domain is not None:
             where += " AND domain = ?"
             params.append(_required_text(domain, "domain", 120))
