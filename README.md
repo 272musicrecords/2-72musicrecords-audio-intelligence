@@ -1,29 +1,41 @@
 # 272MusicRecords Audio Intelligence
 
-Evidence-based mix analysis for vocal mixing, mastering readiness and beat/vocal integration.
+Evidence-based analysis for vocal mixing, mastering readiness and beat/vocal integration.
 
-## Product principle
-The system analyzes audio and produces a detailed report. It does **not** automatically process, alter, or overwrite audio.
+## Product rule
+The system analyzes audio and creates an evidence-based report. It does **not** automatically process, alter or overwrite the user's audio.
 
-## Initial target
-- Logic Pro on macOS / Apple Silicon (Apple M2 target)
-- Audio Units (AU) for Logic Pro; VST3 is not native Logic support
-- Full-mix analysis plus optional separate beat and vocal inputs
-- Actionable report with timestamps, evidence, severity, confidence, suggested manual changes and rationale
+## Target
+- Logic Pro on macOS / Apple Silicon (Apple M2 target).
+- Audio Units (AU) for Logic Pro; VST3 is not native Logic support.
+- Full-mix analysis plus optional separate vocal, beat and instrument stems.
+- Detailed findings with timestamps, measurements, confidence, limitations and manual recommendations.
+
+## Current repository status
+Implemented foundations:
+- C++20 analysis library with sample peak and RMS calculations.
+- Explicit accounting for non-finite input samples.
+- Radix-2 FFT frequency-band energy analysis with per-frame validity.
+- Time-aligned beat/vocal band-energy comparison (requires the caller to confirm alignment).
+- CMake build with warnings treated as errors.
+- Automated C++ tests and GitHub Actions matrix for Linux and macOS.
+- Strict JSON Schema for reports and documentation for the algorithm limits.
+
+Not yet implemented:
+- AU plugin wrapper and Logic Pro integration.
+- Audio file/session ingestion and stereo analysis.
+- True-peak, LUFS, phase/mono and full mastering analysis.
+- Calibrated masking detection, listening/perceptual analysis and recommendations.
+- Live orchestration of the 51 Senior Audio Engineer instances.
 
 ## Expert review architecture
-Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. These software review agents are not yet implemented or deployed. The lead will consolidate findings, resolve conflicts and reject unsupported recommendations.
+Planned orchestration: **1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances**. The specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile disagreements and issue the final report.
 
-## Evidence rules
+## Quality commitments
 1. Never invent measurements, timestamps, plugin capabilities or listening observations.
-2. Distinguish objective DSP measurements from perceptual judgments.
-3. Attach evidence, confidence and limitations to each finding.
-4. If evidence is insufficient, report uncertainty instead of guessing.
-5. Numeric settings are suggestions to validate by listening, not universal standards.
+2. Separate measured DSP facts from inferred conclusions and listening-required judgments.
+3. A numeric recommendation must be supported by evidence and validated in listening.
+4. A feature is not complete until automated tests and reference-audio validation pass.
+5. No release claim until AU loading, stability and behavior are verified in Logic Pro on Apple Silicon.
 
-## Development status
-Initial product and architecture specifications are being established. No AU binary has been built or tested in Logic Pro yet.
-
-- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Quality strategy](docs/QUALITY_STRATEGY.md)
+See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), and [50 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
