@@ -1,6 +1,7 @@
 """Deterministic planning and validation for the 101-role audio review team."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 from typing import Any
@@ -203,3 +204,32 @@ def validate_chief_result(result: dict[str, Any], manifest: dict[str, Any] | Non
         raise ReviewContractError("Chief review must account for all ten department leads.")
     if result.get("status") not in {"completed", "partial"}:
         raise ReviewContractError("Unsupported Chief review status.")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build an auditable 101-role review plan.")
+    parser.add_argument(
+        "--inputs", nargs="+", required=True,
+        choices=["full_mix", "vocal_stem", "beat_stem", "instrument_stem"],
+        help="Audio sources that are actually available to the local DSP engine.",
+    )
+    parser.add_argument("--max-concurrency", type=int, default=3)
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--output", type=Path, help="Optional path for the JSON plan; stdout when omitted.")
+    args = parser.parse_args()
+    try:
+        manifest = load_team_manifest(args.manifest)
+        plan = build_review_plan(set(args.inputs), args.max_concurrency, manifest)
+    except ReviewContractError as exc:
+        parser.error(str(exc))
+    rendered = json.dumps(plan, indent=2, ensure_ascii=False) + "\\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+    else:
+        print(rendered, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
