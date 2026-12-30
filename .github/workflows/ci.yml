@@ -35,6 +35,15 @@ jobs:
           python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
           python3 -m json.tool schemas/reviewer-result.schema.json > /dev/null
           python3 -m json.tool schemas/knowledge-proposal.schema.json > /dev/null
+          python3 -m json.tool schemas/evidence-package.schema.json > /dev/null
+          python3 -m json.tool schemas/department-result.schema.json > /dev/null
+          python3 -m json.tool schemas/chief-result.schema.json > /dev/null
+      - name: Smoke-test bounded review-plan CLI
+        env:
+          PYTHONPATH: tools
+        run: |
+          python3 tools/review_orchestrator.py --inputs full_mix vocal_stem beat_stem --max-concurrency 3 --output build/review-plan.json
+          python3 -c "import json; p=json.load(open('build/review-plan.json', encoding='utf-8')); assert p['total_review_contexts'] == 101; assert all(len(b['role_ids']) <= 3 for b in p['specialist_batches'])"
       - name: Test Python review orchestrator
         env:
           PYTHONPATH: tools
