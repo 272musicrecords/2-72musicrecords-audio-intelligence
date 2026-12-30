@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://272musicrecords.github.io/audio-intelligence/schemas/knowledge-proposal.schema.json",
+  "title": "272MusicRecords Verified Knowledge Proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal_id",
+    "title",
+    "claim",
+    "domain",
+    "status",
+    "evidence_ids",
+    "sources",
+    "validation",
+    "created_at_utc"
+  ],
+  "properties": {
+    "proposal_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "claim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ]
+    },
+    "evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "url",
+          "retrieved_at_utc",
+          "source_type"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "retrieved_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source_type": {
+            "enum": [
+              "manufacturer",
+              "official_manual",
+              "standard",
+              "peer_reviewed",
+              "reference_audio",
+              "other"
+            ]
+          },
+          "excerpt_or_reference": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "test_required",
+        "test_status",
+        "notes"
+      ],
+      "properties": {
+        "test_required": {
+          "type": "boolean"
+        },
+        "test_status": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "not_applicable"
+          ]
+        },
+        "test_reference": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewed_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "approved_by": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "reviewed_at_utc",
+          "approved_by",
+          "version"
+        ],
+        "properties": {
+          "validation": {
+            "properties": {
+              "test_status": {
+                "enum": [
+                  "passed",
+                  "not_applicable"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
