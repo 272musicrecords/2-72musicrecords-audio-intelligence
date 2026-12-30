@@ -352,7 +352,7 @@ async def run_review_team(
             },
         }
         def validate(value: dict[str, Any], dept=department, jobs=records) -> None:
-            validate_department_result(value, dept, jobs)
+            validate_department_result(value, dept, jobs, all_evidence_ids)
         result, execution = await _call_provider(provider, request, semaphore, timeout_seconds, retries, validate)
         lead_id = role["role_id"]
         if result is None:
@@ -385,7 +385,7 @@ async def run_review_team(
             },
         }
         def validate_chief(value: dict[str, Any]) -> None:
-            validate_chief_result(value, team)
+            validate_chief_result(value, team, all_evidence_ids)
             if value["completion"] != preview_counts:
                 raise ReviewContractError("Chief completion counts must exactly match the execution ledger.")
         chief_result, execution = await _call_provider(
