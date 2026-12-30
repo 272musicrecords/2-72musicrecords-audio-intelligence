@@ -189,6 +189,30 @@ def _safe_state(role_id: str, status: str, phase: str, **extra: Any) -> dict[str
     return value
 
 
+def _approved_knowledge(store: Any | None, query: str) -> list[dict[str, Any]]:
+    """Return only already-approved, versioned local knowledge records."""
+    if store is None:
+        return []
+    records = store.search_approved(query, limit=5)
+    if not isinstance(records, list):
+        raise ReviewContractError("Local knowledge store returned an invalid result.")
+    approved = []
+    for item in records:
+        if not isinstance(item, dict):
+            raise ReviewContractError("Local knowledge result must contain objects.")
+        required = {"knowledge_id", "version", "title", "domain", "claim", "evidence_ids", "sources", "validation", "approved_by", "approved_at_utc", "content_sha256"}
+        if not required.issubset(item):
+            raise ReviewContractError("Local knowledge record is missing approval metadata.")
+        if not isinstance(item["knowledge_id"], str) or not item["knowledge_id"] or not isinstance(item["version"], int) or item["version"] < 1:
+            raise ReviewContractError("Local knowledge identity or version is invalid.")
+        if not isinstance(item["sources"], list) or not item["sources"]:
+            raise ReviewContractError("Approved knowledge must retain its sources.")
+        if not isinstance(item["content_sha256"], str) or len(item["content_sha256"]) != 64:
+            raise ReviewContractError("Approved knowledge hash is invalid.")
+        approved.append(item)
+    return approved
+
+
 async def _call_provider(
     provider: Provider,
     request: dict[str, Any],
@@ -245,6 +269,7 @@ async def run_review_team(
     max_concurrency: int = 3,
     timeout_seconds: float = 120.0,
     manifest: dict[str, Any] | None = None,
+    knowledge_store: Any | None = None,
 ) -> dict[str, Any]:
     """Execute specialists, department leads and Chief through an injected provider.
 
@@ -274,6 +299,7 @@ async def run_review_team(
     specialist_results: dict[str, dict[str, Any]] = {}
     role_states: dict[str, dict[str, Any]] = {}
     department_jobs: dict[str, dict[str, Any]] = {}
+    knowledge_used: dict[tuple[str, int], dict[str, Any]] = {}
 
     plan_states = {s["role_id"]: s for s in plan["specialist_states"]}
     tasks: list[Awaitable[None]] = []
@@ -302,6 +328,13 @@ async def run_review_team(
             return
 
         scope_evidence = scoped_package
+        approved_knowledge = _approved_knowledge(knowledge_store, role["title"])
+        for note in approved_knowledge:
+            knowledge_used[(note["knowledge_id"], note["version"])] = {
+                "knowledge_id": note["knowledge_id"],
+                "version": note["version"],
+                "content_sha256": note["content_sha256"],
+            }
         request = {
             "phase": "specialist",
             "role": role,
@@ -310,6 +343,7 @@ async def run_review_team(
                 "evidence_package": scope_evidence,
                 "immutable_evidence_ids": sorted(all_evidence_ids),
                 "valid_measurement_evidence_ids": sorted(valid_evidence_ids),
+                "approved_knowledge": approved_knowledge,
             },
         }
         def validate(value: dict[str, Any]) -> None:
@@ -320,7 +354,16 @@ async def run_review_team(
             role_states[role_id] = _safe_state(role_id, execution, "specialist")
             return
         review_status = result["status"]
-        specialist_results[role_id] = {"role_id": role_id, "execution_status": "completed", "review_status": review_status, "result": result}
+        specialist_results[role_id] = {
+            "role_id": role_id,
+            "execution_status": "completed",
+            "review_status": review_status,
+            "knowledge_refs": [
+                {"knowledge_id": note["knowledge_id"], "version": note["version"], "content_sha256": note["content_sha256"]}
+                for note in approved_knowledge
+            ],
+            "result": result,
+        }
         outcome = "insufficient_input" if review_status == "insufficient_input" else "completed"
         role_states[role_id] = _safe_state(role_id, outcome, "specialist")
 
@@ -344,6 +387,13 @@ async def run_review_team(
             continue
 
         role = department["lead"]
+        lead_knowledge = _approved_knowledge(knowledge_store, department["name"])
+        for note in lead_knowledge:
+            knowledge_used[(note["knowledge_id"], note["version"])] = {
+                "knowledge_id": note["knowledge_id"],
+                "version": note["version"],
+                "content_sha256": note["content_sha256"],
+            }
         request = {
             "phase": "department_lead",
             "role": role,
@@ -352,6 +402,7 @@ async def run_review_team(
                 "department": {key: department[key] for key in ("department_id", "name", "evidence_domains")},
                 "specialist_reviews": records,
                 "evidence_package": _evidence_for_department(evidence_package, department),
+                "approved_knowledge": lead_knowledge,
             },
         }
         def validate(value: dict[str, Any], dept=department, jobs=records) -> None:
@@ -372,6 +423,16 @@ async def run_review_team(
         role_states[chief["role_id"]] = _safe_state(chief["role_id"], "insufficient_input", "chief")
         chief_result = None
     else:
+        chief_knowledge = _approved_knowledge(
+            knowledge_store,
+            "audio vocal mixing beat integration mastering quality assurance",
+        )
+        for note in chief_knowledge:
+            knowledge_used[(note["knowledge_id"], note["version"])] = {
+                "knowledge_id": note["knowledge_id"],
+                "version": note["version"],
+                "content_sha256": note["content_sha256"],
+            }
         preview_states = list(role_states.values())
         preview_states.append(_safe_state(chief["role_id"], "completed", "chief"))
         preview_counts = summarize_review_completion(preview_states, team)
@@ -385,6 +446,7 @@ async def run_review_team(
                 "immutable_evidence_ids": sorted(all_evidence_ids),
                 "valid_measurement_evidence_ids": sorted(valid_evidence_ids),
                 "analysis_id": evidence_package["analysis_id"],
+                "approved_knowledge": chief_knowledge,
             },
         }
         def validate_chief(value: dict[str, Any]) -> None:
@@ -418,4 +480,9 @@ async def run_review_team(
         "role_states": ordered_states,
         "status": "completed" if completion["completed"] == 101 else "partial",
         "provider_calls_are_external": True,
+        "knowledge_retrieval": {
+            "status": "not_configured" if knowledge_store is None else "loaded",
+            "unique_versions_presented": len(knowledge_used),
+            "references": list(knowledge_used.values()),
+        },
     }
