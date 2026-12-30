@@ -1,7 +1,7 @@
 # Product Requirements
 
 ## 1. Purpose
-Build an audio-analysis plugin and companion analysis engine for 272MusicRecords. It evaluates a complete song and returns a detailed, traceable report that helps an engineer make corrections manually in Logic Pro.
+Build an audio-analysis plugin and companion analysis engine for the user's private, noncommercial use. It evaluates a complete song and returns a detailed, traceable report that helps the user make corrections manually in Logic Pro.
 
 ## 2. Inputs
 - Full stereo mix.
@@ -34,16 +34,25 @@ When separate beat and vocal inputs exist, compare them directly and identify:
 
 Do not recommend generic cuts simply because a frequency is commonly associated with vocals. Identify the competing source or state that the available inputs do not support source attribution.
 
-## 5. OpenAI / ChatGPT connection and knowledge
-The product is intended to connect to OpenAI models through the Responses API. Authentication must fit the distribution model: an eligible local open-source build may evaluate Sign in with ChatGPT and user-authorized ChatGPT-plan usage; a commercial product without approved plan-sharing access must use standard API authentication through a protected service. No OpenAI noncommercial DevKit code may be included in a commercial product without written licensing clearance. The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
+## 5. Private OpenAI / ChatGPT connection
+The product is for the user's personal, local, noncommercial use. The selected connection path is OpenAI Sign in with ChatGPT for an eligible locally running open-source/personal application, with separate user consent for ChatGPT-plan usage.
 
-The AI layer may retrieve verified technical information from an approved project knowledge base and, when enabled, current primary sources such as official manuals. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
+The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and communicates with the AU plugin through authenticated local IPC. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
 
-Reusable project knowledge must follow a controlled learning process: proposed notes are checked against evidence and trusted references, tested where applicable, approved by a maintainer and versioned before publication. Model responses must not be automatically treated as verified knowledge or automatically change analytical rules.
+OpenAI's current cookbook example names Plus and Pro for ChatGPT-plan usage; eligibility of ChatGPT Go is not confirmed by that example and must be checked in the actual authorization flow. The application must show the granted permissions and must not promise a plan tier is eligible without verification.
 
-Default data flow sends only the minimum structured evidence needed for review. Raw audio/stem transfer to an external AI service requires separate explicit opt-in. API keys remain server-side and never in the plugin binary or public repository; ChatGPT OAuth tokens, where supported, remain in OS-protected local credential storage and are never exposed to the UI or logs. See [OpenAI integration design](OPENAI_INTEGRATION.md).
+The OpenAI Sign in with ChatGPT DevKit is licensed for noncommercial purposes such as personal learning, experimentation and development. This project configuration must remain private and noncommercial. Any later business/client/paid use requires a licensing and integration review before changing the intended use.
 
-## 6. Report contract
+The AI layer supports the full planned review team: 1 lead Senior Audio Engineer instance plus 50 specialist Senior Audio Engineer instances.
+
+## 6. Knowledge and controlled learning
+The AI layer may retrieve verified technical information from a local approved project knowledge library and current primary sources when available. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
+
+Reusable project knowledge follows a controlled process: proposed notes are checked against evidence and trusted references, tested where applicable, explicitly approved by the user/maintainer and versioned before publication. Model responses must not be automatically treated as verified knowledge or automatically change analytical rules.
+
+Default data flow sends only the minimum structured metrics and relevant text excerpts. Raw audio/stem transfer to an external AI service is disabled. Credentials remain in macOS-protected local storage and never in the plugin UI, project files, logs or public repository.
+
+## 7. Report contract
 Every finding should contain:
 - Stable finding ID.
 - Category and severity / priority.
@@ -58,26 +67,28 @@ Every finding should contain:
 
 The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete.
 
-## 7. User experience
+## 8. User experience
 - Analyze the full selected material before producing the final report.
 - Show progress and clearly indicate completion or failure.
 - Provide concise overview plus detailed findings.
 - Allow findings to be navigated by timestamp.
 - Never silently modify source audio.
 - Export a report in a documented format (initial target: JSON plus human-readable HTML/PDF later).
-- Show AI connection status, knowledge-source provenance and whether any specialist review was incomplete.
+- Show ChatGPT connection status, plan-usage permission status, usage/limit errors, knowledge-source provenance and whether any specialist review was incomplete.
+- Provide a disconnect/revoke action for local ChatGPT credentials.
 
-## 8. Host and platform
+## 9. Host and platform
 - Primary host: Logic Pro on macOS / Apple Silicon.
 - Logic Pro plugin format: Audio Units (AU). Do not describe VST3 as native Logic support.
 - Keep the analysis engine host-independent so additional plugin formats can be considered separately.
 
-## 9. Non-goals
+## 10. Non-goals
 - Automatic mixing, mastering, or destructive processing.
 - Guaranteed “perfect” mixes or zero false positives.
 - Pretending subjective judgments can be fully inferred from numeric DSP measurements.
 - Fabricating plugin-specific instructions or settings for plugins that have not been verified.
 - Uncontrolled self-training or automatic publication of unverified model output.
+- Hosting an AI service or offering the product to clients/commercial users in this private-use configuration.
 
-## 10. Acceptance principles
-A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. AI features additionally require security, privacy, provenance, cost-control and output-validation tests.
+## 11. Acceptance principles
+A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. ChatGPT integration additionally requires privacy, license, OAuth, permission, local IPC, output-validation and usage-limit tests.
