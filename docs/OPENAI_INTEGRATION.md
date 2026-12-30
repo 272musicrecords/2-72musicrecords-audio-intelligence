@@ -53,17 +53,28 @@ Reference flow details:
 - OpenAI cookbook: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
 - Host ID and token-sharing overview: https://developers.openai.com/siwc/token-sharing-open-source
 
-## The 51-reviewer model
+## The 101-reviewer model
 
-The AI review layer represents **51 distinct, auditable review contexts**:
+The AI review organization contains **101 distinct, auditable Senior Audio Engineer review contexts**:
 
-1. One lead Senior Audio Engineer instance owns the final review.
-2. Fifty specialist Senior Audio Engineer instances each receive their own role definition, relevant evidence and restricted task.
-3. Specialists return structured proposals, not unquestionable facts.
-4. The lead checks evidence references, removes duplicates, records disagreements and rejects unsupported claims.
-5. The final report is complete only after required reviews return or are explicitly marked unavailable.
+- 1 Chief Senior Audio Engineer for overall technical leadership and final sign-off.
+- 10 Senior Audio Engineer department leads, one for each review domain.
+- 90 specialist Senior Audio Engineer contexts, nine per department.
 
-These are 51 model-driven review tasks/contexts, not 51 human engineers and not 51 separately trained foundation models. Each specialist may use the same authorized model with a different role instruction. Schedule requests in bounded batches or sequentially according to actual model/plan limits. Never assume that the full 51-review run fits any account's allowance.
+The 90 specialist roles are defined in [EXPERT_REVIEW_ROLES.md](EXPERT_REVIEW_ROLES.md). Each specialist has a narrow scope and returns a structured proposal. The department lead audits its nine specialist outputs and produces a domain summary. The Chief reviews all ten domain summaries, checks cross-domain interactions, records conflicts and owns the final report.
+
+These are 101 model-driven review contexts, not 101 human engineers and not 101 separately trained foundation models. Each may use the same authorized model with a separate role instruction and evidence scope. The orchestration must preserve each role's identity and result as independently auditable.
+
+### Execution limits
+
+- Do not launch all contexts concurrently by default.
+- Process in bounded batches, with conservative concurrency and backoff.
+- Use only specialists relevant to the supplied stems and supported measurements; unsupported roles return `insufficient_input`.
+- ChatGPT-plan limits may prevent all roles completing in one session. Pause or stop when limits are reached and mark remaining contexts incomplete.
+- Never silently fall back to separately billed API usage.
+- The final report must show completed, failed, timed-out, skipped and insufficient-input counts; never label a partial review as a 101-role sign-off.
+
+See [90 specialist review profiles](EXPERT_REVIEW_ROLES.md).
 
 ## Evidence contract
 
