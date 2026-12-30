@@ -1,0 +1,21 @@
+{
+  "name": "272musicrecords-audio-intelligence-companion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@siwc/local": "file:../vendor/openai-sign-in-with-chatgpt-devkit/packages/local"
+  },
+  "devDependencies": {
+    "electron": "42.11.4"
+  }
+}
