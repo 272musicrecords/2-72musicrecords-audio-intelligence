@@ -83,9 +83,23 @@ class ReviewSchemaTests(unittest.TestCase):
         }
         self.assertTrue(list(self.evidence.iter_errors(package)))
 
+    def test_valid_pending_knowledge_proposal(self):
+        proposal = {
+            "proposal_id": "K-2", "knowledge_id": "vocal-note-002",
+            "title": "Validated resonance note", "claim": "Verified source-backed note.",
+            "domain": "vocal_tonality", "status": "pending", "evidence_ids": ["E-RESO"],
+            "sources": [{
+                "title": "Official manual", "url": "https://example.com/manual",
+                "retrieved_at_utc": "2026-12-30T12:00:00Z", "source_type": "official_manual",
+            }],
+            "validation": {"test_required": True, "test_status": "passed", "notes": "Regression passed."},
+            "created_at_utc": "2026-12-30T12:00:00Z",
+        }
+        self.assertFalse(list(self.knowledge.iter_errors(proposal)))
+
     def test_approved_knowledge_requires_validation_and_attribution(self):
         proposal = {
-            "proposal_id": "K-1", "title": "Validated note", "claim": "Claim with evidence.",
+            "proposal_id": "K-1", "knowledge_id": "vocal-note-001", "title": "Validated note", "claim": "Claim with evidence.",
             "domain": "vocal", "status": "approved", "evidence_ids": ["E-1"],
             "sources": [{
                 "title": "Official manual", "url": "https://example.com/manual",
