@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
 import math
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -28,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "prompts"
 ALLOWED_INPUTS = {"full_mix", "vocal_stem", "beat_stem", "instrument_stem"}
 ALLOWED_AUDIO_ROLES = ALLOWED_INPUTS | {"other_stem"}
-EXECUTION_STATES = {"completed", "failed", "timed_out", "skipped", "insufficient_input"}
 
 
 def validate_evidence_package(
@@ -163,10 +161,9 @@ async def _call_provider(
         for attempt in range(retries + 1):
             try:
                 pending = provider(request)
-                if inspect.isawaitable(pending):
-                    result = await asyncio.wait_for(pending, timeout=timeout_seconds)
-                else:
-                    result = pending
+                if not inspect.isawaitable(pending):
+                    raise ReviewContractError("Provider callback must be asynchronous so timeouts can be enforced.")
+                result = await asyncio.wait_for(pending, timeout=timeout_seconds)
                 if not isinstance(result, dict):
                     raise ReviewContractError("Provider response must be a JSON object.")
                 validator(result)
@@ -236,10 +233,8 @@ async def run_review_team(
     semaphore = asyncio.Semaphore(max_concurrency)
     specialist_results: dict[str, dict[str, Any]] = {}
     role_states: dict[str, dict[str, Any]] = {}
-    department_results: dict[str, dict[str, Any]] = {}
     department_jobs: dict[str, dict[str, Any]] = {}
 
-    departments_by_id = {d["department_id"]: d for d in team["departments"]}
     plan_states = {s["role_id"]: s for s in plan["specialist_states"]}
     tasks: list[Awaitable[None]] = []
 
@@ -327,8 +322,7 @@ async def run_review_team(
             role_states[lead_id] = _safe_state(lead_id, execution, "department_lead")
             department_jobs[department_id] = {"role_id": lead_id, "execution_status": execution, "result": None}
         else:
-            department_results[department_id] = result
-            outcome = "insufficient_input" if result["status"] == "insufficient_input" else ("completed" if result["status"] == "completed" else "failed")
+            outcome = "insufficient_input" if result["status"] == "insufficient_input" else "completed"
             role_states[lead_id] = _safe_state(lead_id, outcome, "department_lead")
             department_jobs[department_id] = {"role_id": lead_id, "execution_status": "completed", "result": result}
 
