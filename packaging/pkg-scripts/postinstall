@@ -46,8 +46,9 @@ run_as_user() {
 
 PLUGIN_DIR="$USER_HOME/Library/Audio/Plug-Ins/Components"
 PLUGIN_BUNDLE="$PLUGIN_DIR/272MusicRecordsAudioIntelligence.component"
-STAGED_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.new.$$"
-BACKUP_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.backup.$"
+INSTALL_ID="$(/usr/bin/uuidgen)"
+STAGED_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.new.$INSTALL_ID"
+BACKUP_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.backup.$INSTALL_ID"
 
 cleanup() {
   run_as_user /bin/rm -rf "$STAGED_BUNDLE" 2>/dev/null || true
