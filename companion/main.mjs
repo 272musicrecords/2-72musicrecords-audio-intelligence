@@ -369,6 +369,8 @@ async function runReview(evidencePackage) {
     }
     if (message.type === "provider_request" && typeof message.id === "string") {
       void answerProvider(message);
+    } else if (message.type === "review_progress") {
+      applyReviewProgress(message.progress);
     } else if (message.type === "review_complete") {
       finished = true;
       resolveResult(message.result);
@@ -464,13 +466,98 @@ async function summarizeReviewResult(result) {
   };
 }
 
-function startPluginReview(evidencePackage) {
+async function createPendingReviewSummary(evidencePackage) {
+  const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
+  const roles = [];
+  roles.push({
+    roleId: teamManifest.chief.role_id,
+    title: teamManifest.chief.title,
+    roleType: teamManifest.chief.role_type,
+    department: "Chief",
+    status: "pending",
+    phase: "chief",
+  });
+  for (const department of teamManifest.departments) {
+    roles.push({
+      roleId: department.lead.role_id,
+      title: department.lead.title,
+      roleType: department.lead.role_type,
+      department: department.name,
+      status: "pending",
+      phase: "department_lead",
+    });
+    for (const specialist of department.specialists) {
+      roles.push({
+        roleId: specialist.role_id,
+        title: specialist.title,
+        roleType: specialist.role_type,
+        department: department.name,
+        status: "pending",
+        phase: "specialist",
+      });
+    }
+  }
+  return {
+    analysisId: evidencePackage.analysis_id,
+    status: "running",
+    totalReviewContexts: 101,
+    completion: {
+      completed: 0,
+      insufficient_input: 0,
+      failed: 0,
+      timed_out: 0,
+      skipped: 0,
+      total: 101,
+    },
+    readiness: "insufficient_data",
+    chiefSummary: "Die 101-Rollen-Prüfung läuft. Ergebnisse werden einzeln übernommen.",
+    findingCount: 0,
+    reviewRoles: roles,
+    departments: [],
+  };
+}
+
+function applyReviewProgress(progress) {
+  if (!progress || typeof progress.role_id !== "string" ||
+      !currentState.lastReview || !Array.isArray(currentState.lastReview.reviewRoles)) return;
+  const role = currentState.lastReview.reviewRoles.find((item) => item.roleId === progress.role_id);
+  if (!role) return;
+  const allowedStatuses = new Set(["completed", "insufficient_input", "failed", "timed_out", "skipped"]);
+  if (!allowedStatuses.has(progress.status)) return;
+  role.status = progress.status;
+  role.phase = typeof progress.phase === "string" ? progress.phase : role.phase;
+  role.missingInputs = Array.isArray(progress.missing_inputs) ? progress.missing_inputs : [];
+  role.reason = typeof progress.reason === "string" ? progress.reason : "";
+  const counts = {
+    completed: 0,
+    insufficient_input: 0,
+    failed: 0,
+    timed_out: 0,
+    skipped: 0,
+    total: currentState.lastReview.totalReviewContexts ?? 101,
+  };
+  for (const item of currentState.lastReview.reviewRoles) {
+    if (Object.hasOwn(counts, item.status)) counts[item.status] += 1;
+  }
+  currentState.lastReview.completion = counts;
+  currentState.lastReview.status = "running";
+  publish();
+}
+
+async function startPluginReview(evidencePackage) {
   if (pluginReviewStarting || reviewBusy || audioImportBusy || currentState.accountBusy) {
     throw new Error("Es läuft bereits ein Vorgang im Companion.");
   }
   pluginReviewStarting = true;
   currentState.reviewBusy = true;
   currentState.notice = "VST3 hat eine 101-Rollen-Review angefordert.";
+  try {
+    currentState.lastReview = await createPendingReviewSummary(evidencePackage);
+  } catch (error) {
+    pluginReviewStarting = false;
+    currentState.reviewBusy = false;
+    throw error;
+  }
   publish();
   void runReview(evidencePackage)
     .then(async (result) => {
@@ -482,14 +569,12 @@ function startPluginReview(evidencePackage) {
     .catch((error) => {
       currentState.notice = safeError(error);
       currentState.lastReview = {
+        ...(currentState.lastReview ?? {}),
         status: "unavailable",
         totalReviewContexts: 101,
-        completion: { completed: 0, insufficient_input: 0, failed: 0, timed_out: 0, skipped: 0, total: 101 },
         readiness: "insufficient_data",
-        chiefSummary: "Die Review konnte nicht ausgeführt werden. Es liegen keine Fachrollen-Ergebnisse vor.",
-        findingCount: 0,
-        reviewRoles: [],
-        departments: [],
+        chiefSummary: "Die Review konnte nicht ausgeführt werden. Offene Rollen wurden nicht als abgeschlossen gewertet.",
+        departments: currentState.lastReview?.departments ?? [],
       };
     })
     .finally(() => {
