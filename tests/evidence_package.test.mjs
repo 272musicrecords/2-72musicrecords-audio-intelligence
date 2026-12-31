@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildEvidencePackage } from "../companion/evidence-package.mjs";
+
+function report() {
+  return {
+    schema_version: "1.0",
+    status: "ok",
+    analysis_type: "sample_peak_rms",
+    source: {
+      file_name: "private-song.wav",
+      encoding: "pcm_integer",
+      bits_per_sample: 24,
+      sample_rate_hz: 48000,
+      channel_count: 2,
+      frame_count: 4,
+      duration_seconds: 4 / 48000,
+    },
+    channels: [
+      { channel: 1, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0, sample_peak_dbfs: -1, rms_dbfs: -4 },
+      { channel: 2, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0, sample_peak_dbfs: -2, rms_dbfs: -5 },
+    ],
+    stereo_metrics: {
+      finite_pair_count: 4,
+      non_finite_pair_count: 0,
+      left_rms_dbfs: -4,
+      right_rms_dbfs: -5,
+      mid_rms_dbfs: -3,
+      side_rms_dbfs: -9,
+      side_to_mid_db: -6,
+      side_to_mid_valid: true,
+      correlation: 0.8,
+      correlation_valid: true,
+    },
+    limitations: [],
+  };
+}
+
+test("builds an evidence package from measured WAV fields without sending filename or path", () => {
+  const evidence = buildEvidencePackage(report(), "full_mix", "AIA-TEST-1");
+  assert.equal(evidence.schema_version, "1.0.0");
+  assert.equal(evidence.analysis_id, "AIA-TEST-1");
+  assert.deepEqual(evidence.available_inputs, ["full_mix"]);
+  assert.equal(evidence.audio_inputs[0].role, "full_mix");
+  assert.equal(evidence.audio_inputs[0].sample_count, 4);
+  assert.equal(evidence.audio_inputs[0].duration_seconds, 4 / 48000);
+  assert.equal(JSON.stringify(evidence).includes("private-song.wav"), false);
+  assert.ok(evidence.evidence_items.some((item) => item.domain === "sample_peak" && item.value === -1));
+  assert.ok(evidence.evidence_items.some((item) => item.domain === "rms" && item.value === -5));
+  assert.ok(evidence.evidence_items.some((item) => item.domain === "phase" && item.valid && item.value === 0.8));
+  assert.ok(evidence.evidence_items.some((item) => item.domain === "stereo_width" && item.valid && item.value === -6));
+});
+
+test("supports a single vocal stem without falsely claiming stem alignment", () => {
+  const evidence = buildEvidencePackage(report(), "vocal_stem", "AIA-TEST-2");
+  assert.deepEqual(evidence.available_inputs, ["vocal_stem"]);
+  assert.equal(evidence.alignment.status, "not_applicable");
+  assert.match(evidence.alignment.limitations[0], /keine Stem-Ausrichtung/);
+});
+
+test("rejects unsupported roles, malformed channels and mismatched durations", () => {
+  assert.throws(() => buildEvidencePackage(report(), "master_bus"), /Unsupported audio input role/);
+  const badChannels = report();
+  badChannels.channels.pop();
+  assert.throws(() => buildEvidencePackage(badChannels), /one measurement record per channel/);
+  const badDuration = report();
+  badDuration.source.duration_seconds = 10;
+  assert.throws(() => buildEvidencePackage(badDuration), /duration does not match/);
+});
+
+test("marks undefined stereo metrics invalid instead of inventing a numeric result", () => {
+  const input = report();
+  input.stereo_metrics.correlation_valid = false;
+  input.stereo_metrics.side_to_mid_valid = false;
+  const evidence = buildEvidencePackage(input);
+  const correlation = evidence.evidence_items.find((item) => item.evidence_id === "E-STEREO-CORRELATION");
+  const width = evidence.evidence_items.find((item) => item.evidence_id === "E-STEREO-WIDTH-RATIO");
+  assert.equal(correlation.valid, false);
+  assert.equal(Object.hasOwn(correlation, "value"), false);
+  assert.equal(width.valid, false);
+  assert.equal(Object.hasOwn(width, "value"), false);
+});
+
+test("requires explicit stereo metrics only for two-channel reports", () => {
+  const mono = report();
+  mono.source.channel_count = 1;
+  mono.channels = [mono.channels[0]];
+  mono.stereo_metrics = null;
+  const evidence = buildEvidencePackage(mono);
+  assert.equal(evidence.audio_inputs[0].channels, 1);
+  assert.equal(evidence.evidence_items.some((item) => item.domain === "phase"), false);
+});
