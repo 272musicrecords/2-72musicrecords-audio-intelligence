@@ -65,7 +65,7 @@ Every finding should contain:
 - Validation step for the engineer.
 - Evidence IDs and, for retrieved external claims, source title, URL and retrieval date.
 
-The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete. The report must show the 101-context completion state by specialist, department lead and Chief review.
+The report must separate confirmed measurements from hypotheses and listening checks. AI review completion must be reported accurately; incomplete or failed reviews must not be presented as complete. The report must show the 101-context completion state by specialist, department lead and Chief review. Studio One's VST3 host surface must expose a review trigger, input-role selection, captured-audio reset, Companion connection and review progress; the Companion retains the per-role audit ledger.
 
 ## 8. User experience
 - Analyze the full selected material before producing the final report.
