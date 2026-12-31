@@ -28,7 +28,7 @@ A local companion process uses OpenAI Sign in with ChatGPT for the user's privat
 
 - Use the documented OAuth/PKCE flow and a stable opaque host ID for this Mac.
 - Store credentials in macOS-protected local storage.
-- A future VST3-to-Companion connection must use authenticated local IPC; tokens must never enter the plugin UI or audio callback. The current VST3 processor does not use IPC.
+- The VST3-to-Companion connection uses an owner-only descriptor in the private application-support directory and a random-token-authenticated Unix-domain socket inside a 0700 temporary directory. The VST3 reads the descriptor and performs IPC only on a dedicated worker thread. The audio callback never reads files, opens sockets or waits on the provider. Only measured numeric evidence and non-identifying technical metadata are submitted; raw audio buffers are never transmitted.
 - Do not deploy a public 272MusicRecords backend for this private-use configuration.
 - If the ChatGPT plan does not grant usage permission, show the restriction; never silently charge a separate API account.
 - The companion retrieves from a local approved knowledge library and sends only relevant snippets plus structured DSP evidence.
@@ -36,7 +36,7 @@ A local companion process uses OpenAI Sign in with ChatGPT for the user's privat
 The OpenAI DevKit is noncommercially licensed. This architecture is restricted to the user's stated personal, noncommercial purpose. Any future business/client/paid use requires a licensing and integration review before it occurs. See [private local ChatGPT integration](OPENAI_INTEGRATION.md).
 
 ### 6. Expert orchestration
-Planned architecture: 1 Chief Senior Audio Engineer, 10 Senior Audio Engineer department leads and 90 specialist Senior Audio Engineer instances (101 review contexts total). Each department lead audits its nine specialist outputs; the Chief consolidates ten domain reports, resolves or records cross-domain conflicts, validates evidence and issues the final report. Specialist outputs are structured proposals, not unquestionable facts. This orchestration is not yet implemented or deployed. See [90 specialist profiles](EXPERT_REVIEW_ROLES.md).
+Implemented orchestration: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist review contexts (101 total). The runtime plans specialist work from available input roles and evidence domains, validates provider responses against strict schemas, records each role's execution state, sends each department's specialist results to its lead, and sends the ten department results to the Chief. Contexts are invoked on demand through the selected authorized provider; they are not 101 separate foundation models or permanently running background processes. Missing evidence, provider failure, timeout and skipped work remain explicit in the ledger. See [90 specialist profiles](EXPERT_REVIEW_ROLES.md).
 
 ### 7. Report and UI
 Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include ChatGPT connection/permission status and a disconnect control.
