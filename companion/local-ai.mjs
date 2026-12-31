@@ -12,9 +12,10 @@ export function normalizeLocalAIBaseUrl(value) {
     throw new Error("Bitte eine gültige lokale LM-Studio-Adresse eingeben.");
   }
   const allowedHosts = new Set(["127.0.0.1", "localhost", "::1"]);
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     url.protocol !== "http:" ||
-    !allowedHosts.has(url.hostname.toLowerCase()) ||
+    !allowedHosts.has(hostname) ||
     url.username ||
     url.password ||
     url.search ||
