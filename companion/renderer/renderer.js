@@ -254,7 +254,7 @@ function render(next) {
   bridgeState.dataset.status = local.status ?? "unknown";
   if (local.status === "ready") {
     setPill(byId("local-pill"), "Socket bereit", "good");
-    byId("local-text").textContent = "Der lokale Socket-Dienst ist bereit. Das AU-Meter und der Companion-Review werden noch nicht direkt über die DAW-Audiospur gekoppelt.";
+    byId("local-text").textContent = "Der lokale Socket-Dienst ist bereit. Das Studio-One-VST3 kann Messwerte senden und den 101-Rollen-Review im Companion starten.";
     byId("bridge-summary").textContent = "Lokaler Socket bereit";
     byId("sidebar-bridge-label").textContent = "Lokaler Socket bereit";
     setLight(byId("bridge-dot"), "is-good");
@@ -287,7 +287,7 @@ function render(next) {
   if (updates.status === "checking") {
     updateStatus.textContent = "Prüfe GitHub auf neue Versionen …";
   } else if (updates.status === "updated") {
-    updateStatus.textContent = "Version " + updates.installedVersion + " installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit sie geladen wird.";
+    updateStatus.textContent = "VST3-Version " + updates.installedVersion + " installiert. Studio One neu starten, damit sie geladen wird.";
   } else if (updates.status === "current") {
     updateStatus.textContent = "Version " + updates.installedVersion + " ist aktuell.";
   } else if (updates.status === "no_release") {
