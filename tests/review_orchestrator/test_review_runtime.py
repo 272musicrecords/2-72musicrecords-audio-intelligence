@@ -99,14 +99,19 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             role = request["role"]
             if phase == "specialist":
                 scoped_items = request["payload"]["evidence_package"]["evidence_items"]
-                self.assertTrue(scoped_items)
+                valid_ids = set(request["payload"]["valid_measurement_evidence_ids"])
+                supported_items = [
+                    item for item in scoped_items
+                    if item["evidence_id"] in valid_ids
+                ]
+                self.assertTrue(supported_items)
                 if role["department_id"] == "D03":
                     self.assertTrue(request["payload"]["approved_knowledge"])
                     self.assertEqual(request["payload"]["approved_knowledge"][0]["version"], 1)
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "no_finding", "summary": "No supported finding in supplied evidence.",
-                    "evidence_ids": [scoped_items[0]["evidence_id"]], "findings": [],
+                    "evidence_ids": [supported_items[0]["evidence_id"]], "findings": [],
                     "limitations": [],
                 }
             if phase == "department_lead":
