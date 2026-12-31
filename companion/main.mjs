@@ -6,7 +6,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -28,6 +28,7 @@ let mainWindow;
 let chatgpt;
 let socketServer;
 let socketPath;
+let socketDirectory;
 let descriptorPath;
 let activeReview;
 let reviewBusy = false;
@@ -197,10 +198,12 @@ async function handleSocketRequest(request, token) {
   throw new Error("Nicht unterstützter lokaler Befehl.");
 }
 
-function startLocalSocket() {
+async function startLocalSocket() {
   const token = randomBytes(32).toString("hex");
   // Keep the AF_UNIX address short enough for macOS sockaddr_un.sun_path.
-  socketPath = join("/tmp", "272mr-" + randomBytes(8).toString("hex") + ".sock");
+  socketDirectory = join("/tmp", "272mr-" + randomBytes(8).toString("hex"));
+  await mkdir(socketDirectory, { mode: 0o700 });
+  socketPath = join(socketDirectory, "bridge.sock");
   descriptorPath = join(userData, "bridge.json");
   socketServer = createServer((socket) => {
     socket.setTimeout(60_000);
@@ -469,11 +472,11 @@ function startPluginReview(evidencePackage) {
     .catch((error) => {
       currentState.notice = safeError(error);
       currentState.lastReview = {
-        status: "failed",
+        status: "unavailable",
         totalReviewContexts: 101,
-        completion: { completed: 0, insufficient_input: 0, failed: 101, timed_out: 0, skipped: 0, total: 101 },
+        completion: { completed: 0, insufficient_input: 0, failed: 0, timed_out: 0, skipped: 0, total: 101 },
         readiness: "insufficient_data",
-        chiefSummary: currentState.notice,
+        chiefSummary: "Die Review konnte nicht ausgeführt werden. Es liegen keine Fachrollen-Ergebnisse vor.",
         findingCount: 0,
         reviewRoles: [],
         departments: [],
@@ -717,6 +720,7 @@ async function cleanup() {
   if (socketServer) socketServer.close();
   if (socketPath) await unlink(socketPath).catch(() => {});
   if (descriptorPath) await unlink(descriptorPath).catch(() => {});
+  if (socketDirectory) await rmdir(socketDirectory).catch(() => {});
 }
 
 app.on("before-quit", () => { void cleanup(); });
@@ -746,7 +750,7 @@ chatgpt.subscribe((session) => {
 });
 await readPreferences();
 await refreshConnectionState().catch((error) => { currentState.notice = safeError(error); });
-startLocalSocket();
+await startLocalSocket();
 installIpc();
 await createWindow();
 
