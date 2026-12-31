@@ -99,12 +99,17 @@ async def _run(start: dict[str, Any]) -> None:
         if not isinstance(concurrency, int) or isinstance(concurrency, bool) or not 1 <= concurrency <= 3:
             raise ReviewContractError("Concurrency must be between one and three.")
         store = KnowledgeStore(Path(db_path))
+
+        def report_progress(state: dict[str, Any]) -> None:
+            _write_message({"type": "review_progress", "progress": state}, stdout_lock)
+
         result = await run_review_team(
             evidence_package,
             provider,
             max_concurrency=concurrency,
             timeout_seconds=210.0,
             knowledge_store=store,
+            progress_callback=report_progress,
         )
         _write_message({"type": "review_complete", "result": result}, stdout_lock)
     except Exception:
