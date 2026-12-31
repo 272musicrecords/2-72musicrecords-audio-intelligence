@@ -17,9 +17,9 @@ import { homedir } from "node:os";
 const execFile = promisify(execFileCallback);
 const OWNER = "272musicrecords";
 const REPOSITORY = "2-72musicrecords-audio-intelligence";
-const COMPONENT = "272MusicRecordsAudioIntelligence.component";
-const BUNDLE_ID = "com.272musicrecords.audio-intelligence.au";
-const COMPONENTS_DIRECTORY = join(homedir(), "Library", "Audio", "Plug-Ins", "Components");
+const VST3_BUNDLE = "272MusicRecordsAudioIntelligence.vst3";
+const BUNDLE_ID = "com.272musicrecords.audio-intelligence";
+const VST3_DIRECTORY = join(homedir(), "Library", "Audio", "Plug-Ins", "VST3");
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
 
 export function parseReleaseVersion(value) {
@@ -38,11 +38,20 @@ export function compareReleaseVersions(left, right) {
   return 0;
 }
 
+export function pluginAssetName(arch) {
+  if (arch !== "arm64" && arch !== "x64") {
+    throw new Error("Diese Mac-Architektur wird vom Plugin-Update noch nicht unterstützt.");
+  }
+  return "272musicrecords-audio-intelligence-vst3-macos-" + arch + ".zip";
+}
+
 export function validateArchiveEntryNames(entries) {
   if (!Array.isArray(entries) || entries.length === 0 || entries.length > 2000) {
     throw new Error("Das Update-Archiv enthält eine ungültige Dateiliste.");
   }
-  const prefix = COMPONENT + "/";
+  const prefix = VST3_BUNDLE + "/";
+  let hasInfo = false;
+  let hasExecutable = false;
   for (const entry of entries) {
     if (typeof entry !== "string" || !entry || entry.includes("\\") || entry.startsWith("/")) {
       throw new Error("Das Update-Archiv enthält einen unzulässigen Pfad.");
@@ -54,10 +63,13 @@ export function validateArchiveEntryNames(entries) {
     if (!entry.startsWith(prefix)) {
       throw new Error("Das Update-Archiv enthält unerwartete Dateien.");
     }
+    if (entry === prefix + "Contents/Info.plist") hasInfo = true;
+    if (/^272MusicRecordsAudioIntelligence\.vst3\/Contents\/MacOS\/[^/]+$/.test(entry)) {
+      hasExecutable = true;
+    }
   }
-  if (!entries.includes(prefix + "Contents/Info.plist") ||
-      !entries.includes(prefix + "Contents/MacOS/AIAudioUnit")) {
-    throw new Error("Das Update-Archiv ist unvollständig.");
+  if (!hasInfo || !hasExecutable) {
+    throw new Error("Das VST3-Update-Archiv enthält keine vollständige Plugin-Bundle-Struktur.");
   }
   return true;
 }
@@ -65,6 +77,11 @@ export function validateArchiveEntryNames(entries) {
 function readPlistString(plist, key) {
   const match = new RegExp("<key>" + key + "</key>\\s*<string>([^<]+)</string>").exec(plist);
   return match?.[1] ?? null;
+}
+
+function readBundleVersion(plist) {
+  return readPlistString(plist, "CFBundleShortVersionString") ??
+    readPlistString(plist, "CFBundleVersion");
 }
 
 async function pathExists(path) {
@@ -120,26 +137,31 @@ async function downloadAsset(asset, fetchImpl, destination) {
 
 async function verifyBundle(bundlePath, releaseVersion) {
   const plistPath = join(bundlePath, "Contents", "Info.plist");
-  const executablePath = join(bundlePath, "Contents", "MacOS", "AIAudioUnit");
   const plist = await readFile(plistPath, "utf8");
+  const executableName = readPlistString(plist, "CFBundleExecutable");
+  const version = readBundleVersion(plist);
   if (readPlistString(plist, "CFBundleIdentifier") !== BUNDLE_ID ||
-      readPlistString(plist, "CFBundleShortVersionString") !== releaseVersion ||
-      readPlistString(plist, "CFBundleExecutable") !== "AIAudioUnit") {
-    throw new Error("Die Plugin-Metadaten passen nicht zur erwarteten Version.");
+      version !== releaseVersion ||
+      !executableName ||
+      executableName.includes("/") ||
+      executableName === "." ||
+      executableName === "..") {
+    throw new Error("Die VST3-Metadaten passen nicht zur erwarteten Version.");
   }
-  if (!(await pathExists(executablePath))) throw new Error("Die Audio-Unit-Binärdatei fehlt.");
-  await execFile("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundlePath], {
-    timeout: 30000,
-    maxBuffer: 1024 * 1024,
-  });
+  const executablePath = join(bundlePath, "Contents", "MacOS", executableName);
+  if (!(await pathExists(executablePath))) throw new Error("Die VST3-Plugin-Binärdatei fehlt.");
+  const executableStat = await stat(executablePath);
+  if (!executableStat.isFile() || executableStat.size === 0) {
+    throw new Error("Die VST3-Plugin-Binärdatei ist ungültig.");
+  }
 }
 
 async function installBundle(stagedBundle, appDataPath, releaseVersion) {
-  await mkdir(COMPONENTS_DIRECTORY, { recursive: true, mode: 0o755 });
-  const installPath = join(COMPONENTS_DIRECTORY, COMPONENT);
+  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
+  const installPath = join(VST3_DIRECTORY, VST3_BUNDLE);
   const backupDirectory = join(appDataPath, "plugin-backups");
   await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
-  const backupPath = join(backupDirectory, "previous-" + releaseVersion + "-" + Date.now() + ".component");
+  const backupPath = join(backupDirectory, "previous-" + releaseVersion + "-" + Date.now() + ".vst3");
   const hadPrevious = await pathExists(installPath);
   if (hadPrevious) await rename(installPath, backupPath);
   try {
@@ -156,18 +178,18 @@ export async function installBundledPluginIfMissing({
   appDataPath,
 } = {}) {
   if (process.platform !== "darwin") {
-    throw new Error("Die Audio-Unit-Installation ist derzeit nur für macOS verfügbar.");
+    throw new Error("Die VST3-Installation ist derzeit nur für macOS verfügbar.");
   }
   if (typeof appDataPath !== "string" || !appDataPath) {
     throw new Error("Lokaler Anwendungsordner fehlt.");
   }
 
-  const installedPath = join(COMPONENTS_DIRECTORY, COMPONENT);
+  const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
   if (await pathExists(installedPath)) {
     const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");
     return {
       status: "already_installed",
-      installedVersion: readPlistString(plist, "CFBundleShortVersionString") ?? "0.0.0",
+      installedVersion: readBundleVersion(plist) ?? "0.0.0",
     };
   }
   if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
@@ -175,14 +197,14 @@ export async function installBundledPluginIfMissing({
   }
 
   const plist = await readFile(join(bundlePath, "Contents", "Info.plist"), "utf8");
-  const version = readPlistString(plist, "CFBundleShortVersionString");
+  const version = readBundleVersion(plist);
   if (!parseReleaseVersion(version)) {
-    throw new Error("Die mitgelieferte Audio-Unit-Version ist ungültig.");
+    throw new Error("Die mitgelieferte VST3-Version ist ungültig.");
   }
 
-  await mkdir(COMPONENTS_DIRECTORY, { recursive: true, mode: 0o755 });
-  const stagingRoot = await mkdtemp(join(COMPONENTS_DIRECTORY, ".272musicrecords-au-seed-"));
-  const stagedBundle = join(stagingRoot, COMPONENT);
+  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
+  const stagingRoot = await mkdtemp(join(VST3_DIRECTORY, ".272musicrecords-vst3-seed-"));
+  const stagedBundle = join(stagingRoot, VST3_BUNDLE);
   try {
     await cp(bundlePath, stagedBundle, {
       recursive: true,
@@ -204,19 +226,19 @@ export async function checkAndInstallPluginUpdate({
   arch = process.arch,
   fetchImpl = globalThis.fetch,
 } = {}) {
-  if (process.platform !== "darwin") throw new Error("Plugin-Updates sind derzeit nur für macOS verfügbar.");
+  if (process.platform !== "darwin") throw new Error("VST3-Updates sind derzeit nur für macOS verfügbar.");
   if (typeof appDataPath !== "string" || !appDataPath) throw new Error("Lokaler Anwendungsordner fehlt.");
-  if (arch !== "arm64" && arch !== "x64") throw new Error("Diese Mac-Architektur wird vom Plugin-Update noch nicht unterstützt.");
 
-  const installedPath = join(COMPONENTS_DIRECTORY, COMPONENT);
+  const assetName = pluginAssetName(arch);
+  const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
   if (!(await pathExists(installedPath)) && bundlePath) {
     await installBundledPluginIfMissing({ bundlePath, appDataPath });
   }
   let installedVersion = "0.0.0";
   if (await pathExists(installedPath)) {
     const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");
-    installedVersion = readPlistString(plist, "CFBundleShortVersionString") ?? "0.0.0";
-    if (!parseReleaseVersion(installedVersion)) throw new Error("Die installierte Plugin-Version ist ungültig.");
+    installedVersion = readBundleVersion(plist) ?? "0.0.0";
+    if (!parseReleaseVersion(installedVersion)) throw new Error("Die installierte VST3-Version ist ungültig.");
   }
 
   const release = await fetchLatestRelease(fetchImpl);
@@ -226,20 +248,19 @@ export async function checkAndInstallPluginUpdate({
     return { status: "current", installedVersion, latestVersion };
   }
 
-  const assetName = "272musicrecords-audio-intelligence-macos-" + arch + ".zip";
   const asset = release.assets?.find((item) => item.name === assetName);
   if (!asset || typeof asset.digest !== "string" || !/^sha256:[a-f0-9]{64}$/i.test(asset.digest)) {
-    throw new Error("Das GitHub-Release enthält kein Update mit gültigem SHA-256-Prüfwert für diesen Mac.");
+    throw new Error("Das GitHub-Release enthält kein VST3-Update mit gültigem SHA-256-Prüfwert für diesen Mac.");
   }
 
-  await mkdir(COMPONENTS_DIRECTORY, { recursive: true, mode: 0o755 });
-  const stagingRoot = await mkdtemp(join(COMPONENTS_DIRECTORY, ".272musicrecords-au-update-"));
+  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
+  const stagingRoot = await mkdtemp(join(VST3_DIRECTORY, ".272musicrecords-vst3-update-"));
   const archivePath = join(stagingRoot, assetName);
   const extractionPath = join(stagingRoot, "extracted");
   try {
     const actualDigest = await downloadAsset(asset, fetchImpl, archivePath);
     if (actualDigest !== asset.digest.slice("sha256:".length).toLowerCase()) {
-      throw new Error("Die Prüfsumme des Plugin-Updates stimmt nicht. Installation wurde abgebrochen.");
+      throw new Error("Die Prüfsumme des VST3-Updates stimmt nicht. Installation wurde abgebrochen.");
     }
     await mkdir(extractionPath, { mode: 0o700 });
     const listing = await execFile("/usr/bin/unzip", ["-Z1", archivePath], {
@@ -251,7 +272,7 @@ export async function checkAndInstallPluginUpdate({
       timeout: 60000,
       maxBuffer: 2 * 1024 * 1024,
     });
-    const stagedBundle = join(extractionPath, COMPONENT);
+    const stagedBundle = join(extractionPath, VST3_BUNDLE);
     await verifyBundle(stagedBundle, latestVersion);
     const install = await installBundle(stagedBundle, appDataPath, latestVersion);
     return {
