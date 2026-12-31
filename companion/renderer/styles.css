@@ -505,6 +505,62 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 }
 .review-department-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-department-row strong { color: var(--text); font-weight: 600; }
+.review-role-details {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.review-role-details summary {
+  cursor: pointer;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 650;
+}
+.review-role-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  margin-top: 12px;
+  max-height: 520px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.review-role-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #0c0a10;
+}
+.review-role-identity { min-width: 0; display: grid; gap: 3px; }
+.review-role-identity strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-role-identity small {
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-role-status {
+  flex: 0 0 auto;
+  color: var(--secondary);
+  font-size: 9px;
+  text-align: right;
+}
+@media (max-width: 900px) {
+  .review-role-list { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 900px) {
   .audio-import-bar { flex-wrap: wrap; }
   .audio-import-bar > .instrument-status { margin-left: 0; }
