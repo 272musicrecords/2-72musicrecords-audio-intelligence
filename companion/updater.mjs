@@ -43,7 +43,7 @@ export function validateArchiveEntryNames(entries) {
   }
   const prefix = COMPONENT + "/";
   for (const entry of entries) {
-    if (typeof entry !== "string" || !entry || entry.includes("\\\\") || entry.startsWith("/")) {
+    if (typeof entry !== "string" || !entry || entry.includes("\\") || entry.startsWith("/")) {
       throw new Error("Das Update-Archiv enthält einen unzulässigen Pfad.");
     }
     const parts = entry.split("/");
@@ -62,8 +62,7 @@ export function validateArchiveEntryNames(entries) {
 }
 
 function readPlistString(plist, key) {
-  const escaped = key.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
-  const match = new RegExp("<key>" + escaped + "</key>\\s*<string>([^<]+)</string>").exec(plist);
+  const match = new RegExp("<key>" + key + "</key>\\s*<string>([^<]+)</string>").exec(plist);
   return match?.[1] ?? null;
 }
 
