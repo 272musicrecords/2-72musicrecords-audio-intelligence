@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(aia_core
     src/analysis/metrics.cpp
     src/analysis/spectral.cpp
+    src/analysis/stereo.cpp
     src/audio/wav_reader.cpp
 )
 target_include_directories(aia_core PUBLIC include)
@@ -32,6 +33,11 @@ if(AIA_BUILD_TESTS)
     target_link_libraries(aia_metrics_tests PRIVATE aia_core)
     aia_enable_warnings(aia_metrics_tests)
     add_test(NAME metrics COMMAND aia_metrics_tests)
+
+    add_executable(aia_stereo_tests tests/stereo_tests.cpp)
+    target_link_libraries(aia_stereo_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_stereo_tests)
+    add_test(NAME stereo COMMAND aia_stereo_tests)
 
     add_executable(aia_spectral_tests tests/spectral_tests.cpp)
     target_link_libraries(aia_spectral_tests PRIVATE aia_core)
