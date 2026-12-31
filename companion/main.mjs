@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
-import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion } from "./local-ai.mjs";
 import { checkAndInstallPluginUpdate } from "./updater.mjs";
 import { buildEvidencePackage } from "./evidence-package.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -25,7 +25,6 @@ app.setPath("userData", join(app.getPath("appData"), APP_NAME));
 app.setAppUserModelId("com.272musicrecords.audiointelligence");
 
 let mainWindow;
-let chatgpt;
 let socketServer;
 let socketPath;
 let socketDirectory;
@@ -37,8 +36,7 @@ let audioImportBusy = false;
 let lastAudioReport;
 let quitting = false;
 let currentState = {
-  session: { status: "disconnected", sharing: false },
-  profiles: [],
+  localAI: { status: "disconnected", baseUrl: DEFAULT_BASE_URL, message: "LM Studio wurde noch nicht geprüft." },
   models: [],
   selectedModel: "",
   accountBusy: false,
@@ -61,29 +59,9 @@ function publish() {
 }
 
 function safeError(error) {
-  if (error && typeof error.toJSON === "function") {
-    const safe = error.toJSON();
-    return typeof safe.message === "string" ? safe.message : "Die ChatGPT-Verbindung ist fehlgeschlagen.";
-  }
-  if (error instanceof Error && error.name === "AbortError") return "Der Vorgang wurde abgebrochen.";
-  return "Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfe Verbindung und Berechtigungen.";
-}
-
-function createCredentialEncryption() {
-  return {
-    id: "electron-safe-storage-v1",
-    isAvailable() {
-      return app.isReady() && safeStorage.isEncryptionAvailable();
-    },
-    encrypt(plaintext) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
-      return safeStorage.encryptString(plaintext);
-    },
-    decrypt(ciphertext) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
-      return safeStorage.decryptString(Buffer.from(ciphertext));
-    },
-  };
+  if (error instanceof Error && error.name === "AbortError") return "Der lokale KI-Vorgang wurde abgebrochen.";
+  if (error instanceof Error && error.message) return error.message;
+  return "Der lokale KI-Vorgang konnte nicht abgeschlossen werden. Prüfe LM Studio und den lokalen Modellserver.";
 }
 
 function requireMacOS() {
@@ -104,26 +82,65 @@ async function readPreferences() {
   try {
     const value = JSON.parse(await readFile(preferencesPath, "utf8"));
     if (value && typeof value.selectedModel === "string") currentState.selectedModel = value.selectedModel;
+    if (value && typeof value.localAIBaseUrl === "string") {
+      currentState.localAI.baseUrl = normalizeLocalAIBaseUrl(value.localAIBaseUrl);
+    }
   } catch {
     currentState.selectedModel = "";
+    currentState.localAI.baseUrl = DEFAULT_BASE_URL;
   }
 }
 
 async function savePreferences() {
   const temp = preferencesPath + ".tmp";
-  await writeFile(temp, JSON.stringify({ version: 1, selectedModel: currentState.selectedModel }, null, 2), { mode: 0o600 });
+  await writeFile(temp, JSON.stringify({
+    version: 2,
+    selectedModel: currentState.selectedModel,
+    localAIBaseUrl: currentState.localAI.baseUrl,
+  }, null, 2), { mode: 0o600 });
   await chmod(temp, 0o600);
   await rename(temp, preferencesPath);
 }
 
-async function refreshModels() {
-  currentState.models = [];
-  if (currentState.session.status !== "connected" || !currentState.session.sharing) return;
-  const models = await chatgpt.listModels();
-  currentState.models = models.map((model) => ({ slug: model.slug, displayName: model.displayName }));
-  if (!currentState.models.some((model) => model.slug === currentState.selectedModel)) {
-    currentState.selectedModel = currentState.models[0]?.slug ?? "";
+async function refreshLocalAI({ baseUrl = currentState.localAI.baseUrl, strict = false } = {}) {
+  const normalizedBaseUrl = normalizeLocalAIBaseUrl(baseUrl);
+  currentState.localAI = {
+    status: "checking",
+    baseUrl: normalizedBaseUrl,
+    message: "Prüfe den lokalen LM-Studio-Server …",
+  };
+  publish();
+  try {
+    const models = await listLocalModels(normalizedBaseUrl);
+    currentState.models = models;
+    currentState.localAI = {
+      status: "connected",
+      baseUrl: normalizedBaseUrl,
+      message: models.length
+        ? "LM Studio ist lokal erreichbar. " + models.length + " Modell(e) verfügbar."
+        : "LM Studio ist erreichbar, aber es wurde kein geladenes Modell über die lokale API gemeldet.",
+    };
+    if (!models.some((model) => model.slug === currentState.selectedModel)) {
+      currentState.selectedModel = models[0]?.slug ?? "";
+    }
     await savePreferences();
+    if (strict && models.length === 0) {
+      throw new Error("LM Studio ist erreichbar, aber kein Modell ist über den lokalen Server geladen. Lade zuerst ein Modell und starte den Server erneut.");
+    }
+    currentState.notice = "";
+    publish();
+    return structuredClone(currentState);
+  } catch (error) {
+    currentState.models = [];
+    currentState.localAI = {
+      status: "disconnected",
+      baseUrl: normalizedBaseUrl,
+      message: safeError(error),
+    };
+    currentState.notice = currentState.localAI.message;
+    publish();
+    if (strict) throw new Error(currentState.localAI.message);
+    return structuredClone(currentState);
   }
 }
 
@@ -151,13 +168,6 @@ async function checkPluginUpdates() {
   return structuredClone(currentState.updates);
 }
 
-async function refreshConnectionState() {
-  currentState.session = await chatgpt.getSession();
-  currentState.profiles = await chatgpt.listProfiles().catch(() => []);
-  await refreshModels().catch((error) => { currentState.notice = safeError(error); });
-  publish();
-  return structuredClone(currentState);
-}
 
 function safeEqualHex(expected, supplied) {
   if (typeof expected !== "string" || typeof supplied !== "string" || !/^[a-f0-9]{64}$/i.test(supplied)) return false;
@@ -179,9 +189,10 @@ async function handleSocketRequest(request, token) {
   if (typeof request.id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(request.id)) throw new Error("Ungültige Anfrage-ID.");
   if (request.type === "status") {
     return {
-      session: {
-        status: currentState.session.status,
-        sharing: currentState.session.sharing,
+      localAI: {
+        status: currentState.localAI.status,
+        baseUrl: currentState.localAI.baseUrl,
+        selectedModel: currentState.selectedModel,
       },
       service: currentState.localService,
       reviewBusy: reviewBusy || pluginReviewStarting,
@@ -269,11 +280,11 @@ async function startLocalSocket() {
 }
 
 async function askModelForReview(request, signal) {
-  if (!currentState.session.sharing || currentState.session.status !== "connected") {
-    throw new Error("ChatGPT-Plan-Nutzung ist nicht freigegeben. Es gibt keinen API-Abrechnungs-Fallback.");
+  if (currentState.localAI.status !== "connected") {
+    throw new Error("LM Studio ist nicht verbunden. Starte den lokalen Server in LM Studio und prüfe die Adresse.");
   }
   if (!currentState.selectedModel || !currentState.models.some((model) => model.slug === currentState.selectedModel)) {
-    throw new Error("Es ist kein für dieses Konto freigegebenes Modell ausgewählt.");
+    throw new Error("Bitte lade zuerst ein Modell in LM Studio und wähle es in der Companion-App aus.");
   }
   const phase = request?.phase;
   const schemas = {
@@ -291,39 +302,23 @@ async function askModelForReview(request, signal) {
     "The following JSON Schema is mandatory. Do not add properties or omit required fields:",
     schemaText,
   ].join("\n\n");
-  const input = JSON.stringify({
-    phase,
-    role: request.role,
-    payload: request.payload,
-  });
-  const result = await chatgpt.streamResponse({
+  const input = JSON.stringify({ phase, role: request.role, payload: request.payload });
+  return requestLocalChatCompletion({
+    baseUrl: currentState.localAI.baseUrl,
     model: currentState.selectedModel,
     instructions,
     input,
     signal,
+    maxTokens: phase === "specialist" ? 2048 : 4096,
   });
-  let parsed;
-  try {
-    parsed = JSON.parse(result.text);
-  } catch {
-    throw new Error("Die KI-Antwort war kein gültiges JSON und wurde verworfen.");
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Die KI-Antwort war kein JSON-Objekt und wurde verworfen.");
-  }
-  return parsed;
 }
 
 async function runReview(evidencePackage) {
   if (reviewBusy) throw new Error("Eine Analyse läuft bereits.");
-  const session = await chatgpt.getSession();
-  currentState.session = session;
-  if (session.status !== "connected" || !session.sharing) {
-    publish();
-    throw new Error("Bitte melde dich mit ChatGPT an und erteile ausdrücklich die Berechtigung zur Plan-Nutzung.");
+  await refreshLocalAI({ strict: true });
+  if (!currentState.selectedModel) {
+    throw new Error("Bitte wähle zuerst ein geladenes lokales Modell aus.");
   }
-  await refreshModels();
-  if (!currentState.selectedModel) throw new Error("Für dein Konto ist derzeit kein Modell verfügbar.");
   reviewBusy = true;
   currentState.reviewBusy = true;
   currentState.notice = "";
@@ -418,7 +413,7 @@ async function runReview(evidencePackage) {
     activeReview = undefined;
     reviewBusy = false;
     currentState.reviewBusy = false;
-    await refreshConnectionState().catch(() => {});
+    await refreshLocalAI().catch(() => {});
     publish();
   }
 }
@@ -753,58 +748,17 @@ function installIpc() {
     publish();
     return summary;
   });
-  const performSignIn = async (reconsent) => {
-    if (currentState.accountBusy || reviewBusy || pluginReviewStarting) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
-    currentState.accountBusy = true;
-    publish();
-    try {
-      await chatgpt.signIn(reconsent ? { reconsent: true } : {});
-      await refreshConnectionState();
-      if (currentState.session.sharing) currentState.notice = "ChatGPT-Plan-Nutzung ist freigegeben. Die Verfügbarkeit bleibt von deinen OpenAI-Kontingenten abhängig.";
-      else currentState.notice = reconsent
-        ? "Die Plan-Nutzung wurde von OpenAI für dieses Konto nicht freigegeben. Es erfolgt keine API-Abrechnung."
-        : "Anmeldung erfolgt. Die Nutzung des ChatGPT-Plans ist eine separate Berechtigung.";
-      return structuredClone(currentState);
-    } catch (error) {
-      currentState.notice = safeError(error);
-      throw new Error(currentState.notice);
-    } finally {
-      currentState.accountBusy = false;
-      publish();
-    }
-  };
-  handle("sign-in", () => performSignIn(false));
-  handle("enable-plan-usage", () => performSignIn(true));
-  handle("disconnect", async () => {
-    if (currentState.accountBusy || reviewBusy || pluginReviewStarting) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
-    currentState.accountBusy = true;
-    publish();
-    try {
-      await chatgpt.disconnect();
-      currentState.notice = "Lokale ChatGPT-Verbindung getrennt.";
-      await refreshConnectionState();
-    } finally {
-      currentState.accountBusy = false;
-      publish();
-    }
-    return structuredClone(currentState);
-  });
-  handle("refresh-models", async () => {
-    await refreshModels();
-    publish();
-    return structuredClone(currentState);
+  handle("refresh-local-ai", async (baseUrl) => {
+    return refreshLocalAI({ baseUrl: baseUrl ?? currentState.localAI.baseUrl, strict: true });
   });
   handle("select-model", async (slug) => {
     if (typeof slug !== "string" || !currentState.models.some((model) => model.slug === slug)) {
-      throw new Error("Bitte wähle ein Modell aus der aktuellen Kontoliste.");
+      throw new Error("Bitte wähle ein Modell aus der aktuellen LM-Studio-Modellliste.");
     }
     currentState.selectedModel = slug;
     await savePreferences();
     publish();
     return slug;
-  });
-  handle("open-usage", async () => {
-    await shell.openExternal(CHATGPT_USAGE_URL);
   });
 }
 
@@ -850,25 +804,8 @@ await app.whenReady();
 requireMacOS();
 await mkdir(userData, { recursive: true, mode: 0o700 });
 await chmod(userData, 0o700);
-chatgpt = createChatGPT({
-  appName: APP_NAME,
-  appId: APP_ID,
-  redirectPort: 0,
-  sendHostId: true,
-  storageDir: join(userData, "chatgpt-auth"),
-  credentialEncryption: createCredentialEncryption(),
-  openBrowser: async (url) => {
-    const target = new URL(url);
-    if (target.origin !== "https://auth.openai.com") throw new Error("Unerwartetes Anmeldeziel.");
-    await shell.openExternal(target.href);
-  },
-});
-chatgpt.subscribe((session) => {
-  currentState.session = session;
-  publish();
-});
 await readPreferences();
-await refreshConnectionState().catch((error) => { currentState.notice = safeError(error); });
+await refreshLocalAI().catch((error) => { currentState.notice = safeError(error); });
 await startLocalSocket();
 installIpc();
 await createWindow();
