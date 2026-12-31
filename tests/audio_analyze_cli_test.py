@@ -55,6 +55,12 @@ def main() -> int:
         assert math.isclose(left["sample_peak_dbfs"], 0.0, abs_tol=1e-6)
         assert math.isclose(right["sample_peak_dbfs"], 20.0 * math.log10(0.5), abs_tol=1e-5)
         assert left["rms_dbfs"] > right["rms_dbfs"]
+        stereo = report["stereo_metrics"]
+        assert stereo is not None
+        assert stereo["finite_pair_count"] == 2
+        assert stereo["correlation_valid"] is True
+        assert math.isclose(stereo["correlation"], 1.0, abs_tol=1e-6)
+        assert stereo["side_to_mid_valid"] is True
         limitations = " ".join(report["limitations"]).lower()
         assert "true-peak" in limitations
         assert "lufs" in limitations
