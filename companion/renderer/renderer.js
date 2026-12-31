@@ -7,6 +7,7 @@ const modelSelect = byId("model");
 const pageTitle = byId("page-title");
 const analyzerModes = byId("analyzer-modes");
 const importWavButton = byId("import-wav");
+const checkUpdatesButton = byId("check-updates");
 let state = null;
 
 const viewTitles = {
@@ -203,6 +204,22 @@ function render(next) {
     setLight(byId("bridge-dot"), "is-muted");
     setLight(byId("sidebar-bridge-light"), "is-muted");
   }
+  const updates = next.updates ?? { status: "not_checked" };
+  const updateStatus = byId("update-status");
+  checkUpdatesButton.disabled = updates.status === "checking";
+  if (updates.status === "checking") {
+    updateStatus.textContent = "Prüfe GitHub auf neue Versionen …";
+  } else if (updates.status === "updated") {
+    updateStatus.textContent = "Version " + updates.installedVersion + " installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit sie geladen wird.";
+  } else if (updates.status === "current") {
+    updateStatus.textContent = "Version " + updates.installedVersion + " ist aktuell.";
+  } else if (updates.status === "no_release") {
+    updateStatus.textContent = "Noch kein stabiles GitHub-Release vorhanden. Die automatische Prüfung bleibt aktiv.";
+  } else if (updates.status === "error") {
+    updateStatus.textContent = updates.message ?? "Update-Prüfung fehlgeschlagen.";
+  } else {
+    updateStatus.textContent = "Automatische GitHub-Prüfung beim Start und alle sechs Stunden.";
+  }
   byId("notice").textContent = next.notice ?? "";
 }
 
@@ -249,6 +266,7 @@ disconnect.addEventListener("click", () => run(() => callPreload("disconnect")))
 refreshModels.addEventListener("click", () => run(() => callPreload("refreshModels")));
 modelSelect.addEventListener("change", () => run(() => callPreload("selectModel", modelSelect.value)));
 byId("open-usage").addEventListener("click", () => run(() => callPreload("openUsage")));
+checkUpdatesButton.addEventListener("click", () => run(() => callPreload("checkPluginUpdates")));
 
 if (window.aia) {
   window.aia.onState(render);
