@@ -271,7 +271,7 @@ test("review dashboard shows live progress and waiting status for pending roles"
   const harness = makeRendererHarness();
   await Promise.resolve();
   harness.stateListener({
-    session: { status: "connected", sharing: true },
+    localAI: { status: "connected", baseUrl: "http://127.0.0.1:1234/v1" },
     models: [{ slug: "model-test", displayName: "Model Test" }],
     selectedModel: "model-test",
     reviewBusy: true,
