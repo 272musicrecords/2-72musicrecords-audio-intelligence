@@ -121,6 +121,19 @@ function makeRendererHarness({ signInError = null } = {}) {
     refreshModels: () => { calls.push("refreshModels"); },
     selectModel: (slug) => { calls.push("selectModel:" + slug); },
     openUsage: () => { calls.push("openUsage"); },
+    runReview: async (role) => {
+      calls.push("runReview:" + role);
+      return {
+        analysisId: "AIA-UI-TEST",
+        status: "partial",
+        totalReviewContexts: 101,
+        completion: { completed: 3, insufficient_input: 98, failed: 0, timed_out: 0, skipped: 0, total: 101 },
+        readiness: "insufficient_data",
+        chiefSummary: "Nur die vorhandene Evidenz wurde bewertet.",
+        findingCount: 0,
+        departments: [{ roleId: "LEAD-01", executionStatus: "completed", reviewStatus: "partial" }],
+      };
+    },
   };
   const document = {
     body,
@@ -173,4 +186,31 @@ test("renderer reports rejected actions and local socket failures", async () => 
   assert.equal(harness.elements.get("local-pill").textContent, "Nicht verfügbar");
   assert.equal(harness.elements.get("bridge-summary").textContent, "Lokaler Dienst nicht verfügbar");
   assert.equal(harness.elements.get("bridge-dot").classList.contains("is-error"), true);
+});
+
+
+test("WAV import enables the real 101-role review only with a permitted model and displays its returned ledger", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    session: { status: "connected", sharing: true },
+    models: [{ slug: "model-test", displayName: "Model Test" }],
+    selectedModel: "model-test",
+    importedAudio: { fileName: "local.wav", sampleRateHz: 48000, channelCount: 2, durationSeconds: 30 },
+    reviewBusy: false,
+    accountBusy: false,
+    localService: { status: "ready" },
+    lastReview: null,
+  });
+  const button = harness.elements.get("run-review");
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, false);
+  harness.elements.get("audio-role").value = "vocal_stem";
+  await button.listeners.get("click")();
+  assert.ok(harness.calls.includes("runReview:vocal_stem"));
+  assert.equal(harness.elements.get("review-completed").textContent, "3 / 101");
+  assert.equal(harness.elements.get("review-insufficient").textContent, "98");
+  assert.equal(harness.elements.get("review-readiness").textContent, "Nicht genügend Daten");
+  assert.equal(harness.elements.get("review-chief-summary").textContent, "Nur die vorhandene Evidenz wurde bewertet.");
+  assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · Eingaben fehlen");
 });
