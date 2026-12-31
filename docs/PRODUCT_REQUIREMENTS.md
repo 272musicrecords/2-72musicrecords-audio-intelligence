@@ -1,7 +1,7 @@
 # Product Requirements
 
 ## 1. Purpose
-Build an audio-analysis plugin and companion analysis engine for the user's private, noncommercial use. It evaluates a complete song and returns a detailed, traceable report that helps the user make corrections manually in Logic Pro.
+Build an audio-analysis plugin and companion analysis engine for the user's private, noncommercial use. It evaluates a complete song and returns a detailed, traceable report that helps the user make corrections manually in Studio One.
 
 ## 2. Inputs
 - Full stereo mix.
@@ -37,7 +37,7 @@ Do not recommend generic cuts simply because a frequency is commonly associated 
 ## 5. Private OpenAI / ChatGPT connection
 The product is for the user's personal, local, noncommercial use. The selected connection path is OpenAI Sign in with ChatGPT for an eligible locally running open-source/personal application, with separate user consent for ChatGPT-plan usage.
 
-The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and communicates with the AU plugin through authenticated local IPC. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
+The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and is planned to communicate with the VST3 plugin through authenticated local IPC once that integration is implemented; the current plugin performs only real-time sample measurements. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
 
 OpenAI's current cookbook example names Plus and Pro for ChatGPT-plan usage; eligibility of ChatGPT Go is not confirmed by that example and must be checked in the actual authorization flow. The application must show the granted permissions and must not promise a plan tier is eligible without verification.
 
@@ -78,8 +78,9 @@ The report must separate confirmed measurements from hypotheses and listening ch
 - Provide a disconnect/revoke action for local ChatGPT credentials.
 
 ## 9. Host and platform
-- Primary host: Logic Pro on macOS / Apple Silicon.
-- Logic Pro plugin format: Audio Units (AU). Do not describe VST3 as native Logic support.
+- Primary host: PreSonus Studio One.
+- Plugin format: VST3.
+- Logic Pro and Audio Units are outside the current product scope.
 - Keep the analysis engine host-independent so additional plugin formats can be considered separately.
 
 ## 10. Non-goals
