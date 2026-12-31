@@ -144,7 +144,7 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 2. The stable host ID is generated once and reused; it contains no personal data.
 3. Credentials are stored in macOS-protected storage and are absent from UI, logs, presets and repository.
 4. Plan-usage permission is verified from the actual granted scopes; unsupported plan tiers are reported honestly.
-5. future VST3-to-Companion IPC is authenticated and cannot be invoked by arbitrary local processes.
+5. The VST3-to-Companion bridge uses a private, owner-only Unix-domain socket directory and a cryptographically random 256-bit bearer token stored in a 0600 descriptor beneath the 0700 application-support directory. The plugin validates the descriptor owner, permissions, path and token format before connecting. Requests are size-bounded and time-limited.
 6. Specialist outputs with fabricated or unsupported metrics are rejected.
 7. Prompt-injection tests cover retrieved manuals and web content.
 8. Cost/usage limits, bounded concurrency, timeout and retry behavior are tested.
@@ -155,6 +155,8 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 
 This remains the selected route for personal, local, noncommercial use only. In the current feature branch, the Companion contains the local Sign in with ChatGPT client, explicit plan-usage consent, model selection, a streaming Responses API provider callback, the 101-context orchestration runtime, evidence validation and a WAV-to-review UI action.
 
-The VST3 plugin itself is **not yet connected to the Companion audio/review path**: it exposes read-only sample-peak/RMS parameters to the host but does not transmit the DAW audio buffer or start a review. The current Companion workflow imports a single WAV file locally and passes only measured evidence and limited technical metadata to the model. Multi-stem session ingestion, full DSP coverage, report persistence, AU-to-Companion IPC and the knowledge-approval UI remain incomplete.
+The Studio One VST3 branch now contains a direct review trigger and an authenticated local bridge to the Companion. The plugin accumulates sample-peak/RMS and non-finite-sample measurements on the audio thread, then a dedicated worker submits an evidence package containing numeric measurements and limited technical metadata. Raw DAW audio buffers are never sent. The Companion starts the 101-context review asynchronously and records each role's outcome; the plugin exposes connection state, review state and completed-context count as host parameters. This bridge is implemented in source but still requires the current CI run and an actual Studio One host validation.
+
+The live VST3 evidence is intentionally limited to the audio passing through one plugin instance, with one selected input role. Multi-stem ingestion/alignment, synchronized multi-instance capture, true-peak and LUFS analysis, full spectral analysis, custom MeterLab editor, report persistence and the knowledge-approval UI remain incomplete. Roles requiring missing stems or unavailable measurement domains must stay `insufficient_input`.
 
 Do not describe the product as a finished Studio One analyzer or a complete 101-role sign-off until the VST3 build, Companion runtime, all automated tests and real Studio One host validation have passed. The DevKit Noncommercial License must be respected: this route must not be used by or for a business, client service or commercial advantage.
