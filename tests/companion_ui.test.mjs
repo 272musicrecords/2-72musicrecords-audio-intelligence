@@ -247,3 +247,18 @@ test("review dashboard renders individual states for all returned review context
   assert.equal(rows[1].children[1].textContent, "Eingaben fehlen");
   assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · 2 / 101 abgeschlossen");
 });
+
+
+test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", () => {
+  assert.match(html, /Nur für nichtkommerzielle Entwicklung und private Tests/);
+  assert.match(html, /DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz/);
+  assert.match(html, /ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen/);
+  assert.match(html, /separat kommerziell lizenzierter Anbieter/);
+  assert.match(html, /Studio-One-VST3/);
+  assert.doesNotMatch(html, /AU-Integration|Audio Unit|Logic Pro/);
+});
+
+test("review team view can be started by the Studio One VST3 bridge as well as a local WAV review", () => {
+  assert.match(html, /Eine lokale WAV-Analyse oder eine Messungsanfrage aus Studio One ist erforderlich/);
+  assert.match(html, /starte das Review aus dem Studio-One-VST3/);
+});
