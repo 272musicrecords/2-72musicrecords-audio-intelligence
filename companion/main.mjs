@@ -527,6 +527,40 @@ function installIpc() {
     const result = await runReview(evidencePackage);
     const specialistReviews = Object.values(result.specialist_reviews ?? {});
     const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
+    const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
+    const roleCatalog = new Map();
+    roleCatalog.set(teamManifest.chief.role_id, {
+      title: teamManifest.chief.title,
+      roleType: teamManifest.chief.role_type,
+      department: "Chief",
+    });
+    for (const department of teamManifest.departments) {
+      roleCatalog.set(department.lead.role_id, {
+        title: department.lead.title,
+        roleType: department.lead.role_type,
+        department: department.name,
+      });
+      for (const specialist of department.specialists) {
+        roleCatalog.set(specialist.role_id, {
+          title: specialist.title,
+          roleType: specialist.role_type,
+          department: department.name,
+        });
+      }
+    }
+    const reviewRoles = (result.role_states ?? []).map((roleState) => {
+      const role = roleCatalog.get(roleState.role_id) ?? {};
+      return {
+        roleId: roleState.role_id,
+        title: role.title ?? roleState.role_id,
+        roleType: role.roleType ?? "unknown",
+        department: role.department ?? "Nicht zugeordnet",
+        status: roleState.status,
+        phase: roleState.phase,
+        missingInputs: roleState.missing_inputs ?? [],
+        reason: roleState.reason ?? "",
+      };
+    });
     const summary = {
       analysisId: result.analysis_id,
       status: result.status,
@@ -535,6 +569,7 @@ function installIpc() {
       readiness: result.chief_result?.readiness ?? "insufficient_data",
       chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
       findingCount,
+      reviewRoles,
       departments: Object.values(result.departments ?? {}).map((item) => ({
         roleId: item.role_id,
         executionStatus: item.execution_status,
