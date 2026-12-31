@@ -1,7 +1,6 @@
 const byId = (id) => document.getElementById(id);
-const signIn = byId("sign-in");
-const disconnect = byId("disconnect");
-const enablePlan = byId("enable-plan");
+const connectLocalAI = byId("connect-local-ai");
+const localAIUrl = byId("local-ai-url");
 const refreshModels = byId("refresh-models");
 const modelSelect = byId("model");
 const pageTitle = byId("page-title");
@@ -187,55 +186,24 @@ function renderReviewSummary(review) {
 function render(next) {
   if (!next || typeof next !== "object") return;
   state = next;
-  const session = next.session ?? { status: "disconnected", sharing: false };
-  const connected = session.status === "connected";
-  const sharing = connected && session.sharing === true;
+  const localAI = next.localAI ?? { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" };
+  const connected = localAI.status === "connected";
+  const checking = localAI.status === "checking";
+  const busy = Boolean(next.reviewBusy || next.accountBusy);
+
   runReviewButton.hidden = !next.importedAudio;
-  runReviewButton.disabled = !next.importedAudio || !sharing || !next.selectedModel || Boolean(next.reviewBusy || next.accountBusy);
+  runReviewButton.disabled = !next.importedAudio || !connected || !next.selectedModel || busy;
   runReviewButton.textContent = next.reviewBusy ? "Review läuft …" : "101-Rollen-Review starten";
-  audioRoleSelect.disabled = !next.importedAudio || Boolean(next.reviewBusy || next.accountBusy);
+  audioRoleSelect.disabled = !next.importedAudio || busy;
   renderReviewSummary(next.lastReview);
-  let accountLabel = "ChatGPT · Nicht verbunden";
-  let accountDetail = "Keine Kontoverbindung";
-  let accountTone = "is-muted";
 
-  if (sharing) {
-    setPill(byId("status-pill"), "Plan-Nutzung freigegeben", "good");
-    byId("status-text").textContent = "ChatGPT ist verbunden und hat die Berechtigung zur Nutzung deines Plans erteilt.";
-    accountLabel = "ChatGPT · Verbunden";
-    accountDetail = "Plan-Nutzung freigegeben";
-    accountTone = "is-good";
-  } else if (connected) {
-    setPill(byId("status-pill"), "Nur angemeldet", "warn");
-    byId("status-text").textContent = "Du bist angemeldet, aber die Freigabe zur ChatGPT-Plan-Nutzung fehlt. Es wird keine kostenpflichtige API als Ersatz verwendet.";
-    accountLabel = "ChatGPT · Verbunden";
-    accountDetail = "Plan-Nutzung nicht freigegeben";
-    accountTone = "is-warning";
-  } else if (session.status === "reauth_required") {
-    setPill(byId("status-pill"), "Erneute Anmeldung nötig", "bad");
-    byId("status-text").textContent = "Die gespeicherte Verbindung muss erneut bestätigt werden.";
-    accountLabel = "ChatGPT · Anmeldung nötig";
-    accountDetail = "Erneute Anmeldung erforderlich";
-    accountTone = "is-error";
-  } else {
-    setPill(byId("status-pill"), "Nicht verbunden", "neutral");
-    byId("status-text").textContent = "Melde dich mit deinem ChatGPT-Konto an, um die Berechtigungen zu prüfen.";
+  if (localAIUrl && document.activeElement !== localAIUrl) {
+    localAIUrl.value = localAI.baseUrl ?? "http://127.0.0.1:1234/v1";
   }
-
-  byId("identity").textContent = session.identity?.email ?? session.identity?.name ?? "";
-  byId("account-summary").textContent = accountLabel;
-  byId("account-summary").dataset.status = accountTone;
-  byId("sidebar-account-label").textContent = accountLabel;
-  byId("sidebar-account-detail").textContent = accountDetail;
-  setLight(byId("sidebar-account-light"), accountTone);
-
-  signIn.hidden = connected;
-  signIn.disabled = Boolean(next.accountBusy || next.reviewBusy);
-  enablePlan.hidden = !connected || sharing;
-  enablePlan.disabled = Boolean(next.accountBusy || next.reviewBusy);
-  disconnect.disabled = !connected || Boolean(next.accountBusy || next.reviewBusy);
-  refreshModels.disabled = !sharing || Boolean(next.accountBusy || next.reviewBusy);
-  modelSelect.disabled = !sharing || !Array.isArray(next.models) || next.models.length === 0 || Boolean(next.reviewBusy);
+  connectLocalAI.disabled = checking || busy;
+  connectLocalAI.textContent = checking ? "Verbinde …" : connected ? "Verbindung prüfen" : "LM Studio verbinden";
+  refreshModels.disabled = checking || busy;
+  modelSelect.disabled = !connected || !Array.isArray(next.models) || next.models.length === 0 || busy;
   modelSelect.replaceChildren();
 
   if (next.models?.length) {
@@ -248,42 +216,73 @@ function render(next) {
     modelSelect.value = next.selectedModel || next.models[0].slug;
   } else {
     const option = document.createElement("option");
-    option.textContent = sharing ? "Keine Modelle freigegeben" : "Erst Plan-Nutzung freigeben";
+    option.textContent = connected ? "Kein Modell geladen" : "LM Studio zuerst verbinden";
     modelSelect.append(option);
   }
+
+  let providerLabel = "LM Studio · Nicht verbunden";
+  let providerDetail = "Lokaler KI-Server nicht erreichbar";
+  let providerTone = "is-muted";
+  if (connected) {
+    setPill(byId("status-pill"), "Lokal verbunden", "good");
+    byId("status-text").textContent = localAI.message ?? "LM Studio ist lokal erreichbar.";
+    providerLabel = "LM Studio · Verbunden";
+    providerDetail = next.selectedModel || "Modell auswählen";
+    providerTone = "is-good";
+  } else if (checking) {
+    setPill(byId("status-pill"), "Verbindung wird geprüft", "neutral");
+    byId("status-text").textContent = localAI.message ?? "Prüfe den lokalen LM-Studio-Server …";
+    providerLabel = "LM Studio · Prüft";
+    providerDetail = "Lokale API";
+    providerTone = "is-muted";
+  } else {
+    setPill(byId("status-pill"), "Nicht verbunden", "warn");
+    byId("status-text").textContent = localAI.message ??
+      "Starte in LM Studio den lokalen Server unter Developer und prüfe die API-Adresse.";
+    providerDetail = localAI.baseUrl ?? "http://127.0.0.1:1234/v1";
+    providerTone = "is-warning";
+  }
+
+  byId("identity").textContent = "Lokaler Endpunkt: " + (localAI.baseUrl ?? "http://127.0.0.1:1234/v1");
+  byId("account-summary").textContent = providerLabel;
+  byId("account-summary").dataset.status = providerTone;
+  byId("sidebar-account-label").textContent = providerLabel;
+  byId("sidebar-account-detail").textContent = providerDetail;
+  setLight(byId("sidebar-account-light"), providerTone);
 
   const local = next.localService ?? {};
   const bridgeState = byId("bridge-state");
   bridgeState.dataset.status = local.status ?? "unknown";
   if (local.status === "ready") {
     setPill(byId("local-pill"), "Socket bereit", "good");
-    byId("local-text").textContent = "Der lokale Socket-Dienst ist bereit. Das Studio-One-VST3 kann Messwerte senden und den 101-Rollen-Review im Companion starten.";
-    byId("bridge-summary").textContent = "Lokaler Socket bereit";
-    byId("sidebar-bridge-label").textContent = "Lokaler Socket bereit";
+    byId("local-text").textContent = "Der geschützte lokale Socket ist bereit. Das Studio-One-VST3 kann Messwerte senden und den 101-Rollen-Review im Companion starten.";
+    byId("bridge-summary").textContent = "Plugin-Verbindung bereit";
+    byId("sidebar-bridge-label").textContent = "Plugin-Verbindung bereit";
     setLight(byId("bridge-dot"), "is-good");
     setLight(byId("sidebar-bridge-light"), "is-good");
   } else if (local.status === "starting") {
     setPill(byId("local-pill"), "Startet", "neutral");
     byId("local-text").textContent = "Der Status des lokalen Unix-Domain-Sockets wird geprüft.";
-    byId("bridge-summary").textContent = "Lokaler Dienst startet";
-    byId("sidebar-bridge-label").textContent = "Lokaler Dienst startet";
+    byId("bridge-summary").textContent = "Plugin-Dienst startet";
+    byId("sidebar-bridge-label").textContent = "Plugin-Dienst startet";
     setLight(byId("bridge-dot"), "is-muted");
     setLight(byId("sidebar-bridge-light"), "is-muted");
   } else if (local.status === "error") {
     setPill(byId("local-pill"), "Nicht verfügbar", "bad");
     byId("local-text").textContent = "Der lokale Socket-Dienst konnte nicht gestartet werden.";
-    byId("bridge-summary").textContent = "Lokaler Dienst nicht verfügbar";
-    byId("sidebar-bridge-label").textContent = "Lokaler Dienst nicht verfügbar";
+    byId("bridge-summary").textContent = "Plugin-Dienst nicht verfügbar";
+    byId("sidebar-bridge-label").textContent = "Plugin-Dienst nicht verfügbar";
     setLight(byId("bridge-dot"), "is-error");
     setLight(byId("sidebar-bridge-light"), "is-error");
   } else {
     setPill(byId("local-pill"), "Status unbekannt", "neutral");
     byId("local-text").textContent = "Der Status des lokalen Socket-Dienstes ist nicht verfügbar.";
-    byId("bridge-summary").textContent = "Verbindungsstatus unbekannt";
-    byId("sidebar-bridge-label").textContent = "Status unbekannt";
+    byId("bridge-summary").textContent = "Plugin-Status unbekannt";
+    byId("sidebar-bridge-label").textContent = "Plugin-Status unbekannt";
     setLight(byId("bridge-dot"), "is-muted");
     setLight(byId("sidebar-bridge-light"), "is-muted");
   }
+
   const updates = next.updates ?? { status: "not_checked" };
   const updateStatus = byId("update-status");
   checkUpdatesButton.disabled = updates.status === "checking";
@@ -352,12 +351,13 @@ runReviewButton.addEventListener("click", () => run(async () => {
     : "Review abgeschlossen, aber nicht alle Rollen konnten wegen fehlender Eingaben oder Messdaten eine Prüfung durchführen.";
 }));
 
-signIn.addEventListener("click", () => run(() => callPreload("signIn")));
-enablePlan.addEventListener("click", () => run(() => callPreload("enablePlanUsage")));
-disconnect.addEventListener("click", () => run(() => callPreload("disconnect")));
-refreshModels.addEventListener("click", () => run(() => callPreload("refreshModels")));
+connectLocalAI.addEventListener("click", () => run(() =>
+  callPreload("refreshLocalAI", localAIUrl.value)
+));
+refreshModels.addEventListener("click", () => run(() =>
+  callPreload("refreshLocalAI", localAIUrl.value)
+));
 modelSelect.addEventListener("change", () => run(() => callPreload("selectModel", modelSelect.value)));
-byId("open-usage").addEventListener("click", () => run(() => callPreload("openUsage")));
 checkUpdatesButton.addEventListener("click", () => run(() => callPreload("checkPluginUpdates")));
 
 if (window.aia) {
@@ -367,7 +367,7 @@ if (window.aia) {
   });
 } else {
   render({
-    session: { status: "disconnected", sharing: false },
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
     localService: { status: "unknown" },
     models: [],
     notice: "Die sichere Companion-Verbindung ist in dieser Ansicht nicht verfügbar.",
