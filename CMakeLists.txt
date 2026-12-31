@@ -59,3 +59,69 @@ if(AIA_BUILD_TESTS)
         )
     endif()
 endif()
+
+option(AIA_BUILD_AU_PLUGIN "Build the native macOS Audio Unit effect" ${APPLE})
+if(APPLE AND AIA_BUILD_AU_PLUGIN)
+    include(FetchContent)
+
+    # Pin Apple's AudioUnitSDK to an immutable commit. SDK v1.4.0 requires C++23.
+    FetchContent_Declare(
+        apple_audio_unit_sdk
+        GIT_REPOSITORY https://github.com/apple/AudioUnitSDK.git
+        GIT_TAG bd98b31feff57a15989fcfab4cd86dc63382b1ac
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_GetProperties(apple_audio_unit_sdk)
+    if(NOT apple_audio_unit_sdk_POPULATED)
+        FetchContent_Populate(apple_audio_unit_sdk)
+    endif()
+
+    set(AIA_AU_SDK_DIR "${apple_audio_unit_sdk_SOURCE_DIR}")
+    add_library(aia_audio_unit_sdk STATIC
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBase.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBuffer.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBufferAllocator.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUEffectBase.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUInputElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUOutputElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUPlugInDispatch.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUScopeElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/ComponentBase.cpp"
+    )
+    target_include_directories(aia_audio_unit_sdk PUBLIC "${AIA_AU_SDK_DIR}/include")
+    target_compile_features(aia_audio_unit_sdk PUBLIC cxx_std_23)
+    set_target_properties(aia_audio_unit_sdk PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    target_compile_definitions(aia_audio_unit_sdk PUBLIC AUSDK_HAVE_UI=0)
+    target_link_libraries(aia_audio_unit_sdk PUBLIC
+        "-framework AudioToolbox"
+        "-framework AudioUnit"
+        "-framework CoreAudio"
+        "-framework CoreFoundation"
+    )
+
+    add_library(AIAudioUnit MODULE src/au/AudioUnitPlugin.cpp)
+    target_link_libraries(AIAudioUnit PRIVATE aia_audio_unit_sdk)
+    target_compile_features(AIAudioUnit PRIVATE cxx_std_23)
+    set_target_properties(AIAudioUnit PROPERTIES
+        CXX_STANDARD 23
+        CXX_STANDARD_REQUIRED ON
+        PREFIX ""
+        OUTPUT_NAME "AIAudioUnit"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/au-module"
+    )
+
+    set(AIA_AU_BUNDLE "${CMAKE_BINARY_DIR}/272MusicRecordsAudioIntelligence.component")
+    set(AIA_AU_EXECUTABLE "${AIA_AU_BUNDLE}/Contents/MacOS/AIAudioUnit")
+    add_custom_command(
+        OUTPUT "${AIA_AU_EXECUTABLE}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${AIA_AU_BUNDLE}/Contents/MacOS"
+        COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:AIAudioUnit>" "${AIA_AU_EXECUTABLE}"
+        COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/AUInfo.plist"
+            "${AIA_AU_BUNDLE}/Contents/Info.plist"
+        COMMAND codesign --force --deep --sign - "${AIA_AU_BUNDLE}"
+        DEPENDS AIAudioUnit packaging/AUInfo.plist
+        VERBATIM
+    )
+    add_custom_target(aia_audio_unit_bundle ALL DEPENDS "${AIA_AU_EXECUTABLE}")
+endif()
