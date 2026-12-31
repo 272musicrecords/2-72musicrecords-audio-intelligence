@@ -44,7 +44,7 @@ Presents overview, findings, timestamps, evidence, manual action suggestions and
 ## Suggested implementation direction
 Use the shared C++ DSP core with a thin VST3 adapter built against the pinned Steinberg SDK. Keep host-specific behavior outside the DSP core and validate the first VST3 build in Studio One.
 
-For the local ChatGPT companion, evaluate OpenAI's official local Sign in with ChatGPT DevKit. Keep its Node runtime out of the audio-rendering callback and isolate it from the VST3 process via an authenticated IPC boundary. Preserve the DevKit's noncommercial license and notices.
+The current Companion uses LM Studio on loopback. Keep its Node runtime out of the audio-rendering callback and isolate it from the VST3 process via the authenticated local IPC boundary. Check the selected model's own license before commercial deployment or redistribution.
 
 ## Data flow
 1. Receive audio and metadata.
