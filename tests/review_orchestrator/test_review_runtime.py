@@ -174,7 +174,10 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(expected_role_ids), 101)
             self.assertEqual(set(calls), expected_role_ids)
             self.assertTrue(all(calls.count(role_id) <= 2 for role_id in expected_role_ids))
-            self.assertEqual(result["completion"]["completed"], 101)
+            self.assertEqual(
+                result["completion"]["completed"], 101,
+                msg=str([state for state in result["role_states"] if state["status"] != "completed"]),
+            )
             self.assertFalse(result["completion"]["partial"])
             self.assertEqual(result["status"], "completed")
             self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")
