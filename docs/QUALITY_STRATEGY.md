@@ -12,7 +12,7 @@ No feature is considered reliable solely because it compiles. Each analysis clai
 6. Report-schema tests ensuring every finding includes evidence, limitations and confidence.
 7. Host validation in Studio One on macOS and Windows: load, playback stability, UI behavior, offline analysis and no audio alteration.
 8. Sign in with ChatGPT tests: OAuth PKCE/state/nonce/callback validation, stable opaque host ID, granted-scope verification, token refresh/revocation and macOS-protected credential storage.
-9. Local IPC tests: authenticate the future VST3-to-Companion connection, reject arbitrary local clients, enforce request-size/time limits and ensure the audio callback never waits on network/AI work.
+9. Local IPC tests: verify descriptor ownership and permissions, private socket-directory permissions, token rejection, request-size/time limits, asynchronous acceptance, and the guarantee that the audio callback never waits on socket or AI work. The current branch contains the bridge; end-to-end IPC and host stress tests remain release gates.
 10. AI output tests: response-schema validation, evidence-ID integrity, rejection of unsupported measurements, source/provenance checks, prompt-injection resistance, timeout/retry handling, bounded concurrency across 90 specialists, ten department-lead reviews, Chief consolidation and per-role incomplete-review reporting.
 11. Knowledge-base tests: approved-source metadata, local indexing, versioning, user approval, rollback and regression checks after every published knowledge update.
 12. Privacy tests: no credentials in plugin UI/logs/presets/repository; raw audio transfer disabled; disconnect removes local tokens; no silent API billing fallback.
