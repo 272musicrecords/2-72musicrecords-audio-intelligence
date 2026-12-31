@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <span>
@@ -34,6 +35,7 @@
 #if defined(__unix__) || defined(__APPLE__)
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 #define AIA_HAS_UNIX_SOCKET 1
