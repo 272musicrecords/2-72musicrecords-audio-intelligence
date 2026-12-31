@@ -154,6 +154,10 @@ async function verifyBundle(bundlePath, releaseVersion) {
   if (!executableStat.isFile() || executableStat.size === 0) {
     throw new Error("Die VST3-Plugin-Binärdatei ist ungültig.");
   }
+  await execFile("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundlePath], {
+    timeout: 30000,
+    maxBuffer: 1024 * 1024,
+  });
 }
 
 async function installBundle(stagedBundle, appDataPath, releaseVersion) {
