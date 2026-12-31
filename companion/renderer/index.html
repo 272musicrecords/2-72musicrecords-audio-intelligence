@@ -46,8 +46,8 @@
         <div class="connection-card">
           <span class="status-light" id="sidebar-account-light" aria-hidden="true"></span>
           <div class="connection-copy">
-            <strong id="sidebar-account-label">ChatGPT · wird geprüft</strong>
-            <small id="sidebar-account-detail">Kontostatus</small>
+            <strong id="sidebar-account-label">LM Studio · wird geprüft</strong>
+            <small id="sidebar-account-detail">Lokales KI-Modell</small>
           </div>
         </div>
         <div class="connection-card">
@@ -78,7 +78,7 @@
             <span id="bridge-summary">Lokaler Dienst startet</span>
           </div>
           <div class="top-status account-summary" id="account-summary" data-status="disconnected">
-            ChatGPT · Status wird geprüft
+            LM Studio · Status wird geprüft
           </div>
           <button class="project-control" id="project-select" type="button" disabled title="Projektverwaltung ist noch nicht implementiert">
             <span class="project-label">Projekt:</span>
@@ -413,18 +413,18 @@
           <div class="settings-grid">
             <section class="instrument settings-instrument account-settings" aria-labelledby="account-settings-title">
               <header class="instrument-header">
-                <div><p class="instrument-kicker">01 / KONTO</p><h3 id="account-settings-title">ChatGPT-Verbindung</h3></div>
-                <span id="status-pill" class="pill neutral">Prüfung</span>
+                <div><p class="instrument-kicker">01 / LOKALE KI</p><h3 id="account-settings-title">LM Studio</h3></div>
+                <span id="status-pill" class="pill neutral">Nicht geprüft</span>
               </header>
-              <p id="status-text" class="setting-status-copy">Verbindungsstatus wird geprüft …</p>
-              <p id="identity" class="identity-copy"></p>
+              <p id="status-text" class="setting-status-copy">Verbinde LM Studio auf diesem Mac. Es ist kein ChatGPT-Konto und kein API-Schlüssel erforderlich.</p>
+              <label class="field-label" for="local-ai-url">Lokale API-Adresse</label>
+              <input id="local-ai-url" class="local-ai-url-input" type="url" value="http://127.0.0.1:1234/v1" spellcheck="false" autocomplete="off">
               <div class="settings-actions">
-                <button id="sign-in" class="primary-action" type="button">Mit ChatGPT anmelden</button>
-                <button id="enable-plan" class="primary-action" type="button" hidden>ChatGPT-Plan-Nutzung erlauben</button>
-                <button id="disconnect" class="secondary-action" type="button" disabled>Trennen</button>
+                <button id="connect-local-ai" class="primary-action" type="button">LM Studio verbinden</button>
+                <button id="refresh-models" class="secondary-action" type="button" disabled>Modelle aktualisieren</button>
               </div>
-              <p class="setting-note">Anmeldung und Freigabe zur Plan-Nutzung sind getrennt. Es wird keine kostenpflichtige API als Ersatz aktiviert.</p>
-              <p class="setting-note provider-license-warning"><strong>Nur für nichtkommerzielle Entwicklung und private Tests.</strong> Die integrierte Sign-in-with-ChatGPT-DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz. Das eigene ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen. Für Kundenaufträge muss ein separat kommerziell lizenzierter Anbieter eingebunden werden.</p>
+              <p id="identity" class="identity-copy">Nur localhost ist zugelassen. Die App verbindet sich nicht mit fremden KI-Servern.</p>
+              <p class="setting-note">Starte in LM Studio unter „Developer“ den lokalen Server. Lade dort ein Modell, zum Beispiel Qwen3.5, und wähle es anschließend unten aus. Die Modellgewichte werden einmal heruntergeladen; die Review-Anfragen laufen lokal auf deinem Mac.</p>
             </section>
 
             <section class="instrument settings-instrument model-settings" aria-labelledby="model-settings-title">
@@ -432,9 +432,9 @@
                 <div><p class="instrument-kicker">02 / MODELL</p><h3 id="model-settings-title">Modellauswahl</h3></div>
                 <button id="refresh-models" class="quiet-action" type="button">Modelle aktualisieren</button>
               </header>
-              <label class="field-label" for="model">Freigegebenes Modell</label>
-              <select id="model" disabled><option>Erst anmelden</option></select>
-              <p id="model-help" class="setting-note">Es werden nur Modelle angezeigt, die OpenAI für die angemeldete Verbindung freigibt.</p>
+              <label class="field-label" for="model">Geladenes lokales Modell</label>
+              <select id="model" disabled><option>LM Studio zuerst verbinden</option></select>
+              <p id="model-help" class="setting-note">Wähle ein Modell, das im LM-Studio-Server geladen ist. Die 101 Prüfkontexte verwenden dieses Modell nacheinander in ihren jeweiligen Fachrollen.</p>
             </section>
 
             <section class="instrument settings-instrument connection-settings" aria-labelledby="connection-settings-title">
@@ -465,12 +465,12 @@
                 <li>Freigegebenes Fachwissen wird lokal gespeichert und versioniert.</li>
                 <li>Messwerte werden niemals von der KI erfunden oder überschrieben.</li>
               </ul>
-              <p class="setting-note">Die Verbindung gibt keinen Zugriff auf ChatGPT-Unterhaltungen oder Erinnerungen.</p>
+              <p class="setting-note">Kein ChatGPT-Konto, keine Cloud-KI und keine Gebühren pro Anfrage. Audio-Rohdaten bleiben lokal; an das Modell gehen nur die für die Prüfung benötigten Messwerte und technischen Angaben.</p>
             </section>
           </div>
 
           <footer class="settings-footer">
-            <button id="open-usage" class="quiet-action" type="button">ChatGPT-Nutzung verwalten ↗</button>
+            <span class="setting-note">Lokale Verarbeitung · keine laufenden KI-API-Kosten</span>
             <span id="notice" role="status" aria-live="polite"></span>
           </footer>
         </section>
