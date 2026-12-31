@@ -1,4 +1,22 @@
-[object Object]
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const mainPath = resolve(root, "companion/main.mjs");
+const mainSource = readFileSync(mainPath, "utf8");
+
+test("companion main keeps the node:url pathToFileURL import without a duplicate declaration", () => {
+  assert.match(mainSource, /import\s*\{[^}]*\bpathToFileURL\b[^}]*\}\s*from\s*["']node:url["']/s);
+  assert.doesNotMatch(mainSource, /^\s*(?:const|let|var)\s+pathToFileURL\b/m);
+
+  const check = spawnSync(process.execPath, ["--check", mainPath], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr || check.error?.message || "main.mjs syntax check failed");
+});
+
 test("Companion VST3 bridge uses an owner-only short Unix-domain socket directory", () => {
   assert.match(mainSource, /socketDirectory = join\("\/tmp", "272mr-"/);
   assert.match(mainSource, /await mkdir\(socketDirectory, \{ mode: 0o700 \}\)/);
@@ -6,4 +24,12 @@ test("Companion VST3 bridge uses an owner-only short Unix-domain socket director
   assert.match(mainSource, /await rmdir\(socketDirectory\)/);
   assert.match(mainSource, /request\.type === "review"[\s\S]*?startPluginReview\(request\.evidence_package\)/);
   assert.match(mainSource, /async function startPluginReview/);
+});
+
+test("Companion installs and updates the Studio One VST3 bundle instead of the legacy AU", () => {
+  assert.match(mainSource, /272MusicRecordsAudioIntelligence\\.vst3/);
+  assert.match(mainSource, /build", "companion-audio/);
+  assert.match(mainSource, /Studio One neu starten/);
+  assert.doesNotMatch(mainSource, /272MusicRecordsAudioIntelligence\\.component/);
+  assert.doesNotMatch(mainSource, /Logic Pro/);
 });
