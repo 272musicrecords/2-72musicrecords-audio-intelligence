@@ -16,18 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
+          - runner: macos-26
             cmake_arch: arm64
             asset_arch: arm64
           - runner: macos-26-intel
             cmake_arch: x86_64
             asset_arch: x64
     steps:
-      - name: Checkout including ChatGPT sign-in SDK
+      - name: Checkout repository sources
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
