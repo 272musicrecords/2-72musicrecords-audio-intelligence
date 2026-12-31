@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Release tag must use vMAJOR.MINOR.PATCH."
             exit 1
           fi
@@ -80,8 +80,8 @@ jobs:
       - name: Package Audio Unit
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent \\
-            build/272MusicRecordsAudioIntelligence.component \\
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/272MusicRecordsAudioIntelligence.component \
             "dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip"
 
       - name: Upload architecture package
@@ -108,7 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" \\
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" \
             --generate-notes
