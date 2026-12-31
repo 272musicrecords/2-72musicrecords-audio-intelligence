@@ -39,6 +39,24 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
+      - name: Stage assets for the macOS Companion
+        run: node companion/scripts/stage-audio-assets.mjs
+      - name: Verify native Apple Silicon VST3 architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
+          if [[ -z "$PLUGIN_BUNDLE" ]]; then
+            echo "VST3 bundle missing."
+            exit 1
+          fi
+          PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
+          if [[ -z "$PLUGIN_BINARY" ]]; then
+            echo "VST3 binary missing."
+            exit 1
+          fi
+          lipo -verify_arch arm64 "$PLUGIN_BINARY"
+          file "$PLUGIN_BINARY"
       - name: Install JSON Schema validator
         run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
       - name: Validate JSON configuration and schemas
@@ -72,6 +90,7 @@ jobs:
           node --check companion/preview-server.mjs
           node --check companion/preview/mock-preload.js
           node --check companion/updater.mjs
+          node --check companion/scripts/stage-audio-assets.mjs
           node --test tests/*.test.mjs
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
