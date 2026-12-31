@@ -7,6 +7,8 @@ const modelSelect = byId("model");
 const pageTitle = byId("page-title");
 const analyzerModes = byId("analyzer-modes");
 const importWavButton = byId("import-wav");
+const audioRoleSelect = byId("audio-role");
+const runReviewButton = byId("run-review");
 const checkUpdatesButton = byId("check-updates");
 let state = null;
 
@@ -109,12 +111,57 @@ function renderAudioReport(report) {
   }
 }
 
+function renderReviewSummary(review) {
+  const empty = byId("review-team-empty");
+  const result = byId("review-team-result");
+  const status = byId("review-team-status");
+  if (!review) {
+    empty.hidden = false;
+    result.hidden = true;
+    status.textContent = "Noch nicht gestartet";
+    return;
+  }
+  empty.hidden = true;
+  result.hidden = false;
+  const completion = review.completion ?? {};
+  byId("review-completed").textContent = String(completion.completed ?? 0) + " / " + String(completion.total ?? review.totalReviewContexts ?? 101);
+  byId("review-insufficient").textContent = String(completion.insufficient_input ?? 0);
+  byId("review-failed").textContent = String((completion.failed ?? 0) + (completion.timed_out ?? 0) + (completion.skipped ?? 0));
+  byId("review-findings").textContent = String(review.findingCount ?? 0);
+  const readinessLabels = {
+    ready_for_engineer_review: "Bereit zur Engineer-Prüfung",
+    review_required: "Weitere Prüfung erforderlich",
+    not_ready: "Nicht bereit",
+    insufficient_data: "Nicht genügend Daten",
+  };
+  byId("review-readiness").textContent = readinessLabels[review.readiness] ?? "Keine Freigabe";
+  byId("review-chief-summary").textContent = review.chiefSummary ?? "Keine Chief-Zusammenfassung vorhanden.";
+  const list = byId("review-department-list");
+  list.replaceChildren();
+  for (const department of review.departments ?? []) {
+    const row = document.createElement("div");
+    row.className = "review-department-row";
+    const role = document.createElement("span");
+    role.textContent = department.roleId ?? "Unbekannter Fachbereich";
+    const label = document.createElement("strong");
+    label.textContent = department.reviewStatus ?? department.executionStatus ?? "unbekannt";
+    row.append(role, label);
+    list.append(row);
+  }
+  status.textContent = review.status === "completed" ? "101 Kontexte abgeschlossen" : "Teilprüfung · Eingaben fehlen";
+}
+
 function render(next) {
   if (!next || typeof next !== "object") return;
   state = next;
   const session = next.session ?? { status: "disconnected", sharing: false };
   const connected = session.status === "connected";
   const sharing = connected && session.sharing === true;
+  runReviewButton.hidden = !next.importedAudio;
+  runReviewButton.disabled = !next.importedAudio || !sharing || !next.selectedModel || Boolean(next.reviewBusy || next.accountBusy);
+  runReviewButton.textContent = next.reviewBusy ? "Review läuft …" : "101-Rollen-Review starten";
+  audioRoleSelect.disabled = !next.importedAudio || Boolean(next.reviewBusy || next.accountBusy);
+  renderReviewSummary(next.lastReview);
   let accountLabel = "ChatGPT · Nicht verbunden";
   let accountDetail = "Keine Kontoverbindung";
   let accountTone = "is-muted";
@@ -177,7 +224,7 @@ function render(next) {
   bridgeState.dataset.status = local.status ?? "unknown";
   if (local.status === "ready") {
     setPill(byId("local-pill"), "Socket bereit", "good");
-    byId("local-text").textContent = "Der lokale Socket-Dienst ist aktiv. Eine AU-Integration ist in diesem Build noch nicht implementiert.";
+    byId("local-text").textContent = "Der lokale Socket-Dienst ist bereit. Das AU-Meter und der Companion-Review werden noch nicht direkt über die DAW-Audiospur gekoppelt.";
     byId("bridge-summary").textContent = "Lokaler Socket bereit";
     byId("sidebar-bridge-label").textContent = "Lokaler Socket bereit";
     setLight(byId("bridge-dot"), "is-good");
@@ -258,6 +305,18 @@ importWavButton.addEventListener("click", () => run(async () => {
     importWavButton.disabled = false;
     importWavButton.textContent = "WAV-Datei analysieren";
   }
+}));
+
+runReviewButton.addEventListener("click", () => run(async () => {
+  runReviewButton.disabled = true;
+  runReviewButton.textContent = "Review läuft …";
+  byId("review-team-description").textContent = "Das 101-Rollen-Review läuft mit den tatsächlich vorhandenen Messdaten. Nicht unterstützte Prüfungen bleiben ausdrücklich unvollständig.";
+  activateView("review-team");
+  const result = await callPreload("runReview", audioRoleSelect.value);
+  renderReviewSummary(result);
+  byId("notice").textContent = result.status === "completed"
+    ? "Alle 101 Review-Kontexte wurden ausgeführt."
+    : "Review abgeschlossen, aber nicht alle Rollen konnten wegen fehlender Eingaben oder Messdaten eine Prüfung durchführen.";
 }));
 
 signIn.addEventListener("click", () => run(() => callPreload("signIn")));
