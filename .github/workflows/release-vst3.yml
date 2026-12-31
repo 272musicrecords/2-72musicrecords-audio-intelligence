@@ -74,7 +74,7 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '{"type":"invalid"}\\n' | "$REVIEW_RUNTIME")"
+          REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
