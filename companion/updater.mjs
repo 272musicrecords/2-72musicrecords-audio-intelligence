@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -150,8 +151,56 @@ async function installBundle(stagedBundle, appDataPath, releaseVersion) {
   return { installedPath: installPath, previousVersionRetained: hadPrevious };
 }
 
+export async function installBundledPluginIfMissing({
+  bundlePath,
+  appDataPath,
+} = {}) {
+  if (process.platform !== "darwin") {
+    throw new Error("Die Audio-Unit-Installation ist derzeit nur für macOS verfügbar.");
+  }
+  if (typeof appDataPath !== "string" || !appDataPath) {
+    throw new Error("Lokaler Anwendungsordner fehlt.");
+  }
+
+  const installedPath = join(COMPONENTS_DIRECTORY, COMPONENT);
+  if (await pathExists(installedPath)) {
+    const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");
+    return {
+      status: "already_installed",
+      installedVersion: readPlistString(plist, "CFBundleShortVersionString") ?? "0.0.0",
+    };
+  }
+  if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
+    return { status: "seed_missing" };
+  }
+
+  const plist = await readFile(join(bundlePath, "Contents", "Info.plist"), "utf8");
+  const version = readPlistString(plist, "CFBundleShortVersionString");
+  if (!parseReleaseVersion(version)) {
+    throw new Error("Die mitgelieferte Audio-Unit-Version ist ungültig.");
+  }
+
+  await mkdir(COMPONENTS_DIRECTORY, { recursive: true, mode: 0o755 });
+  const stagingRoot = await mkdtemp(join(COMPONENTS_DIRECTORY, ".272musicrecords-au-seed-"));
+  const stagedBundle = join(stagingRoot, COMPONENT);
+  try {
+    await cp(bundlePath, stagedBundle, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      dereference: false,
+    });
+    await verifyBundle(stagedBundle, version);
+    const install = await installBundle(stagedBundle, appDataPath, version);
+    return { status: "installed_bundled", installedVersion: version, ...install };
+  } finally {
+    await rm(stagingRoot, { recursive: true, force: true });
+  }
+}
+
 export async function checkAndInstallPluginUpdate({
   appDataPath,
+  bundlePath,
   arch = process.arch,
   fetchImpl = globalThis.fetch,
 } = {}) {
@@ -160,6 +209,9 @@ export async function checkAndInstallPluginUpdate({
   if (arch !== "arm64" && arch !== "x64") throw new Error("Diese Mac-Architektur wird vom Plugin-Update noch nicht unterstützt.");
 
   const installedPath = join(COMPONENTS_DIRECTORY, COMPONENT);
+  if (!(await pathExists(installedPath)) && bundlePath) {
+    await installBundledPluginIfMissing({ bundlePath, appDataPath });
+  }
   let installedVersion = "0.0.0";
   if (await pathExists(installedPath)) {
     const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");

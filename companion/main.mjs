@@ -11,7 +11,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const APP_NAME = "272MusicRecords Audio Intelligence";
 const APP_ID = "272musicrecords-audio-intelligence";
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const APP_ENTRY_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = app.isPackaged ? process.resourcesPath : resolve(APP_ENTRY_DIR, "..");
+const COMPANION_DIR = app.isPackaged ? APP_ENTRY_DIR : join(ROOT, "companion");
+const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build");
 const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
 
@@ -86,7 +89,7 @@ function validateSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
     throw new Error("Nicht autorisierter UI-Aufruf.");
   }
-  const expected = pathToFileURL(join(ROOT, "companion", "renderer", "index.html")).href;
+  const expected = pathToFileURL(join(COMPANION_DIR, "renderer", "index.html")).href;
   if (event.senderFrame.url !== expected) throw new Error("Unbekannte Anwendungsoberfläche.");
 }
 
@@ -124,6 +127,7 @@ async function checkPluginUpdates() {
   try {
     currentState.updates = await checkAndInstallPluginUpdate({
       appDataPath: userData,
+      bundlePath: join(AUDIO_RESOURCES_DIR, "272MusicRecordsAudioIntelligence.component"),
       arch: process.arch,
     });
     if (currentState.updates.status === "updated") {
@@ -414,7 +418,7 @@ function validateAudioReport(report) {
 }
 
 function analyzeWavLocally(filePath) {
-  const analyzerPath = join(ROOT, "build", "aia_audio_analyze");
+  const analyzerPath = join(AUDIO_RESOURCES_DIR, "aia_audio_analyze");
   return new Promise((resolveResult, rejectResult) => {
     let settled = false;
     let stdoutBytes = 0;
@@ -562,7 +566,7 @@ async function createWindow() {
     show: false,
     backgroundColor: "#050507",
     webPreferences: {
-      preload: join(ROOT, "companion", "preload.cjs"),
+      preload: join(COMPANION_DIR, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -572,7 +576,7 @@ async function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
   mainWindow.on("closed", () => { mainWindow = undefined; });
-  await mainWindow.loadFile(join(ROOT, "companion", "renderer", "index.html"));
+  await mainWindow.loadFile(join(COMPANION_DIR, "renderer", "index.html"));
   mainWindow.show();
 }
 

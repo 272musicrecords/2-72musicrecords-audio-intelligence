@@ -8,7 +8,8 @@
     "start": "electron .",
     "dev": "electron .",
     "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze aia_audio_unit_bundle --parallel",
-    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --test ../tests/updater.test.mjs"
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --test ../tests/updater.test.mjs",
+    "dist:mac": "npm run build:audio && electron-builder --mac dmg"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -17,6 +18,51 @@
     "@siwc/local": "file:../vendor/openai-sign-in-with-chatgpt-devkit/packages/local"
   },
   "devDependencies": {
-    "electron": "42.11.4"
+    "electron": "42.11.4",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.272musicrecords.audio-intelligence",
+    "productName": "272MusicRecords Audio Intelligence",
+    "asar": true,
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "updater.mjs",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../build/aia_audio_analyze",
+        "to": "audio/aia_audio_analyze"
+      },
+      {
+        "from": "../build/272MusicRecordsAudioIntelligence.component",
+        "to": "audio/272MusicRecordsAudioIntelligence.component"
+      },
+      {
+        "from": "../schemas",
+        "to": "schemas"
+      },
+      {
+        "from": "../tools",
+        "to": "tools"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.music",
+      "identity": null,
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "272MusicRecords-Audio-Intelligence-${version}-${arch}.${ext}"
+    }
   }
 }

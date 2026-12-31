@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Audio Unit (${{ matrix.asset_arch }})
+    name: Build Audio Unit and Companion (${{ matrix.asset_arch }})
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -21,8 +21,10 @@ jobs:
           - cmake_arch: x86_64
             asset_arch: x64
     steps:
-      - name: Checkout
+      - name: Checkout including ChatGPT sign-in SDK
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -33,20 +35,22 @@ jobs:
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
             echo "Release tag must use vMAJOR.MINOR.PATCH."
             exit 1
           fi
           echo "AIA_PLUGIN_VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Configure
-        run: >
-          cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DAIA_BUILD_TESTS=ON
-          -DAIA_BUILD_AU_PLUGIN=ON
-          -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION"
-          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm install --no-audit --no-fund
+
+      - name: Set companion version
+        working-directory: companion
+        run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Configure native Audio Unit
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
 
       - name: Build analyzer and Audio Unit
         run: cmake --build build --parallel
@@ -77,18 +81,22 @@ jobs:
           test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
           lipo -verify_arch ${{ matrix.cmake_arch }} build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
 
-      - name: Package Audio Unit
+      - name: Package native Audio Unit archive
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/272MusicRecordsAudioIntelligence.component \
-            "dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip
 
-      - name: Upload architecture package
+      - name: Package companion installer
+        working-directory: companion
+        run: ./node_modules/.bin/electron-builder --mac dmg --${{ matrix.asset_arch }}
+
+      - name: Upload architecture packages
         uses: actions/upload-artifact@v4
         with:
-          name: au-${{ matrix.asset_arch }}
-          path: dist/*.zip
+          name: release-assets-${{ matrix.asset_arch }}
+          path: |
+            dist/*.zip
+            dist/*.dmg
           if-no-files-found: error
           retention-days: 7
 
@@ -100,7 +108,7 @@ jobs:
       - name: Download architecture packages
         uses: actions/download-artifact@v4
         with:
-          pattern: au-*
+          pattern: release-assets-*
           path: dist
           merge-multiple: true
 
@@ -108,7 +116,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" \
-            --generate-notes
+          cd dist
+          shasum -a 256 *.zip *.dmg > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" *.zip *.dmg SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" --generate-notes
