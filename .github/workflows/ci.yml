@@ -62,10 +62,11 @@ jobs:
           node --check companion/main.mjs
           node --check companion/preload.cjs
           node --check companion/renderer/renderer.js
+          node --check companion/evidence-package.mjs
           node --check companion/preview-server.mjs
           node --check companion/preview/mock-preload.js
           node --check companion/updater.mjs
-          node --test tests/updater.test.mjs
+          node --test tests/*.test.mjs
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
       - name: Validate Audio Unit bundle
