@@ -740,16 +740,18 @@ private:
     }
 
     void updateStatusFromResponse(const std::string& response) noexcept {
+        const std::size_t lastReviewAt = response.find("\"lastReview\"");
+        if (lastReviewAt != std::string::npos) {
+            const std::uint32_t completed = readJsonUnsignedField(response, "completed", 0, lastReviewAt);
+            reviewCompleted_.store(std::min<std::uint32_t>(completed, 101U), std::memory_order_release);
+        }
         const bool busy = readJsonBoolField(response, "reviewBusy", false);
         if (busy) {
             reviewState_.store(static_cast<int32>(ReviewState::running), std::memory_order_release);
             return;
         }
-        const std::size_t lastReviewAt = response.find("\"lastReview\"");
         if (lastReviewAt == std::string::npos) return;
         const std::string status = readJsonStringField(response, "status", lastReviewAt);
-        const std::uint32_t completed = readJsonUnsignedField(response, "completed", 0, lastReviewAt);
-        reviewCompleted_.store(std::min<std::uint32_t>(completed, 101U), std::memory_order_release);
         if (status == "completed") {
             reviewState_.store(static_cast<int32>(ReviewState::completed), std::memory_order_release);
         } else if (status == "partial") {
