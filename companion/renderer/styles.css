@@ -432,3 +432,84 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   .settings-footer { align-items: flex-start; flex-direction: column; }
   #notice { text-align: left; }
 }
+
+
+.review-role-select {
+  display: grid;
+  gap: 3px;
+  flex: 0 0 auto;
+  color: var(--secondary);
+  font-size: 9px;
+  font-weight: 650;
+}
+.review-role-select select {
+  min-width: 112px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid #38313e;
+  border-radius: 5px;
+  color: var(--text);
+  background: #111018;
+  font-size: 10px;
+}
+.review-role-select select:disabled { opacity: .55; }
+.review-start-button { white-space: nowrap; }
+.review-summary { padding: 16px; }
+.review-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.review-summary-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0c0a10;
+}
+.review-summary-grid small, .review-chief-summary small {
+  color: var(--quiet);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.review-summary-grid strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.review-chief-summary {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0c0a10;
+}
+.review-chief-summary strong { font-size: 13px; }
+.review-chief-summary p { margin: 0; color: var(--secondary); line-height: 1.55; }
+.review-department-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin-top: 12px;
+}
+.review-department-row {
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--secondary);
+  font-size: 10px;
+}
+.review-department-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-department-row strong { color: var(--text); font-weight: 600; }
+@media (max-width: 900px) {
+  .audio-import-bar { flex-wrap: wrap; }
+  .audio-import-bar > .instrument-status { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .review-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-department-list { grid-template-columns: minmax(0, 1fr); }
+}
