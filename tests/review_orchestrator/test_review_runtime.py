@@ -91,6 +91,36 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_full_hierarchy_executes_101_contexts_in_order(self):
         manifest = load_team_manifest()
         package = sample_package()
+        # This hierarchy test exercises all 101 provider contexts. Supply one
+        # deterministic synthetic measurement for every registered department
+        # domain so no specialist is skipped for lack of fixture evidence.
+        covered_domains = {item["domain"] for item in package["evidence_items"]}
+        for department in manifest["departments"]:
+            required = set(department["required_inputs"])
+            if required == {"any_audio_input"}:
+                input_id = "mix"
+            elif "vocal_stem" in required:
+                input_id = "vox"
+            elif "beat_stem" in required:
+                input_id = "beat"
+            else:
+                input_id = "mix"
+            for domain in department.get("evidence_domains", []):
+                if domain in covered_domains:
+                    continue
+                package["evidence_items"].append({
+                    "evidence_id": f"E-FIXTURE-{domain.upper()}",
+                    "domain": domain,
+                    "metric": domain,
+                    "evidence_type": "measured",
+                    "value": 0.0,
+                    "unit": "fixture",
+                    "method": "deterministic unit-test fixture",
+                    "input_id": input_id,
+                    "valid": True,
+                    "limitations": ["Synthetic fixture value; not an audio measurement."],
+                })
+                covered_domains.add(domain)
         calls = []
 
         async def fake_provider(request):
