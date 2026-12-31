@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+
+TARGET_VOLUME="${3:-/}"
+case "$TARGET_VOLUME" in
+  ""|"/") TARGET_VOLUME="/" ;;
+  /*) ;;
+  *) echo "Ungültiges Installer-Zielvolume." >&2; exit 1 ;;
+esac
+
+PLUGIN_DIR="${TARGET_VOLUME%/}/Library/Audio/Plug-Ins/Components"
+PLUGIN_BUNDLE="$PLUGIN_DIR/272MusicRecordsAudioIntelligence.component"
+INFO_PLIST="$PLUGIN_BUNDLE/Contents/Info.plist"
+PLUGIN_EXECUTABLE="$PLUGIN_BUNDLE/Contents/MacOS/AIAudioUnit"
+
+if [[ ! -d "$PLUGIN_BUNDLE" || ! -f "$INFO_PLIST" || ! -x "$PLUGIN_EXECUTABLE" ]]; then
+  echo "Die Audio Unit wurde nicht vollständig installiert." >&2
+  exit 1
+fi
+
+/usr/bin/plutil -lint "$INFO_PLIST" >/dev/null
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")"
+BUNDLE_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")"
+if [[ "$BUNDLE_ID" != "com.272musicrecords.audio-intelligence.au" || "$BUNDLE_EXECUTABLE" != "AIAudioUnit" ]]; then
+  echo "Die installierte Audio Unit hat unerwartete Bundle-Metadaten." >&2
+  exit 1
+fi
+
+/usr/bin/codesign --verify --deep --strict "$PLUGIN_BUNDLE"
+/usr/sbin/chown -R root:wheel "$PLUGIN_BUNDLE"
+/bin/chmod -R u+rwX,go+rX,go-w "$PLUGIN_BUNDLE"
+
+echo "272MusicRecords Audio Intelligence wurde nach $PLUGIN_BUNDLE installiert."
+echo "Logic Pro bei Bedarf neu starten, damit Audio Units neu erkannt werden."
+exit 0

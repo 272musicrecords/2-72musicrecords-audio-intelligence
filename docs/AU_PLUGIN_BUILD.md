@@ -41,3 +41,24 @@ auval -v aufx AIA1 272M
 Restart Logic Pro and locate the effect under Audio Units → 272MusicRecords.
 
 The component is signed ad hoc for local development. A distributed, notarized package is a separate release task. Validate on the target Mac and Logic Pro version before relying on it in a production session.
+
+
+## macOS Installer package
+
+The GitHub release workflow additionally creates a `.pkg` installer per
+architecture. It installs the component system-wide into:
+
+```
+/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component
+```
+
+This is the standard system-level Audio Units Components directory used by
+Logic Pro. The package installer requires macOS administrator authorization.
+Its post-install script validates the bundle metadata and code signature and
+sets ownership to `root:wheel`. Restart Logic Pro after installation so the
+host refreshes its Audio Unit list.
+
+The package is not Developer ID signed or notarized by this workflow unless
+the release environment is configured with the required Apple distribution
+certificates and notarization credentials. For an unsigned developer package,
+macOS may require an explicit approval in Privacy & Security.

@@ -85,6 +85,15 @@ jobs:
         run: |
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip
+      - name: Prepare standard Audio Unit install location
+        run: |
+          mkdir -p dist/pkgroot/Library/Audio/Plug-Ins/Components
+          ditto build/272MusicRecordsAudioIntelligence.component dist/pkgroot/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component
+          chown -R root:wheel dist/pkgroot
+          chmod -R u+rwX,go+rX,go-w dist/pkgroot
+      - name: Build macOS installer package
+        run: |
+          pkgbuild --root dist/pkgroot --scripts packaging/pkg-scripts --identifier com.272musicrecords.audio-intelligence.installer --version "$AIA_PLUGIN_VERSION" --install-location / "dist/272MusicRecords-Audio-Intelligence-${{ matrix.asset_arch }}.pkg"
 
       - name: Package companion installer
         working-directory: companion
@@ -96,6 +105,7 @@ jobs:
           name: release-assets-${{ matrix.asset_arch }}
           path: |
             dist/*.zip
+            dist/*.pkg
             dist/*.dmg
           if-no-files-found: error
           retention-days: 7
@@ -118,4 +128,4 @@ jobs:
         run: |
           cd dist
           shasum -a 256 *.zip *.dmg > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" *.zip *.dmg SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" *.zip *.pkg *.dmg SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" --generate-notes
