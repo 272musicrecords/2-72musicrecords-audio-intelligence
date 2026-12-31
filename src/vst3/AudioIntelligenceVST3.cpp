@@ -231,6 +231,7 @@ std::string descriptorFilePath() {
 bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
     const std::string path = descriptorFilePath();
     if (path.empty()) return false;
+    std::error_code error;
     struct stat descriptorStatus {};
     if (::stat(path.c_str(), &descriptorStatus) != 0 ||
         !S_ISREG(descriptorStatus.st_mode) ||
