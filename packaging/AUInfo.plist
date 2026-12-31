@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>de</string>
+    <key>CFBundleExecutable</key>
+    <string>AIAudioUnit</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.272musicrecords.audio-intelligence.au</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>272MusicRecords Audio Intelligence</string>
+    <key>CFBundlePackageType</key>
+    <string>BNDL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>AudioComponents</key>
+    <array>
+        <dict>
+            <key>type</key>
+            <string>aufx</string>
+            <key>subtype</key>
+            <string>AIA1</string>
+            <key>manufacturer</key>
+            <string>272M</string>
+            <key>name</key>
+            <string>272MusicRecords: Audio Intelligence</string>
+            <key>factoryFunction</key>
+            <string>MeterAudioUnitFactory</string>
+            <key>version</key>
+            <integer>65536</integer>
+            <key>sandboxSafe</key>
+            <true/>
+            <key>tags</key>
+            <array>
+                <string>Analyzer</string>
+                <string>Metering</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
