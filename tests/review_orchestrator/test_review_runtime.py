@@ -162,7 +162,13 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 package, fake_provider, manifest=manifest, max_concurrency=3,
                 knowledge_store=knowledge_store,
             )
-            self.assertEqual(len(calls), 101)
+            expected_role_ids = {manifest['chief']['role_id']}
+            for department in manifest['departments']:
+                expected_role_ids.add(department['lead']['role_id'])
+                expected_role_ids.update(role['role_id'] for role in department['specialists'])
+            self.assertEqual(len(expected_role_ids), 101)
+            self.assertEqual(set(calls), expected_role_ids)
+            self.assertTrue(all(calls.count(role_id) <= 2 for role_id in expected_role_ids))
             self.assertEqual(result["completion"]["completed"], 101)
             self.assertFalse(result["completion"]["partial"])
             self.assertEqual(result["status"], "completed")
