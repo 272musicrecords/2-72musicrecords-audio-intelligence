@@ -122,6 +122,7 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 })
                 covered_domains.add(domain)
         calls = []
+        progress_events = []
 
         async def fake_provider(request):
             calls.append(request["role"]["role_id"])
@@ -194,7 +195,7 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
             result = await run_review_team(
                 package, fake_provider, manifest=manifest, max_concurrency=3,
-                knowledge_store=knowledge_store,
+                knowledge_store=knowledge_store, progress_callback=progress_events.append,
             )
             expected_role_ids = {manifest['chief']['role_id']}
             for department in manifest['departments']:
@@ -203,6 +204,9 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(expected_role_ids), 101)
             self.assertEqual(set(calls), expected_role_ids)
             self.assertTrue(all(calls.count(role_id) <= 2 for role_id in expected_role_ids))
+            self.assertEqual({event["role_id"] for event in progress_events}, expected_role_ids)
+            self.assertEqual(len(progress_events), 101)
+            self.assertTrue(all(event["status"] == "completed" for event in progress_events))
             self.assertEqual(
                 result["completion"]["completed"], 101,
                 msg=str([state for state in result["role_states"] if state["status"] != "completed"]),
