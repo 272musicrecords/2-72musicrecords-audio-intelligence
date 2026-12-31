@@ -252,12 +252,13 @@ test("review dashboard renders individual states for all returned review context
 });
 
 
-test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", () => {
-  assert.match(html, /Nur für nichtkommerzielle Entwicklung und private Tests/);
-  assert.match(html, /DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz/);
-  assert.match(html, /ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen/);
-  assert.match(html, /separat kommerziell lizenzierter Anbieter/);
-  assert.match(html, /Studio-One-VST3/);
+test("settings enforce a local-only LM Studio provider", () => {
+  assert.match(html, /LM Studio/);
+  assert.match(html, /http:\/\/127\.0\.0\.1:1234\/v1/);
+  assert.match(html, /Nur localhost ist zugelassen/);
+  assert.match(html, /Modellgewichte werden einmal heruntergeladen; die Review-Anfragen laufen lokal auf deinem Mac/);
+  assert.match(html, /keine Cloud-KI und keine Gebühren pro Anfrage/i);
+  assert.doesNotMatch(html, /ChatGPT|OpenAI|DevKit|Plan-Nutzung/);
   assert.doesNotMatch(html, /AU-Integration|Audio Unit|Logic Pro/);
 });
 
