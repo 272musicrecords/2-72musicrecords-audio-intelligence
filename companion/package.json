@@ -61,6 +61,10 @@
       {
         "from": "../prompts",
         "to": "prompts"
+      },
+      {
+        "from": "../build/companion-audio/review/aia_review_bridge",
+        "to": "review/aia_review_bridge"
       }
     ],
     "mac": {
