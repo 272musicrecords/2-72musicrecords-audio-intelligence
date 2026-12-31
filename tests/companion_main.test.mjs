@@ -52,3 +52,15 @@ test("packaged Companion starts the bundled review runtime and not system Python
   assert.match(mainSource, /async function startLocalSocket/);
   assert.match(mainSource, /await new Promise\(\(resolveListen, rejectListen\)/);
 });
+
+
+test("Companion uses the local LM Studio provider and contains no ChatGPT OAuth dependency", () => {
+  assert.match(mainSource, /import \{ DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion \} from "\.\/local-ai\.mjs"/);
+  assert.match(mainSource, /await refreshLocalAI\(\{ strict: true \}\)/);
+  assert.match(mainSource, /currentState\.localAI\.baseUrl/);
+  assert.match(mainSource, /handle\("refresh-local-ai"/);
+  assert.doesNotMatch(mainSource, /createChatGPT|CHATGPT_USAGE_URL|@siwc\/local|auth\.openai\.com/);
+  const packageJson = JSON.parse(readFileSync(resolve(root, "companion/package.json"), "utf8"));
+  assert.equal(packageJson.dependencies, undefined);
+  assert.ok(packageJson.build.files.includes("local-ai.mjs"));
+});
