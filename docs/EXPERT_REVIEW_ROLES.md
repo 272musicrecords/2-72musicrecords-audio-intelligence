@@ -8,7 +8,7 @@ The planned review organization contains **101 Senior Audio Engineer review inst
 - 10 Senior Audio Engineer department leads: one lead for each domain below.
 - 90 specialist Senior Audio Engineer instances: nine specialists per department.
 
-These are planned, separately auditable model-driven review contexts, not 101 human employees or 101 separately trained foundation models. Each specialist has a defined scope, receives only relevant evidence and returns a structured review. None of the 101 review instances is currently deployed as a running agent.
+These are separately auditable model-driven review contexts, not 101 human employees or 101 separately trained foundation models. The repository contains the role manifest, bounded orchestration runtime, provider callback, validation contracts and execution ledger. On a review run, the runtime creates a provider request for each eligible specialist context, then runs the matching department leads and Chief in sequence. Roles without the required inputs are explicitly marked `insufficient_input`; failed, timed-out or skipped requests are not counted as completed. They are on-demand review contexts, not 101 permanent background processes.
 
 ## Department 1 — Signal integrity, metering and session validation
 
