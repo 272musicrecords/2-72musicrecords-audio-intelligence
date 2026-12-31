@@ -64,3 +64,16 @@ The result is a time-resolved band-energy comparison. The beat-minus-vocal dB di
 5. Validate recommendations against reference sessions and listening tests before surfacing exact plugin settings.
 
 No mastering-readiness verdict should be emitted from the current metrics alone.
+
+## Stereo metrics (implementation status)
+
+The stereo analysis module reports left/right RMS, mid/side RMS, mean-centred
+Pearson channel correlation, and the side-to-mid RMS ratio. It requires equal
+channel lengths and at least two finite sample pairs. Non-finite pairs are
+excluded from the calculations and counted explicitly.
+
+The correlation is a sample-wise, zero-lag statistic; it is not a phase
+coherence or frequency-dependent correlation measurement. The side-to-mid
+ratio is a numerical M/S energy relationship, not a perceptual stereo-width
+rating. Neither metric alone establishes mono compatibility, audibility, or
+mastering readiness. No automatic stereo processing is performed.
