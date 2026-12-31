@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test } from "node:test";
+
+const root = resolve(import.meta.dirname, "..");
+const plugin = readFileSync(resolve(root, "src/vst3/AudioIntelligenceVST3.cpp"), "utf8");
+const processorPackageStart = plugin.indexOf("std::string buildEvidencePackage(");
+const processorPackageEnd = plugin.indexOf("void updateStatusFromResponse(", processorPackageStart);
+const evidenceBuilder = plugin.slice(processorPackageStart, processorPackageEnd);
+const processStart = plugin.indexOf("tresult PLUGIN_API process(ProcessData& data)");
+const processEnd = plugin.indexOf("\nprivate:", processStart);
+const audioCallback = plugin.slice(processStart, processEnd);
+
+test("VST3 render callback contains no filesystem, socket or provider operations", () => {
+  assert.ok(processStart >= 0 && processEnd > processStart);
+  assert.doesNotMatch(audioCallback, /socketExchange|descriptorFilePath|std::filesystem|std::ifstream|std::thread|std::this_thread|send\(/);
+  assert.match(audioCallback, /recordCapture\(/);
+  assert.match(plugin, /void workerLoop\(\) noexcept/);
+});
+
+test("VST3 exposes input role, review trigger, reset, Companion and per-review progress", () => {
+  for (const id of [
+    "kRunReviewId", "kResetCaptureId", "kAudioRoleId",
+    "kCompanionConnectedId", "kReviewStateId", "kReviewCompletedId",
+  ]) {
+    assert.match(plugin, new RegExp("constexpr ParamID " + id + " ="));
+  }
+  assert.match(plugin, /\"full_mix\", \"vocal_stem\", \"beat_stem\", \"instrument_stem\"/);
+});
+
+test("VST3 review evidence contains numeric measurements and no raw audio payload", () => {
+  assert.ok(processorPackageStart >= 0 && processorPackageEnd > processorPackageStart);
+  assert.match(evidenceBuilder, /sample_rate_hz/);
+  assert.match(evidenceBuilder, /sample_peak_dbfs/);
+  assert.match(evidenceBuilder, /unweighted_sample_rms_dbfs/);
+  assert.match(evidenceBuilder, /non_finite_sample_count/);
+  assert.doesNotMatch(evidenceBuilder, /channelBuffers|base64|audio_samples|raw_audio|file_name|file_path/);
+});
+
+test("VST3 bridge validates the private Companion descriptor and 0700 socket directory", () => {
+  assert.match(plugin, /descriptorStatus\.st_uid != ::getuid\(\)/);
+  assert.match(plugin, /descriptorStatus\.st_mode & 077U/);
+  assert.match(plugin, /directoryStatus\.st_uid != ::getuid\(\)/);
+  assert.match(plugin, /directoryStatus\.st_mode & 077U/);
+  assert.match(plugin, /isHexToken\(token\)/);
+  assert.match(plugin, /socketPath\.substr\(directoryEnd\) != \"\/bridge\.sock\"/);
+});
