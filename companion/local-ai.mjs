@@ -94,7 +94,7 @@ function extractJsonObject(value) {
     // Some local models add a short preamble. Recover exactly one balanced JSON object.
   }
   const start = text.indexOf("{");
-  if (start < 0) throw new Error("Die lokale KI-Antwort enthält kein JSON-Objekt.");
+  if (start < 0) throw new Error("Die lokale KI-Antwort enthält kein gültiges JSON-Objekt.");
   let depth = 0;
   let quoted = false;
   let escaped = false;
