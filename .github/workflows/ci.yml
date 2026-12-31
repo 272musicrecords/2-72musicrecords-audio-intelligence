@@ -39,6 +39,17 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
+      - name: Sign the macOS VST3 bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
+          if [[ -z "$PLUGIN_BUNDLE" ]]; then
+            echo "VST3 bundle missing."
+            exit 1
+          fi
+          codesign --force --deep --sign - "$PLUGIN_BUNDLE"
+          codesign --verify --deep --strict "$PLUGIN_BUNDLE"
       - name: Stage assets for the macOS Companion
         run: node companion/scripts/stage-audio-assets.mjs
       - name: Verify native Apple Silicon VST3 architecture
