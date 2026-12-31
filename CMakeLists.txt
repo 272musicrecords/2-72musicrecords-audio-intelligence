@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
-project(272MusicRecordsAudioIntelligence VERSION 0.1.0 LANGUAGES CXX)
+set(AIA_PLUGIN_VERSION "0.1.0" CACHE STRING "272MusicRecords Audio Intelligence plugin version")
+if(NOT AIA_PLUGIN_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "AIA_PLUGIN_VERSION must use MAJOR.MINOR.PATCH format")
+endif()
+project(272MusicRecordsAudioIntelligence VERSION "${AIA_PLUGIN_VERSION}" LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -96,7 +100,7 @@ if(AIA_BUILD_VST3_PLUGIN)
         ${AIA_VST3_TARGET}
         src/vst3/AudioIntelligenceVST3.cpp
     )
-    target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk)
+    target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk aia_core)
     target_compile_features(${AIA_VST3_TARGET} PRIVATE cxx_std_20)
     target_compile_options(${AIA_VST3_TARGET} PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
