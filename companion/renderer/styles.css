@@ -343,6 +343,19 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 .field-label { display: block; margin: 13px 14px 0; color: var(--secondary); font-size: 9px; }
 #model { width: calc(100% - 28px); height: 34px; margin: 6px 14px 0; padding: 0 8px; border: 1px solid #37313d; border-radius: 5px; background: #0a090d; color: var(--text); font-size: 10px; }
 #model:disabled { opacity: .65; }
+.local-ai-url-input {
+  width: calc(100% - 28px);
+  height: 34px;
+  margin: 6px 14px 0;
+  padding: 0 9px;
+  border: 1px solid #37313d;
+  border-radius: 5px;
+  background: #0a090d;
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+}
+.local-ai-url-input:focus { outline: 1px solid #8a64b6; outline-offset: 1px; }
 .privacy-list { margin: 12px 14px 0; padding-left: 16px; color: #d2ccd7; font-size: 9px; line-height: 1.7; }
 .settings-footer { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 #notice { max-width: 650px; color: #cfc5d3; font-size: 9px; line-height: 1.4; text-align: right; }
