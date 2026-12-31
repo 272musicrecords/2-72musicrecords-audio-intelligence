@@ -199,7 +199,8 @@ async function handleSocketRequest(request, token) {
 
 function startLocalSocket() {
   const token = randomBytes(32).toString("hex");
-  socketPath = join(userData, "bridge-" + randomBytes(12).toString("hex") + ".sock");
+  // Keep the AF_UNIX address short enough for macOS sockaddr_un.sun_path.
+  socketPath = join("/tmp", "272mr-" + randomBytes(8).toString("hex") + ".sock");
   descriptorPath = join(userData, "bridge.json");
   socketServer = createServer((socket) => {
     socket.setTimeout(60_000);
