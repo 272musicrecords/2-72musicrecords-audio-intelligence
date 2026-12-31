@@ -580,12 +580,24 @@ async function startPluginReview(evidencePackage) {
     })
     .catch((error) => {
       currentState.notice = safeError(error);
+      const previousRoles = currentState.lastReview?.reviewRoles ?? [];
       currentState.lastReview = {
         ...(currentState.lastReview ?? {}),
         status: "unavailable",
         totalReviewContexts: 101,
+        completion: {
+          completed: previousRoles.filter((role) => role.status === "completed").length,
+          insufficient_input: previousRoles.filter((role) => role.status === "insufficient_input").length,
+          failed: previousRoles.filter((role) => role.status === "failed").length,
+          timed_out: previousRoles.filter((role) => role.status === "timed_out").length,
+          skipped: previousRoles.filter((role) => role.status === "skipped" || role.status === "pending").length,
+          total: 101,
+        },
+        reviewRoles: previousRoles.map((role) => role.status === "pending"
+          ? { ...role, status: "skipped", reason: "Die Review wurde vor Ausführung dieser Rolle abgebrochen." }
+          : role),
         readiness: "insufficient_data",
-        chiefSummary: "Die Review konnte nicht ausgeführt werden. Offene Rollen wurden nicht als abgeschlossen gewertet.",
+        chiefSummary: "Die Review konnte nicht vollständig ausgeführt werden. Offene Rollen wurden als übersprungen markiert.",
         departments: currentState.lastReview?.departments ?? [],
       };
     })
