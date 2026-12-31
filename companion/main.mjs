@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
+import { checkAndInstallPluginUpdate } from "./updater.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -36,6 +37,7 @@ let currentState = {
   reviewBusy: false,
   localService: { status: "starting" },
   notice: "",
+  updates: { status: "not_checked" },
 };
 
 const userData = app.getPath("userData");
@@ -113,6 +115,29 @@ async function refreshModels() {
     currentState.selectedModel = currentState.models[0]?.slug ?? "";
     await savePreferences();
   }
+}
+
+async function checkPluginUpdates() {
+  if (currentState.updates?.status === "checking") return structuredClone(currentState.updates);
+  currentState.updates = { status: "checking" };
+  publish();
+  try {
+    currentState.updates = await checkAndInstallPluginUpdate({
+      appDataPath: userData,
+      arch: process.arch,
+    });
+    if (currentState.updates.status === "updated") {
+      currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
+        " wurde installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit die geladene Audio Unit die neue Version verwendet.";
+    }
+  } catch (error) {
+    currentState.updates = {
+      status: "error",
+      message: error instanceof Error ? error.message : "Plugin-Update-Prüfung fehlgeschlagen.",
+    };
+  }
+  publish();
+  return structuredClone(currentState.updates);
 }
 
 async function refreshConnectionState() {
@@ -452,6 +477,7 @@ function installIpc() {
     });
   };
   handle("get-state", () => structuredClone(currentState));
+  handle("check-plugin-updates", () => checkPluginUpdates());
   handle("import-audio", async () => {
     if (currentState.accountBusy || reviewBusy || audioImportBusy) {
       throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
@@ -589,4 +615,10 @@ await refreshConnectionState().catch((error) => { currentState.notice = safeErro
 startLocalSocket();
 installIpc();
 await createWindow();
+
+// Check GitHub releases at startup and every six hours. On macOS, closing the
+// window does not quit the companion, so it can finish checks while Logic runs.
+void checkPluginUpdates();
+const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
+pluginUpdateTimer.unref?.();
 
