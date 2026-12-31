@@ -69,8 +69,8 @@ StereoMetrics measure_stereo(std::span<const float> left,
     result.side_rms_dbfs = to_dbfs(side_rms);
 
     if (mid_rms > 0.0) {
-        result.side_to_mid_db = 20.0 * std::log10(side_rms / mid_rms);
-        result.side_to_mid_valid = std::isfinite(result.side_to_mid_db);
+        result.side_to_mid_db = to_dbfs(side_rms) - to_dbfs(mid_rms);
+        result.side_to_mid_valid = true;
     }
 
     const long double covariance = sum_lr - (sum_l * sum_r / count);
