@@ -95,12 +95,13 @@ if(AIA_BUILD_VST3_PLUGIN)
     include(SMTG_VST3_SDK)
     smtg_enable_vst3_sdk()
 
+    find_package(Threads REQUIRED)
     set(AIA_VST3_TARGET "272MusicRecordsAudioIntelligence")
     smtg_add_vst3plugin(
         ${AIA_VST3_TARGET}
         src/vst3/AudioIntelligenceVST3.cpp
     )
-    target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk aia_core)
+    target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk aia_core Threads::Threads)
     target_compile_features(${AIA_VST3_TARGET} PRIVATE cxx_std_20)
     target_compile_options(${AIA_VST3_TARGET} PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
