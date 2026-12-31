@@ -47,7 +47,17 @@ run_as_user() {
 PLUGIN_DIR="$USER_HOME/Library/Audio/Plug-Ins/Components"
 PLUGIN_BUNDLE="$PLUGIN_DIR/272MusicRecordsAudioIntelligence.component"
 STAGED_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.new.$$"
-BACKUP_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.backup.$$"
+BACKUP_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.backup.$"
+
+cleanup() {
+  run_as_user /bin/rm -rf "$STAGED_BUNDLE" 2>/dev/null || true
+  if [[ -e "$BACKUP_BUNDLE" || -L "$BACKUP_BUNDLE" ]]; then
+    if [[ ! -e "$PLUGIN_BUNDLE" && ! -L "$PLUGIN_BUNDLE" ]]; then
+      run_as_user /bin/mv "$BACKUP_BUNDLE" "$PLUGIN_BUNDLE" 2>/dev/null || true
+    fi
+  fi
+}
+trap cleanup EXIT
 
 run_as_user /bin/mkdir -p "$PLUGIN_DIR"
 run_as_user /usr/bin/ditto "$PAYLOAD_BUNDLE" "$STAGED_BUNDLE"

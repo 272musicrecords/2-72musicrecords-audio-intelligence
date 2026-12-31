@@ -85,11 +85,11 @@ jobs:
         run: |
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip
-      - name: Prepare standard Audio Unit install location
+      - name: Prepare per-user Audio Unit installer payload
         run: |
           mkdir -p 'dist/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
           ditto build/272MusicRecordsAudioIntelligence.component 'dist/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
-          chown -R root:wheel dist/pkgroot
+          sudo chown -R root:wheel dist/pkgroot
           chmod -R u+rwX,go+rX,go-w dist/pkgroot
       - name: Build macOS installer package
         run: |
@@ -127,5 +127,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          shasum -a 256 *.zip *.dmg > SHA256SUMS
+          shasum -a 256 *.zip *.pkg *.dmg > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" *.zip *.pkg *.dmg SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" --generate-notes

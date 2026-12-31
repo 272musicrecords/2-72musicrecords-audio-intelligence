@@ -66,6 +66,8 @@ jobs:
           node --check companion/preview/mock-preload.js
           node --check companion/updater.mjs
           node --test tests/updater.test.mjs
+          bash -n packaging/pkg-scripts/postinstall
+          test -x packaging/pkg-scripts/postinstall
       - name: Validate Audio Unit bundle
         if: runner.os == 'macOS'
         run: |
