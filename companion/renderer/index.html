@@ -94,6 +94,16 @@
 
           <div class="audio-import-bar">
             <button id="import-wav" class="import-button" type="button">WAV-Datei analysieren</button>
+            <label class="review-role-select" for="audio-role">
+              <span>Audiospur</span>
+              <select id="audio-role" aria-label="Rolle der importierten Audiodatei">
+                <option value="full_mix">Full Mix</option>
+                <option value="vocal_stem">Vocal Stem</option>
+                <option value="beat_stem">Beat Stem</option>
+                <option value="instrument_stem">Instrument Stem</option>
+              </select>
+            </label>
+            <button id="run-review" class="import-button review-start-button" type="button" hidden disabled>101-Rollen-Review starten</button>
             <div class="audio-source-copy" role="status" aria-live="polite">
               <strong id="audio-source-name">Noch keine Audiodatei geladen</strong>
               <small id="audio-source-details">Die Datei wird nach Auswahl lokal auf diesem Mac analysiert.</small>
@@ -354,12 +364,29 @@
 
         <section class="page-view secondary-view" id="review-team-view" aria-labelledby="review-team-title" hidden>
           <header class="secondary-heading">
-            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p>Rollenstatus wird erst aus einer echten Orchestrierung übernommen.</p></div>
-            <span class="instrument-status">Noch nicht gestartet</span>
+            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
+            <span class="instrument-status" id="review-team-status">Noch nicht gestartet</span>
           </header>
           <section class="instrument list-instrument" aria-label="Review-Ausführung">
-            <div class="review-columns"><span>ROLLE</span><span>STATUS</span><span>EVIDENZ</span></div>
-            <div class="large-empty-state"><span class="empty-symbol" aria-hidden="true">—</span><strong>Keine Review-Ausführung</strong><p>Die Python-Orchestrierung ist vorhanden, aber nicht mit dieser Renderer-Ansicht verbunden. Es werden keine Rollen oder Fortschrittswerte simuliert.</p></div>
+            <div id="review-team-empty" class="large-empty-state">
+              <span class="empty-symbol" aria-hidden="true">—</span>
+              <strong>Keine Review-Ausführung</strong>
+              <p>Importiere im Analyzer eine WAV-Datei und starte anschließend das 101-Rollen-Review. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
+            </div>
+            <div id="review-team-result" class="review-summary" hidden>
+              <div class="review-summary-grid">
+                <div><small>Abgeschlossene Kontexte</small><strong id="review-completed">—</strong></div>
+                <div><small>Fehlende Eingaben</small><strong id="review-insufficient">—</strong></div>
+                <div><small>Fehler / Timeouts</small><strong id="review-failed">—</strong></div>
+                <div><small>Findings</small><strong id="review-findings">—</strong></div>
+              </div>
+              <div class="review-chief-summary">
+                <small>CHIEF SENIOR ENGINEER</small>
+                <strong id="review-readiness">Keine Freigabe</strong>
+                <p id="review-chief-summary">Noch keine Chief-Bewertung vorhanden.</p>
+              </div>
+              <div class="review-department-list" id="review-department-list" aria-label="Fachbereichsstatus"></div>
+            </div>
           </section>
         </section>
 
