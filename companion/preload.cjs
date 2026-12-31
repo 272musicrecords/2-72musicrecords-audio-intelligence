@@ -7,12 +7,8 @@ contextBridge.exposeInMainWorld("aia", {
   checkPluginUpdates: () => invoke("check-plugin-updates"),
   importAudio: () => invoke("import-audio"),
   runReview: (role) => invoke("run-review", role),
-  signIn: () => invoke("sign-in"),
-  enablePlanUsage: () => invoke("enable-plan-usage"),
-  disconnect: () => invoke("disconnect"),
-  refreshModels: () => invoke("refresh-models"),
+  refreshLocalAI: (baseUrl) => invoke("refresh-local-ai", baseUrl),
   selectModel: (slug) => invoke("select-model", slug),
-  openUsage: () => invoke("open-usage"),
   onState(listener) {
     if (typeof listener !== "function") throw new TypeError("listener must be a function");
     const handler = (_event, state) => listener(state);
