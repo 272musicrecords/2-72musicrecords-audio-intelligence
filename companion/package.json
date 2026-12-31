@@ -8,7 +8,7 @@
     "start": "electron .",
     "dev": "electron .",
     "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze aia_audio_unit_bundle --parallel",
-    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --test ../tests/updater.test.mjs",
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check evidence-package.mjs && node --test ../tests/*.test.mjs",
     "dist:mac": "npm run build:audio && electron-builder --mac dmg"
   },
   "engines": {
@@ -33,7 +33,8 @@
       "preload.cjs",
       "updater.mjs",
       "renderer/**/*",
-      "package.json"
+      "package.json",
+      "evidence-package.mjs"
     ],
     "extraResources": [
       {
