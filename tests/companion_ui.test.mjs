@@ -212,7 +212,7 @@ test("WAV import enables the real 101-role review only with a permitted model an
   assert.equal(harness.elements.get("review-insufficient").textContent, "98");
   assert.equal(harness.elements.get("review-readiness").textContent, "Nicht genügend Daten");
   assert.equal(harness.elements.get("review-chief-summary").textContent, "Nur die vorhandene Evidenz wurde bewertet.");
-  assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · Eingaben fehlen");
+  assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · 3 / 101 abgeschlossen");
 });
 
 test("review dashboard renders individual states for all returned review contexts", async () => {
@@ -261,4 +261,36 @@ test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", ()
 test("review team view can be started by the Studio One VST3 bridge as well as a local WAV review", () => {
   assert.match(html, /Eine lokale WAV-Analyse oder eine Messungsanfrage aus Studio One ist erforderlich/);
   assert.match(html, /starte das Review aus dem Studio-One-VST3/);
+});
+
+
+test("review dashboard shows live progress and waiting status for pending roles", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    session: { status: "connected", sharing: true },
+    models: [{ slug: "model-test", displayName: "Model Test" }],
+    selectedModel: "model-test",
+    reviewBusy: true,
+    accountBusy: false,
+    localService: { status: "ready" },
+    lastReview: {
+      status: "running",
+      totalReviewContexts: 101,
+      completion: { completed: 2, insufficient_input: 1, failed: 0, timed_out: 0, skipped: 0, total: 101 },
+      readiness: "insufficient_data",
+      chiefSummary: "Die Prüfung läuft.",
+      findingCount: 0,
+      departments: [],
+      reviewRoles: [
+        { roleId: "SPEC-001", title: "Source-file integrity", department: "Signal integrity", status: "completed" },
+        { roleId: "SPEC-002", title: "Sample integrity", department: "Signal integrity", status: "pending" },
+        { roleId: "SPEC-010", title: "Recording noise", department: "Vocal preparation", status: "insufficient_input" },
+      ],
+    },
+  });
+  const rows = harness.elements.get("review-role-list").children;
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].children[1].textContent, "Wartet");
+  assert.equal(harness.elements.get("review-team-status").textContent, "Review läuft · 2 / 101 Rollen abgeschlossen");
 });
