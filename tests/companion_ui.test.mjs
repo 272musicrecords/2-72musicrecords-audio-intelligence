@@ -31,13 +31,16 @@ test("strict local-only Content Security Policy and local assets remain in place
   assert.doesNotMatch(css, /url\(\s*["']?https?:\/\//i);
 });
 
-test("settings keeps every existing account, consent, model, usage and socket control", () => {
-  const ids = ["status-pill", "status-text", "identity", "sign-in", "enable-plan", "disconnect",
-    "refresh-models", "model", "local-pill", "local-text", "open-usage", "notice"];
-  for (const id of ids) assert.match(html, new RegExp(`id="${id}"`), `Missing settings control: ${id}`);
-  for (const method of ["signIn", "enablePlanUsage", "disconnect", "refreshModels", "selectModel", "openUsage"]) {
+test("settings connects only to a local LM Studio server and exposes model selection", () => {
+  const ids = ["status-pill", "status-text", "identity", "local-ai-url", "connect-local-ai",
+    "refresh-models", "model", "local-pill", "local-text", "notice"];
+  for (const id of ids) assert.match(html, new RegExp(`id="${id}"`), `Missing local AI control: ${id}`);
+  for (const method of ["refreshLocalAI", "selectModel"]) {
     assert.ok(renderer.includes(`callPreload("${method}"`), `Missing preload method: ${method}`);
   }
+  assert.doesNotMatch(renderer, /signIn|enablePlanUsage|openUsage/);
+  assert.match(html, /http:\/\/127\.0\.0\.1:1234\/v1/);
+  assert.match(html, /Nur localhost ist zugelassen/);
   assert.match(renderer, /window\.aia\?\./);
 });
 
@@ -102,7 +105,7 @@ function makeElement(id, classes = [], dataset = {}) {
   return element;
 }
 
-function makeRendererHarness({ signInError = null } = {}) {
+function makeRendererHarness({ localAIError = null } = {}) {
   const elements = new Map();
   for (const [, id] of html.matchAll(/id="([^"]+)"/g)) elements.set(id, makeElement(id));
   const targets = [...html.matchAll(/<button class="([^"]+)"[^>]*data-view-target="([^"]+)"/g)]
@@ -114,13 +117,9 @@ function makeRendererHarness({ signInError = null } = {}) {
   const calls = [];
   const bridge = {
     onState: (listener) => { stateListener = listener; },
-    getState: async () => ({ session: { status: "disconnected", sharing: false }, models: [], localService: { status: "starting" } }),
-    signIn: () => { if (signInError) throw signInError; calls.push("signIn"); },
-    enablePlanUsage: () => { calls.push("enablePlanUsage"); },
-    disconnect: () => { calls.push("disconnect"); },
-    refreshModels: () => { calls.push("refreshModels"); },
+    getState: async () => ({ localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" }, models: [], localService: { status: "starting" } }),
+    refreshLocalAI: (baseUrl) => { if (localAIError) throw localAIError; calls.push("refreshLocalAI:" + baseUrl); },
     selectModel: (slug) => { calls.push("selectModel:" + slug); },
-    openUsage: () => { calls.push("openUsage"); },
     runReview: async (role) => {
       calls.push("runReview:" + role);
       return {
@@ -145,7 +144,7 @@ function makeRendererHarness({ signInError = null } = {}) {
   return { elements, targets, views, body, calls, stateListener };
 }
 
-test("navigation switches views and settings controls still call the preload bridge", async () => {
+test("navigation switches views and local AI settings call the preload bridge", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
   const expectedTitles = {
@@ -160,29 +159,33 @@ test("navigation switches views and settings controls still call the preload bri
     for (const view of harness.views) assert.equal(view.hidden, view.id !== name + "-view");
   }
 
-  harness.elements.get("sign-in").listeners.get("click")();
-  harness.stateListener({ session: { status: "connected", sharing: false }, models: [], localService: { status: "ready" } });
-  harness.elements.get("enable-plan").listeners.get("click")();
-  harness.elements.get("disconnect").listeners.get("click")();
+  harness.elements.get("local-ai-url").value = "http://127.0.0.1:1234/v1";
+  await harness.elements.get("connect-local-ai").listeners.get("click")();
   harness.stateListener({
-    session: { status: "connected", sharing: true },
+    localAI: { status: "connected", baseUrl: "http://127.0.0.1:1234/v1" },
     models: [{ slug: "local-test-model", displayName: "Local test model" }],
     selectedModel: "local-test-model", localService: { status: "ready" },
   });
-  harness.elements.get("refresh-models").listeners.get("click")();
+  await harness.elements.get("refresh-models").listeners.get("click")();
   harness.elements.get("model").value = "local-test-model";
   harness.elements.get("model").listeners.get("change")();
-  harness.elements.get("open-usage").listeners.get("click")();
-  assert.deepEqual(harness.calls, ["signIn", "enablePlanUsage", "disconnect", "refreshModels", "selectModel:local-test-model", "openUsage"]);
+  assert.deepEqual(harness.calls, [
+    "refreshLocalAI:http://127.0.0.1:1234/v1",
+    "refreshLocalAI:http://127.0.0.1:1234/v1",
+    "selectModel:local-test-model",
+  ]);
 });
 
-test("renderer reports rejected actions and local socket failures", async () => {
-  const harness = makeRendererHarness({ signInError: new Error("Anmeldung fehlgeschlagen") });
+test("renderer reports rejected LM Studio connection attempts and local socket failures", async () => {
+  const harness = makeRendererHarness({ localAIError: new Error("LM Studio nicht erreichbar") });
   await Promise.resolve();
-  await harness.elements.get("sign-in").listeners.get("click")();
-  assert.equal(harness.elements.get("notice").textContent, "Anmeldung fehlgeschlagen");
+  await harness.elements.get("connect-local-ai").listeners.get("click")();
+  assert.equal(harness.elements.get("notice").textContent, "LM Studio nicht erreichbar");
 
-  harness.stateListener({ session: { status: "disconnected", sharing: false }, models: [], localService: { status: "error" } });
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1", message: "LM Studio nicht erreichbar" },
+    models: [], localService: { status: "error" },
+  });
   assert.equal(harness.elements.get("local-pill").textContent, "Nicht verfügbar");
   assert.equal(harness.elements.get("bridge-summary").textContent, "Lokaler Dienst nicht verfügbar");
   assert.equal(harness.elements.get("bridge-dot").classList.contains("is-error"), true);
@@ -193,7 +196,7 @@ test("WAV import enables the real 101-role review only with a permitted model an
   const harness = makeRendererHarness();
   await Promise.resolve();
   harness.stateListener({
-    session: { status: "connected", sharing: true },
+    localAI: { status: "connected", baseUrl: "http://127.0.0.1:1234/v1" },
     models: [{ slug: "model-test", displayName: "Model Test" }],
     selectedModel: "model-test",
     importedAudio: { fileName: "local.wav", sampleRateHz: 48000, channelCount: 2, durationSeconds: 30 },
@@ -219,7 +222,7 @@ test("review dashboard renders individual states for all returned review context
   const harness = makeRendererHarness();
   await Promise.resolve();
   harness.stateListener({
-    session: { status: "connected", sharing: true },
+    localAI: { status: "connected", baseUrl: "http://127.0.0.1:1234/v1" },
     models: [{ slug: "model-test", displayName: "Model Test" }],
     selectedModel: "model-test",
     importedAudio: { fileName: "local.wav", sampleRateHz: 48000, channelCount: 2, durationSeconds: 30 },
@@ -250,11 +253,11 @@ test("review dashboard renders individual states for all returned review context
 
 
 test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", () => {
-  assert.match(html, /Nur für nichtkommerzielle Entwicklung und private Tests/);
-  assert.match(html, /DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz/);
-  assert.match(html, /ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen/);
-  assert.match(html, /separat kommerziell lizenzierter Anbieter/);
+  assert.match(html, /Qwen3.5/);
+  assert.match(html, /keine Gebühren pro Anfrage/);
+  assert.match(html, /Audio-Rohdaten bleiben lokal/);
   assert.match(html, /Studio-One-VST3/);
+  assert.doesNotMatch(html, /ChatGPT-Verbindung|ChatGPT-Plan-Nutzung|Sign-in-with-ChatGPT|OpenAI/);
   assert.doesNotMatch(html, /AU-Integration|Audio Unit|Logic Pro/);
 });
 
