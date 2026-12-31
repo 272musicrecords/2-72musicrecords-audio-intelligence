@@ -74,11 +74,11 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
-          printf '%s\\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
+          printf '%s\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
 
       - name: Test Python review system
         env:
