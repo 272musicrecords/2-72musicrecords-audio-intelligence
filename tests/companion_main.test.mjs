@@ -33,3 +33,22 @@ test("Companion installs and updates the Studio One VST3 bundle instead of the l
   assert.doesNotMatch(mainSource, /272MusicRecordsAudioIntelligence\\.component/);
   assert.doesNotMatch(mainSource, /Logic Pro/);
 });
+
+
+test("VST3 review bridge streams per-role progress and preserves an honest ledger on abort", () => {
+  assert.match(mainSource, /message\.type === "review_progress"/);
+  assert.match(mainSource, /function applyReviewProgress\(progress\)/);
+  assert.match(mainSource, /async function createPendingReviewSummary\(evidencePackage\)/);
+  assert.match(mainSource, /status: "pending"/);
+  assert.match(mainSource, /status: "skipped"/);
+  assert.match(mainSource, /completion: \{/);
+  assert.match(mainSource, /reviewRoles: previousRoles\.map/);
+});
+
+test("packaged Companion starts the bundled review runtime and not system Python", () => {
+  assert.match(mainSource, /process\.resourcesPath, "review", "aia_review_bridge"/);
+  assert.match(mainSource, /app\.isPackaged \? reviewRuntime : \(process\.env\.AIA_PYTHON \|\| "python3"\)/);
+  assert.match(mainSource, /AIA_RESOURCE_ROOT: ROOT/);
+  assert.match(mainSource, /async function startLocalSocket/);
+  assert.match(mainSource, /await new Promise\(\(resolveListen, rejectListen\)/);
+});
