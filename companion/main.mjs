@@ -317,12 +317,18 @@ async function runReview(evidencePackage) {
   currentState.notice = "";
   publish();
 
-  const python = process.env.AIA_PYTHON || "python3";
+  const reviewRuntimeName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
+  const reviewRuntime = app.isPackaged
+    ? join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
+    : join(ROOT, "build", "companion-audio", "review", "aia_review_bridge", reviewRuntimeName);
   const bridgeScript = join(ROOT, "tools", "review_bridge.py");
-  const child = spawn(python, [bridgeScript], {
+  const reviewCommand = app.isPackaged ? reviewRuntime : (process.env.AIA_PYTHON || "python3");
+  const reviewArguments = app.isPackaged ? [] : [bridgeScript];
+  const child = spawn(reviewCommand, reviewArguments, {
     cwd: ROOT,
     env: {
       ...process.env,
+      AIA_RESOURCE_ROOT: ROOT,
       PYTHONPATH: join(ROOT, "tools"),
       PYTHONUNBUFFERED: "1",
       PYTHONDONTWRITEBYTECODE: "1",
@@ -372,7 +378,11 @@ async function runReview(evidencePackage) {
     }
   });
   child.once("error", () => {
-    if (!finished) rejectResult(new Error("Python 3 konnte nicht gestartet werden. Installiere Python 3.11 oder neuer."));
+    if (!finished) rejectResult(new Error(
+      app.isPackaged
+        ? "Die gebündelte 101-Rollen-Laufzeit konnte nicht gestartet werden."
+        : "Python 3 konnte nicht gestartet werden. Installiere Python 3.11 oder neuer."
+    ));
   });
   child.once("close", (code) => {
     if (!finished) rejectResult(new Error(code === 0 ? "Die Review-Brücke wurde vorzeitig beendet." : "Die Review-Brücke ist fehlgeschlagen."));
