@@ -46,7 +46,7 @@ The 101 roles are review contexts orchestrated through the selected provider, no
 - Current real-time DSP evidence is limited to sample peak and unweighted RMS. It does not claim true peak, LUFS, loudness range, spectral masking, advanced phase analysis or mastering readiness.
 - The Companion review can start from locally imported WAV files or from the VST3's authenticated live-capture evidence package. The packaged Companion includes its own PyInstaller-based Python runtime for the 101-role orchestration; a separate Python installation is not required on the target Mac. Multi-track DAW session ingestion, synchronized multiple plug-in instances and the final custom MeterLab VST3 editor remain future work.
 - A single-file review cannot complete specialists that require missing stems or measurements. Those roles must be recorded as `insufficient_input`; a partial review is not a full 101-context sign-off.
-- The ChatGPT sign-in DevKit integration is subject to its Noncommercial License. Do not use this route for a business, client service or other commercial advantage unless the licensing position is changed and independently cleared. Eligibility for direct ChatGPT plan usage also remains subject to the actual authorization response.
+- The current Companion uses a local LM Studio endpoint on 127.0.0.1; it does not use a ChatGPT subscription, OpenAI account or cloud inference API. Audio bytes stay on the Mac and only structured DSP evidence is sent to the local model. Check the selected model's own license before any commercial deployment; model licenses differ.
 
 ## Build and test
 
@@ -83,4 +83,4 @@ The approved visual direction remains the dark, professional MeterLab-inspired 2
 
 ![272MusicRecords Audio Intelligence — Analyzer UI design preview](docs/assets/analyzer-social-preview.svg)
 
-See [Studio One VST3 build guide](docs/VST3_PLUGIN_BUILD.md), [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md), [DSP Algorithm Notes](docs/DSP_ALGORITHM_NOTES.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+See [Studio One VST3 build guide](docs/VST3_PLUGIN_BUILD.md), [local AI integration](docs/LOCAL_AI_INTEGRATION.md), [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md), [DSP Algorithm Notes](docs/DSP_ALGORITHM_NOTES.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
