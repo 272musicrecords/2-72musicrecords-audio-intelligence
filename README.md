@@ -39,10 +39,12 @@ The 101 roles are review contexts orchestrated through the selected provider, no
 
 ## Important limits of the current milestone
 
-- The VST3 meters only the audio passing through its own plug-in instance. It does **not** yet send live DAW buffers to the Companion or trigger the 101-role review directly from Studio One.
-- The VST3 currently exposes host-readable meter parameters; a custom MeterLab-style plug-in editor is not implemented yet.
+- The VST3 meters audio passing through its own plug-in instance and now includes host parameters for the review trigger, captured-audio reset, input role (Full Mix / Vocal Stem / Beat Stem / Instrument Stem), Companion connectivity, review state and completed-context count.
+- A dedicated background worker reads the Companion's owner-only descriptor and private Unix-domain socket. It submits measured numeric evidence only; raw DAW audio buffers are never sent to the Companion or model provider.
+- The Companion accepts the review request asynchronously, runs its 101-context hierarchy through the selected and authorized provider, and retains per-role status for the Review-Team page. The plugin and bridge still require successful CI and a real Studio One host test before release.
+- The VST3 currently exposes host-readable parameters through the host's generic parameter surface; a custom MeterLab-style plug-in editor is not implemented yet.
 - Current real-time DSP evidence is limited to sample peak and unweighted RMS. It does not claim true peak, LUFS, loudness range, spectral masking, advanced phase analysis or mastering readiness.
-- The Companion review currently starts from WAV files imported into the Companion. Multi-track DAW session ingestion and live plug-in-to-Companion IPC remain future work.
+- The Companion review can start from locally imported WAV files or from the VST3's authenticated live-capture evidence package. Multi-track DAW session ingestion, synchronized multiple plug-in instances and the final custom MeterLab VST3 editor remain future work.
 - A single-file review cannot complete specialists that require missing stems or measurements. Those roles must be recorded as `insufficient_input`; a partial review is not a full 101-context sign-off.
 - The ChatGPT sign-in DevKit integration is subject to its Noncommercial License. Do not use this route for a business, client service or other commercial advantage unless the licensing position is changed and independently cleared. Eligibility for direct ChatGPT plan usage also remains subject to the actual authorization response.
 
