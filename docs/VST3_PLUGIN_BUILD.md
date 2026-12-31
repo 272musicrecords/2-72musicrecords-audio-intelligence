@@ -23,7 +23,7 @@ ctest --test-dir build --output-on-failure
 node companion/scripts/stage-audio-assets.mjs
 ```
 
-The build produces `272MusicRecordsAudioIntelligence.vst3` below the build tree. The staging script copies this bundle and the local WAV analyzer into `build/companion-audio`, which is the resource directory used by the packaged Companion.
+The build produces `272MusicRecordsAudioIntelligence.vst3` below the build tree. The Companion build also creates a private Python virtual environment, installs PyInstaller and the schema-validation dependency, and produces a standalone `aia_review_bridge` runtime. The staging script copies the VST3, WAV analyzer and complete Python runtime into `build/companion-audio`. The packaged app therefore does not depend on a system Python installation.
 
 The macOS build signs the VST3 bundle ad hoc and verifies the signature. This is not a Developer ID signature and does not provide Apple notarization. A publicly distributed, notarized macOS application would require a separate Apple signing/distribution setup.
 
@@ -33,8 +33,11 @@ From the `companion` directory:
 
 ```sh
 npm install --no-audit --no-fund
+npm run build:audio
 npm run dist:mac
 ```
+
+The build script compiles the VST3 and WAV analyzer, bundles the Python 101-role review runtime with PyInstaller, and stages all resources before Electron packaging.
 
 The generated DMG contains the Companion resources and the matching VST3 seed bundle. When the Companion starts, it installs the plugin to:
 
