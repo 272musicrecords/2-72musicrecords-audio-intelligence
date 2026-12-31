@@ -83,11 +83,15 @@ jobs:
             exit 1
           fi
           plutil -lint "$PLUGIN_BUNDLE/Contents/Info.plist"
+          codesign --force --deep --sign - "$PLUGIN_BUNDLE"
           codesign --verify --deep --strict "$PLUGIN_BUNDLE"
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
           test -n "$PLUGIN_BINARY"
           lipo -verify_arch ${{ matrix.cmake_arch }} "$PLUGIN_BINARY"
           echo "PLUGIN_BUNDLE=$PLUGIN_BUNDLE" >> "$GITHUB_ENV"
+
+      - name: Stage Companion audio resources
+        run: node companion/scripts/stage-audio-assets.mjs
 
       - name: Package VST3 archive
         run: |
