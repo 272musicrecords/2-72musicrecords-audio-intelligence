@@ -76,6 +76,10 @@ enum class ReviewState : int32 {
 struct ChannelMeter {
     double peakDbfs{kMeterFloorDbfs};
     double rmsDbfs{kMeterFloorDbfs};
+    double peakLinear{0.0};
+    double rmsLinear{0.0};
+    std::uint64_t finiteSamples{0};
+    std::uint64_t nonFiniteSamples{0};
 };
 
 struct CaptureSnapshot {
@@ -108,7 +112,14 @@ ChannelMeter copyAndMeasureChannel(
 
     const auto metrics = aia::analysis::measure_signal(
         std::span<const Sample>(input, static_cast<std::size_t>(numSamples)));
-    return {metrics.sample_peak_dbfs, metrics.rms_dbfs};
+    return {
+        metrics.sample_peak_dbfs,
+        metrics.rms_dbfs,
+        metrics.sample_peak_linear,
+        metrics.rms_linear,
+        metrics.finite_sample_count,
+        metrics.non_finite_sample_count,
+    };
 }
 
 double dbfsToNormalized(double dbfs) noexcept {
@@ -236,7 +247,7 @@ bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
     if (!isHexToken(token) ||
         socketPath.rfind("/tmp/272mr-", 0) != 0 ||
         socketPath.find('/', 5) != std::string::npos ||
-        socketPath.size() >= sizeof(sockaddr_un::sun_path) ||
+        socketPath.size() >= sizeof(((sockaddr_un*)nullptr)->sun_path) ||
         socketPath.size() < 18 ||
         socketPath.substr(socketPath.size() - 5) != ".sock") {
         return false;
@@ -250,7 +261,7 @@ bool socketExchange(
     const BridgeDescriptor& descriptor,
     const std::string& request,
     std::string& response) {
-    if (descriptor.socketPath.size() >= sizeof(sockaddr_un::sun_path) ||
+    if (descriptor.socketPath.size() >= sizeof(((sockaddr_un*)nullptr)->sun_path) ||
         request.size() > 6U * 1024U * 1024U) {
         return false;
     }
@@ -473,7 +484,7 @@ public:
                 if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample32{0});
             }
-            recordCapture(input, channelsToProcess, data.numSamples);
+            recordCapture(meters, channelsToProcess, data.numSamples);
         } else if (data.symbolicSampleSize == kSample64) {
             auto** input = data.inputs[0].channelBuffers64;
             auto** output = data.outputs[0].channelBuffers64;
@@ -540,12 +551,11 @@ private:
         }
     }
 
-    template <typename Sample>
     void recordCapture(
-        Sample* const* channels,
+        const std::array<ChannelMeter, 2>& meters,
         int32 channelCount,
         int32 numSamples) noexcept {
-        if (channels == nullptr || channelCount <= 0 || numSamples <= 0) return;
+        if (channelCount <= 0 || numSamples <= 0) return;
         captureSequence_.fetch_add(1, std::memory_order_acq_rel);
 
         if (resetRequested_.exchange(false, std::memory_order_acq_rel)) {
@@ -563,37 +573,38 @@ private:
         capturedChannels_.store(static_cast<std::uint32_t>(boundedChannels), std::memory_order_relaxed);
         capturedFrames_.fetch_add(static_cast<std::uint64_t>(numSamples), std::memory_order_relaxed);
         for (int32 channel = 0; channel < boundedChannels; ++channel) {
-            const Sample* samples = channels[channel];
-            double blockPeak = 0.0;
-            double blockSquares = 0.0;
-            std::uint64_t finiteCount = 0;
-            std::uint64_t nonFiniteCount = 0;
-            for (int32 index = 0; index < numSamples; ++index) {
-                const double value = static_cast<double>(samples[index]);
-                if (!std::isfinite(value)) {
-                    ++nonFiniteCount;
-                    continue;
-                }
-                ++finiteCount;
-                const double magnitude = std::abs(value);
-                blockPeak = std::max(blockPeak, magnitude);
-                const double safeMagnitude = std::min(magnitude, 1.0e150);
-                const double square = safeMagnitude * safeMagnitude;
-                if (std::isfinite(blockSquares + square)) {
-                    blockSquares += square;
-                } else {
-                    blockSquares = std::numeric_limits<double>::max();
+            const std::size_t index = static_cast<std::size_t>(channel);
+            const auto& meter = meters[index];
+
+            double observedPeak = peakLinear_[index].load(std::memory_order_relaxed);
+            while (meter.peakLinear > observedPeak &&
+                   !peakLinear_[index].compare_exchange_weak(
+                       observedPeak, meter.peakLinear, std::memory_order_relaxed)) {
+            }
+
+            const long double blockSquaresLong =
+                static_cast<long double>(meter.rmsLinear) *
+                static_cast<long double>(meter.rmsLinear) *
+                static_cast<long double>(meter.finiteSamples);
+            const double blockSquares = blockSquaresLong >=
+                static_cast<long double>(std::numeric_limits<double>::max())
+                ? std::numeric_limits<double>::max()
+                : static_cast<double>(blockSquaresLong);
+
+            double observedSquares = sumSquares_[index].load(std::memory_order_relaxed);
+            for (;;) {
+                const double remaining = std::numeric_limits<double>::max() - observedSquares;
+                const double next = blockSquares >= remaining
+                    ? std::numeric_limits<double>::max()
+                    : observedSquares + blockSquares;
+                if (sumSquares_[index].compare_exchange_weak(
+                    observedSquares, next, std::memory_order_relaxed)) {
+                    break;
                 }
             }
 
-            double observedPeak = peakLinear_[static_cast<std::size_t>(channel)].load(std::memory_order_relaxed);
-            while (blockPeak > observedPeak &&
-                   !peakLinear_[static_cast<std::size_t>(channel)].compare_exchange_weak(
-                       observedPeak, blockPeak, std::memory_order_relaxed)) {
-            }
-            sumSquares_[static_cast<std::size_t>(channel)].fetch_add(blockSquares, std::memory_order_relaxed);
-            finiteSamples_[static_cast<std::size_t>(channel)].fetch_add(finiteCount, std::memory_order_relaxed);
-            nonFiniteSamples_[static_cast<std::size_t>(channel)].fetch_add(nonFiniteCount, std::memory_order_relaxed);
+            finiteSamples_[index].fetch_add(meter.finiteSamples, std::memory_order_relaxed);
+            nonFiniteSamples_[index].fetch_add(meter.nonFiniteSamples, std::memory_order_relaxed);
         }
         captureSequence_.fetch_add(1, std::memory_order_release);
     }
