@@ -74,6 +74,22 @@ jobs:
           plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
           codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
           test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+      - name: Build macOS Audio Unit installer
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
+          ditto build/272MusicRecordsAudioIntelligence.component 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
+          sudo chown -R root:wheel build/pkgroot
+          pkgbuild --root build/pkgroot --scripts packaging/pkg-scripts --identifier com.272musicrecords.audio-intelligence.installer --version "0.1.0" --install-location / build/272MusicRecords-Audio-Intelligence.pkg
+          pkgutil --payload-files build/272MusicRecords-Audio-Intelligence.pkg | grep -F '272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit'
+      - name: Upload macOS Audio Unit installer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-unit-installer-macos-${{ runner.arch }}
+          path: build/272MusicRecords-Audio-Intelligence.pkg
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload macOS WAV analyzer
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
