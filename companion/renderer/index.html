@@ -364,14 +364,14 @@
 
         <section class="page-view secondary-view" id="review-team-view" aria-labelledby="review-team-title" hidden>
           <header class="secondary-heading">
-            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
+            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse oder eine Messungsanfrage aus Studio One ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
             <span class="instrument-status" id="review-team-status">Noch nicht gestartet</span>
           </header>
           <section class="instrument list-instrument" aria-label="Review-Ausführung">
             <div id="review-team-empty" class="large-empty-state">
               <span class="empty-symbol" aria-hidden="true">—</span>
               <strong>Keine Review-Ausführung</strong>
-              <p>Importiere im Analyzer eine WAV-Datei und starte anschließend das 101-Rollen-Review. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
+              <p>Importiere im Analyzer eine WAV-Datei oder starte das Review aus dem Studio-One-VST3. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
             </div>
             <div id="review-team-result" class="review-summary" hidden>
               <div class="review-summary-grid">
@@ -424,6 +424,7 @@
                 <button id="disconnect" class="secondary-action" type="button" disabled>Trennen</button>
               </div>
               <p class="setting-note">Anmeldung und Freigabe zur Plan-Nutzung sind getrennt. Es wird keine kostenpflichtige API als Ersatz aktiviert.</p>
+              <p class="setting-note provider-license-warning"><strong>Nur für nichtkommerzielle Entwicklung und private Tests.</strong> Die integrierte Sign-in-with-ChatGPT-DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz. Das eigene ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen. Für Kundenaufträge muss ein separat kommerziell lizenzierter Anbieter eingebunden werden.</p>
             </section>
 
             <section class="instrument settings-instrument model-settings" aria-labelledby="model-settings-title">
@@ -442,7 +443,7 @@
                 <span id="local-pill" class="pill neutral">Startet</span>
               </header>
               <p id="local-text" class="setting-status-copy">Lokaler Dienst wird gestartet …</p>
-              <p class="setting-note">Der lokale Dienst verwendet einen geschützten Unix-Domain-Socket ohne offenen Netzwerk-Port. Die AU-Integration ist in diesem Build noch nicht implementiert.</p>
+              <p class="setting-note">Der lokale Dienst verwendet einen geschützten Unix-Domain-Socket ohne offenen Netzwerk-Port. Die Verbindung ist für das Studio-One-VST3 vorgesehen.</p>
             </section>
 
             <section class="instrument settings-instrument update-settings" aria-labelledby="update-settings-title">
@@ -451,7 +452,7 @@
                 <button id="check-updates" class="quiet-action" type="button">Jetzt prüfen</button>
               </header>
               <p id="update-status" class="setting-status-copy" role="status" aria-live="polite">Automatische GitHub-Prüfung beim Start und alle sechs Stunden.</p>
-              <p class="setting-note">Neue Versionen werden im Hintergrund geladen, per SHA-256 geprüft und lokal installiert. Bereits geladene Audio-Code-Versionen werden nicht live im Speicher ersetzt; Logic Pro verwendet das Update nach dem erneuten Laden.</p>
+              <p class="setting-note">Neue VST3-Versionen werden im Hintergrund geladen, per SHA-256 und Codesignatur geprüft und lokal installiert. Studio One muss danach neu gestartet werden.</p>
             </section>
 
             <section class="instrument settings-instrument privacy-settings" aria-labelledby="privacy-title">
