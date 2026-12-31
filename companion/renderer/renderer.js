@@ -152,6 +152,7 @@ function renderReviewSummary(review) {
   const roleList = byId("review-role-list");
   roleList.replaceChildren();
   const roleStatusLabels = {
+    pending: "Wartet",
     completed: "Abgeschlossen",
     insufficient_input: "Eingaben fehlen",
     failed: "Fehler",
@@ -176,9 +177,11 @@ function renderReviewSummary(review) {
   }
   const completed = Number(completion.completed ?? 0);
   const total = Number(completion.total ?? review.totalReviewContexts ?? 101);
-  status.textContent = review.status === "completed" && completed === 101
-    ? "101 Kontexte abgeschlossen"
-    : "Teilprüfung · " + completed + " / " + total + " abgeschlossen";
+  status.textContent = review.status === "running"
+    ? "Review läuft · " + completed + " / " + total + " Rollen abgeschlossen"
+    : review.status === "completed" && completed === 101
+      ? "101 Kontexte abgeschlossen"
+      : "Teilprüfung · " + completed + " / " + total + " abgeschlossen";
 }
 
 function render(next) {
