@@ -110,6 +110,16 @@ if(APPLE AND AIA_BUILD_AU_PLUGIN)
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/au-module"
     )
 
+    set(AIA_PLUGIN_VERSION "0.1.0" CACHE STRING "Version string embedded in the Audio Unit bundle")
+    if(NOT AIA_PLUGIN_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        message(FATAL_ERROR "AIA_PLUGIN_VERSION must use MAJOR.MINOR.PATCH format")
+    endif()
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/AUInfo.plist"
+        "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
+        @ONLY
+    )
+
     set(AIA_AU_BUNDLE "${CMAKE_BINARY_DIR}/272MusicRecordsAudioIntelligence.component")
     set(AIA_AU_EXECUTABLE "${AIA_AU_BUNDLE}/Contents/MacOS/AIAudioUnit")
     add_custom_command(
@@ -117,10 +127,10 @@ if(APPLE AND AIA_BUILD_AU_PLUGIN)
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${AIA_AU_BUNDLE}/Contents/MacOS"
         COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:AIAudioUnit>" "${AIA_AU_EXECUTABLE}"
         COMMAND "${CMAKE_COMMAND}" -E copy
-            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/AUInfo.plist"
+            "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
             "${AIA_AU_BUNDLE}/Contents/Info.plist"
         COMMAND codesign --force --deep --sign - "${AIA_AU_BUNDLE}"
-        DEPENDS AIAudioUnit packaging/AUInfo.plist
+        DEPENDS AIAudioUnit "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
         VERBATIM
     )
     add_custom_target(aia_audio_unit_bundle ALL DEPENDS "${AIA_AU_EXECUTABLE}")
