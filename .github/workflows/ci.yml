@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -61,6 +61,14 @@ jobs:
           build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --collect-all jsonschema tools/review_bridge.py
       - name: Stage assets for the macOS Companion
         run: node companion/scripts/stage-audio-assets.mjs
+      - name: Install Companion dependencies
+        if: runner.os == 'macOS'
+        working-directory: companion
+        run: npm install --no-audit --no-fund
+      - name: Package native macOS Companion DMG
+        if: runner.os == 'macOS'
+        working-directory: companion
+        run: ./node_modules/.bin/electron-builder --mac dmg --arm64
       - name: Verify native Apple Silicon VST3 architecture
         if: runner.os == 'macOS'
         shell: bash
@@ -145,6 +153,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.os == 'macOS' && 'arm64' || runner.arch }}
-          path: build/272MusicRecords-Audio-Intelligence-vst3.tar.gz
+          path: |
+            build/272MusicRecords-Audio-Intelligence-vst3.tar.gz
+            app-dist/*.dmg
           if-no-files-found: error
           retention-days: 7
