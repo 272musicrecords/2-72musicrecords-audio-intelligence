@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 
 const execFile = promisify(execFileCallback);
 const OWNER = "272musicrecords";
@@ -180,7 +180,8 @@ export async function checkAndInstallPluginUpdate({
     throw new Error("Das GitHub-Release enthält kein Update mit gültigem SHA-256-Prüfwert für diesen Mac.");
   }
 
-  const stagingRoot = await mkdtemp(join(tmpdir(), "272musicrecords-au-update-"));
+  await mkdir(COMPONENTS_DIRECTORY, { recursive: true, mode: 0o755 });
+  const stagingRoot = await mkdtemp(join(COMPONENTS_DIRECTORY, ".272musicrecords-au-update-"));
   const archivePath = join(stagingRoot, assetName);
   const extractionPath = join(stagingRoot, "extracted");
   try {
