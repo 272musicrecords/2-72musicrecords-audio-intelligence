@@ -7,8 +7,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze aia_audio_unit_bundle --parallel",
-    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check evidence-package.mjs && node --test ../tests/*.test.mjs",
+    "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF && cmake --build ../build --target aia_audio_analyze 272MusicRecordsAudioIntelligence --parallel && node ./scripts/stage-audio-assets.mjs",
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check evidence-package.mjs && node --check scripts/stage-audio-assets.mjs && node --test ../tests/*.test.mjs",
     "dist:mac": "npm run build:audio && electron-builder --mac dmg"
   },
   "engines": {
@@ -38,12 +38,12 @@
     ],
     "extraResources": [
       {
-        "from": "../build/aia_audio_analyze",
+        "from": "../build/companion-audio/aia_audio_analyze",
         "to": "audio/aia_audio_analyze"
       },
       {
-        "from": "../build/272MusicRecordsAudioIntelligence.component",
-        "to": "audio/272MusicRecordsAudioIntelligence.component"
+        "from": "../build/companion-audio/272MusicRecordsAudioIntelligence.vst3",
+        "to": "audio/272MusicRecordsAudioIntelligence.vst3"
       },
       {
         "from": "../schemas",
