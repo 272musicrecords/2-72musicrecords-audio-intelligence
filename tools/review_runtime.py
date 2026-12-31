@@ -305,6 +305,7 @@ async def run_review_team(
     timeout_seconds: float = 120.0,
     manifest: dict[str, Any] | None = None,
     knowledge_store: Any | None = None,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Execute specialists, department leads and Chief through an injected provider.
 
@@ -336,6 +337,15 @@ async def run_review_team(
     department_jobs: dict[str, dict[str, Any]] = {}
     knowledge_used: dict[tuple[str, int], dict[str, Any]] = {}
 
+    def emit_progress(role_id: str, status: str, phase: str, **extra: Any) -> None:
+        if progress_callback is None:
+            return
+        try:
+            progress_callback(_safe_state(role_id, status, phase, **extra))
+        except Exception:
+            # Progress reporting must never interrupt an audio review.
+            return
+
     plan_states = {s["role_id"]: s for s in plan["specialist_states"]}
     tasks: list[Awaitable[None]] = []
 
@@ -360,6 +370,7 @@ async def run_review_team(
             }
             specialist_results[role_id] = {"role_id": role_id, "execution_status": "insufficient_input", "review_status": "insufficient_input", "result": result}
             role_states[role_id] = _safe_state(role_id, "insufficient_input", "specialist", missing_inputs=missing)
+            emit_progress(role_id, "insufficient_input", "specialist", missing_inputs=missing)
             return
 
         scope_evidence = scoped_package
@@ -387,6 +398,7 @@ async def run_review_team(
         if result is None:
             specialist_results[role_id] = {"role_id": role_id, "execution_status": execution, "review_status": "not_returned"}
             role_states[role_id] = _safe_state(role_id, execution, "specialist")
+            emit_progress(role_id, execution, "specialist")
             return
         review_status = result["status"]
         specialist_results[role_id] = {
@@ -401,6 +413,7 @@ async def run_review_team(
         }
         outcome = "insufficient_input" if review_status == "insufficient_input" else "completed"
         role_states[role_id] = _safe_state(role_id, outcome, "specialist")
+        emit_progress(role_id, outcome, "specialist")
 
     for department in team["departments"]:
         for role in department["specialists"]:
@@ -414,10 +427,12 @@ async def run_review_team(
         all_input_missing = all(item["execution_status"] == "insufficient_input" for item in records)
         if all_input_missing:
             role_states[department["lead"]["role_id"]] = _safe_state(department["lead"]["role_id"], "insufficient_input", "department_lead")
+            emit_progress(department["lead"]["role_id"], "insufficient_input", "department_lead")
             department_jobs[department_id] = {"role_id": department["lead"]["role_id"], "execution_status": "insufficient_input", "result": None}
             continue
         if not successful:
             role_states[department["lead"]["role_id"]] = _safe_state(department["lead"]["role_id"], "skipped", "department_lead", reason="No specialist result was available.")
+            emit_progress(department["lead"]["role_id"], "skipped", "department_lead", reason="No specialist result was available.")
             department_jobs[department_id] = {"role_id": department["lead"]["role_id"], "execution_status": "skipped", "result": None}
             continue
 
@@ -446,16 +461,19 @@ async def run_review_team(
         lead_id = role["role_id"]
         if result is None:
             role_states[lead_id] = _safe_state(lead_id, execution, "department_lead")
+            emit_progress(lead_id, execution, "department_lead")
             department_jobs[department_id] = {"role_id": lead_id, "execution_status": execution, "result": None}
         else:
             outcome = "insufficient_input" if result["status"] == "insufficient_input" else "completed"
             role_states[lead_id] = _safe_state(lead_id, outcome, "department_lead")
+            emit_progress(lead_id, outcome, "department_lead")
             department_jobs[department_id] = {"role_id": lead_id, "execution_status": "completed", "result": result}
 
     available_department_summaries = [job for job in department_jobs.values() if job.get("result") is not None]
     chief = team["chief"]
     if not available_department_summaries:
         role_states[chief["role_id"]] = _safe_state(chief["role_id"], "insufficient_input", "chief")
+        emit_progress(chief["role_id"], "insufficient_input", "chief")
         chief_result = None
     else:
         chief_knowledge = _approved_knowledge(
@@ -491,11 +509,13 @@ async def run_review_team(
         chief_result, execution = await _call_provider(
             provider, request, semaphore, timeout_seconds, retries, validate_chief
         )
+        chief_status = "completed" if chief_result is not None else execution
         role_states[chief["role_id"]] = _safe_state(
             chief["role_id"],
-            "completed" if chief_result is not None else execution,
+            chief_status,
             "chief",
         )
+        emit_progress(chief["role_id"], chief_status, "chief")
 
     ordered_states = []
     for department in team["departments"]:
