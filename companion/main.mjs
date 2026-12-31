@@ -124,9 +124,6 @@ async function refreshLocalAI({ baseUrl = currentState.localAI.baseUrl, strict =
       currentState.selectedModel = models[0]?.slug ?? "";
     }
     await savePreferences();
-    if (strict && models.length === 0) {
-      throw new Error("LM Studio ist erreichbar, aber kein Modell ist über den lokalen Server geladen. Lade zuerst ein Modell und starte den Server erneut.");
-    }
     currentState.notice = "";
     publish();
     return structuredClone(currentState);
@@ -402,7 +399,7 @@ async function runReview(evidencePackage) {
       type: "start_review",
       evidence_package: evidencePackage,
       knowledge_db_path: knowledgePath,
-      max_concurrency: 3,
+      max_concurrency: 1,
     }) + "\n");
     const result = await resultPromise;
     return result;
