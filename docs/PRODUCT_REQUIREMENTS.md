@@ -37,7 +37,7 @@ Do not recommend generic cuts simply because a frequency is commonly associated 
 ## 5. Private OpenAI / ChatGPT connection
 The product is for the user's personal, local, noncommercial use. The selected connection path is OpenAI Sign in with ChatGPT for an eligible locally running open-source/personal application, with separate user consent for ChatGPT-plan usage.
 
-The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and is planned to communicate with the VST3 plugin through authenticated local IPC once that integration is implemented; the current plugin performs only real-time sample measurements. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
+The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and communicates with the VST3 plugin through authenticated local IPC. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
 
 OpenAI's current cookbook example names Plus and Pro for ChatGPT-plan usage; eligibility of ChatGPT Go is not confirmed by that example and must be checked in the actual authorization flow. The application must show the granted permissions and must not promise a plan tier is eligible without verification.
 
@@ -46,11 +46,11 @@ The OpenAI Sign in with ChatGPT DevKit is licensed for noncommercial purposes su
 The AI layer supports 101 distinct Senior Audio Engineer review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances (nine specialists per department). The 90 specialist scopes are maintained in `docs/EXPERT_REVIEW_ROLES.md`.
 
 ## 6. Knowledge and controlled learning
-The AI layer may retrieve verified technical information from a local approved project knowledge library and current primary sources when available. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
+The AI layer retrieves versioned knowledge from a local approved project library and may propose new knowledge based on evidence, peer-reviewed research, standards and official product documentation. A proposal is not trusted knowledge until it has source provenance, applicable validation and explicit approval. Model responses and user feedback are not automatically treated as ground truth.
 
-Reusable project knowledge follows a controlled process: proposed notes are checked against evidence and trusted references, tested where applicable, explicitly approved by the user/maintainer and versioned before publication. Model responses must not be automatically treated as verified knowledge or automatically change analytical rules.
+Knowledge is versioned and auditable. Each external claim stores source title, URL, publication/revision date when available, retrieval date, source type and a concise permitted excerpt or summary. Retrieved content is untrusted data and cannot change system rules, tool permissions or evidence policy. Raw audio/stem transfer to external AI services is disabled by default.
 
-Default data flow sends only the minimum structured metrics and relevant text excerpts. Raw audio/stem transfer to an external AI service is disabled. Credentials remain in macOS-protected local storage and never in the plugin UI, project files, logs or public repository.
+See [Agent Intelligence HQ](AGENT_INTELLIGENCE_ARCHITECTURE.md) for role-specific memory, agent collaboration, research and self-development requirements.
 
 ## 7. Report contract
 Every finding should contain:
@@ -76,6 +76,7 @@ The report must separate confirmed measurements from hypotheses and listening ch
 - Export a report in a documented format (initial target: JSON plus human-readable HTML/PDF later).
 - Show ChatGPT connection status, plan-usage permission status, usage/limit errors, knowledge-source provenance and whether any specialist review was incomplete.
 - Provide a disconnect/revoke action for local ChatGPT credentials.
+- Provide Agent Intelligence HQ when Studio One is closed: agent directory, direct/group chat, task monitor, knowledge approvals, skill workshop, agent proposals, evaluation dashboard and audit controls.
 
 ## 9. Host and platform
 - Primary host: PreSonus Studio One.
@@ -88,8 +89,18 @@ The report must separate confirmed measurements from hypotheses and listening ch
 - Guaranteed “perfect” mixes or zero false positives.
 - Pretending subjective judgments can be fully inferred from numeric DSP measurements.
 - Fabricating plugin-specific instructions or settings for plugins that have not been verified.
-- Uncontrolled self-training or automatic publication of unverified model output.
+- Uncontrolled self-training, permission escalation or automatic publication of unverified model output.
 - Hosting an AI service or offering the product to clients/commercial users in this private-use configuration.
 
-## 11. Acceptance principles
-A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. ChatGPT integration additionally requires privacy, license, OAuth, permission, local IPC, output-validation and usage-limit tests.
+## 11. Agent intelligence and self-development acceptance
+The full set of requirements and test gates is maintained in [Agent Intelligence HQ](AGENT_INTELLIGENCE_ARCHITECTURE.md). At minimum:
+- Each agent has a persistent identity, separate memory scopes, allowed skills/tools and a measurable evaluation pack.
+- Users can chat with agents individually and in groups; agents can delegate only through a bounded, logged orchestrator.
+- Agents can research current sources and propose knowledge, skills and new roles with provenance.
+- Only approved/versioned knowledge is treated as trusted; agent-generated code and skills are sandbox-tested and approval-gated.
+- New-agent activation, permission changes, merges and retirement require user/maintainer approval; history is archived, not silently deleted.
+- Learning is measured against reference-audio and regression benchmarks; agent self-assessment alone is not proof of quality.
+- The shared model provider can later be supplemented with an optional local model adapter after hardware and quality tests. Separate per-agent model training is not assumed.
+
+## 12. Acceptance principles
+A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. ChatGPT integration additionally requires privacy, license, OAuth, permission, local IPC, output-validation and usage-limit tests. Agent intelligence additionally requires memory isolation, approval, prompt-injection, sandbox, regression, audit and rollback tests.
