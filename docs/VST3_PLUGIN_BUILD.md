@@ -1,0 +1,75 @@
+# Studio One VST3 build and installation
+
+## Product target
+
+The current native target is a **VST3 effect for Studio One on macOS Apple Silicon**. The macOS release workflow builds an `arm64` package for the M2 Mac. An x86-64 compatibility package is built separately.
+
+## Build and test
+
+The official Steinberg VST3 SDK is fetched at the immutable revision pinned in `CMakeLists.txt`.
+
+For a native Apple Silicon development build:
+
+```sh
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DAIA_BUILD_TESTS=ON \
+  -DAIA_BUILD_VST3_PLUGIN=ON \
+  -DAIA_BUILD_AU_PLUGIN=OFF \
+  -DCMAKE_OSX_ARCHITECTURES=arm64
+
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+node companion/scripts/stage-audio-assets.mjs
+```
+
+The build produces `272MusicRecordsAudioIntelligence.vst3` below the build tree. The staging script copies this bundle and the local WAV analyzer into `build/companion-audio`, which is the resource directory used by the packaged Companion.
+
+The macOS build signs the VST3 bundle ad hoc and verifies the signature. This is not a Developer ID signature and does not provide Apple notarization. A publicly distributed, notarized macOS application would require a separate Apple signing/distribution setup.
+
+## Companion application
+
+From the `companion` directory:
+
+```sh
+npm install --no-audit --no-fund
+npm run dist:mac
+```
+
+The generated DMG contains the Companion resources and the matching VST3 seed bundle. When the Companion starts, it installs the plugin to:
+
+`~/Library/Audio/Plug-Ins/VST3/272MusicRecordsAudioIntelligence.vst3`
+
+The updater checks the latest stable GitHub Release, selects the package matching the running Mac architecture, verifies the GitHub SHA-256 digest and code signature, and stages the update with rollback to the previous bundle if replacement fails. Studio One must be restarted before it loads an updated plugin.
+
+## Companion connection and 101-role review
+
+The plugin exposes the following parameters through the host's generic parameter surface:
+
+- **Start 101-role review** — sends the captured measurement package to the Companion.
+- **Reset captured audio** — clears the current capture before the next audio block is accumulated.
+- **Audio role** — select 0 = Full Mix, 1 = Vocal Stem, 2 = Beat Stem, or 3 = Instrument Stem.
+- **Companion Connected** — local Companion connection state.
+- **101 Review State** — 0 = idle, 1 = running, 2 = partial, 3 = completed, 4 = failed/unavailable.
+- **Review Contexts Completed** — count from 0 to 101.
+
+Audio-thread code performs pass-through and atomic metric accumulation only. A dedicated worker reads the Companion descriptor and communicates over an owner-only local Unix-domain socket. It sends a structured evidence package containing numeric measurements and technical metadata; it never sends raw audio buffers.
+
+The Companion executes the review hierarchy on demand through the selected and authorized provider: 90 specialist contexts, ten department leads and one Chief Senior Audio Engineer. These are separately scoped review contexts, not 101 independent foundation models. Each result is tracked individually; missing evidence remains `insufficient_input`, and failed or timed-out calls do not count as complete.
+
+The current live VST3 evidence is intentionally limited to sample peak, unweighted RMS, non-finite sample counts, sample rate and channel count for one plugin instance and one selected input role. It does not yet provide LUFS, true peak, spectral analysis, multitrack/stem alignment, a custom MeterLab editor or mastering-readiness sign-off. One live capture cannot satisfy roles that require missing stems or unavailable evidence.
+
+## Studio One validation checklist
+
+Before calling a release complete, verify on the target Mac:
+
+1. Studio One discovers the VST3 from the user VST3 directory.
+2. Mono and stereo playback remain transparent, with no dropouts or audio-thread stalls.
+3. Peak and RMS parameters follow the incoming audio.
+4. The Companion connection changes from disconnected to connected while the Companion is running.
+5. The review trigger submits one request; a repeated trigger does not create duplicate concurrent reviews.
+6. The Companion's Review-Team page shows actual role outcomes and the VST3 reports the returned progress.
+7. Closing the Companion removes the descriptor/socket; reopening it restores the connection.
+8. The update installer validates and replaces the plugin, retaining a rollback copy.
+
+A passing CI build is not a substitute for loading the actual plugin in Studio One on the target Mac.
