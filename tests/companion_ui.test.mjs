@@ -95,7 +95,7 @@ function makeElement(id, classes = [], dataset = {}) {
     setAttribute: (name, value) => { element.attributes[name] = value; },
     removeAttribute: (name) => { delete element.attributes[name]; },
     replaceChildren: (...children) => { element.children = [...children]; },
-    append: (child) => { element.children.push(child); },
+    append: (...children) => { element.children.push(...children); },
     attributes: {},
   };
   Object.defineProperty(element, "className", {
