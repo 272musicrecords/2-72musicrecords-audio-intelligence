@@ -3,7 +3,7 @@
 ## Design goals
 - Evidence-first, deterministic DSP core.
 - Host-independent analysis library.
-- AU integration for Logic Pro.
+- VST3 integration for Studio One using the official Steinberg VST3 SDK.
 - Explicit separation between measured facts, derived indicators, and expert interpretation.
 - Report output that can be audited and reproduced.
 - AI-assisted interpretation and knowledge retrieval without allowing model output to invent measurements or alter audio.
@@ -28,7 +28,7 @@ A local companion process uses OpenAI Sign in with ChatGPT for the user's privat
 
 - Use the documented OAuth/PKCE flow and a stable opaque host ID for this Mac.
 - Store credentials in macOS-protected local storage.
-- The C++ AU plugin talks to the companion through authenticated local IPC; tokens never enter the plugin UI or audio callback.
+- A future VST3-to-Companion connection must use authenticated local IPC; tokens must never enter the plugin UI or audio callback. The current VST3 processor does not use IPC.
 - Do not deploy a public 272MusicRecords backend for this private-use configuration.
 - If the ChatGPT plan does not grant usage permission, show the restriction; never silently charge a separate API account.
 - The companion retrieves from a local approved knowledge library and sends only relevant snippets plus structured DSP evidence.
@@ -42,9 +42,9 @@ Planned architecture: 1 Chief Senior Audio Engineer, 10 Senior Audio Engineer de
 Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include ChatGPT connection/permission status and a disconnect control.
 
 ## Suggested implementation direction
-Evaluate a modern C++ core with a thin AU adapter. A framework such as JUCE may reduce cross-platform plugin-host boilerplate, but licensing, Apple toolchain compatibility, sandboxing and host behavior must be reviewed before committing. Do not lock the implementation to a framework until a minimal AU prototype is built and validated on the user's Mac.
+Use the shared C++ DSP core with a thin VST3 adapter built against the pinned Steinberg SDK. Keep host-specific behavior outside the DSP core and validate the first VST3 build in Studio One.
 
-For the local ChatGPT companion, evaluate OpenAI's official local Sign in with ChatGPT DevKit. Keep its Node runtime out of the audio-rendering callback and isolate it from the AU process via an authenticated IPC boundary. Preserve the DevKit's noncommercial license and notices.
+For the local ChatGPT companion, evaluate OpenAI's official local Sign in with ChatGPT DevKit. Keep its Node runtime out of the audio-rendering callback and isolate it from the VST3 process via an authenticated IPC boundary. Preserve the DevKit's noncommercial license and notices.
 
 ## Data flow
 1. Receive audio and metadata.
@@ -55,4 +55,4 @@ For the local ChatGPT companion, evaluate OpenAI's official local Sign in with C
 6. Pass minimum necessary structured evidence through authenticated local IPC to the companion.
 7. The companion schedules the 90 specialist contexts in bounded batches, each of ten department leads audits its nine specialist results, and the Chief validates the ten domain reports and evidence IDs before final sign-off.
 8. Produce report with source provenance and explicit review completion state.
-9. User applies any changes manually in Logic Pro.
+9. User applies any changes manually in Studio One.
