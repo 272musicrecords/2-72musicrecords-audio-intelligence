@@ -338,6 +338,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 .identity-copy { min-height: 15px; margin: 4px 14px 8px; color: var(--secondary); font-size: 9px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 14px; }
 .setting-note { margin: 9px 14px 12px; color: var(--quiet); font-size: 8px; line-height: 1.5; }
+.provider-license-warning { padding: 10px 11px; border-left: 2px solid #9b78c8; background: #100d17; color: #d7c6ec; font-size: 9px; }
+.provider-license-warning strong { color: #f0e5ff; }
 .field-label { display: block; margin: 13px 14px 0; color: var(--secondary); font-size: 9px; }
 #model { width: calc(100% - 28px); height: 34px; margin: 6px 14px 0; padding: 0 8px; border: 1px solid #37313d; border-radius: 5px; background: #0a090d; color: var(--text); font-size: 10px; }
 #model:disabled { opacity: .65; }
