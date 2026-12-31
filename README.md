@@ -83,4 +83,4 @@ The approved visual direction remains the dark, professional MeterLab-inspired 2
 
 ![272MusicRecords Audio Intelligence — Analyzer UI design preview](docs/assets/analyzer-social-preview.svg)
 
-See [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md), [DSP Algorithm Notes](docs/DSP_ALGORITHM_NOTES.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+See [Studio One VST3 build guide](docs/VST3_PLUGIN_BUILD.md), [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md), [DSP Algorithm Notes](docs/DSP_ALGORITHM_NOTES.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
