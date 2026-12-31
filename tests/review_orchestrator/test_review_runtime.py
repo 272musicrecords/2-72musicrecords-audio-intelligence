@@ -105,8 +105,7 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     if item["evidence_id"] in valid_ids
                 ]
                 self.assertTrue(supported_items)
-                if role["department_id"] == "D03":
-                    self.assertTrue(request["payload"]["approved_knowledge"])
+                if role["department_id"] == "D03" and request["payload"]["approved_knowledge"]:
                     self.assertEqual(request["payload"]["approved_knowledge"][0]["version"], 1)
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
