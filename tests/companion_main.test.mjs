@@ -20,17 +20,17 @@ test("companion main keeps the node:url pathToFileURL import without a duplicate
 test("Companion VST3 bridge uses an owner-only short Unix-domain socket directory", () => {
   assert.match(mainSource, /socketDirectory = join\("\/tmp", "272mr-"/);
   assert.match(mainSource, /await mkdir\(socketDirectory, \{ mode: 0o700 \}\)/);
-  assert.match(mainSource, /socketPath = join\(socketDirectory, "bridge\\.sock"\)/);
+  assert.ok(mainSource.includes('socketPath = join(socketDirectory, "bridge.sock")'));
   assert.match(mainSource, /await rmdir\(socketDirectory\)/);
   assert.match(mainSource, /request\.type === "review"[\s\S]*?startPluginReview\(request\.evidence_package\)/);
   assert.match(mainSource, /async function startPluginReview/);
 });
 
 test("Companion installs and updates the Studio One VST3 bundle instead of the legacy AU", () => {
-  assert.match(mainSource, /272MusicRecordsAudioIntelligence\\.vst3/);
+  assert.ok(mainSource.includes("272MusicRecordsAudioIntelligence.vst3"));
   assert.match(mainSource, /build", "companion-audio/);
   assert.match(mainSource, /Studio One neu starten/);
-  assert.doesNotMatch(mainSource, /272MusicRecordsAudioIntelligence\\.component/);
+  assert.ok(!mainSource.includes("272MusicRecordsAudioIntelligence.component"));
   assert.doesNotMatch(mainSource, /Logic Pro/);
 });
 
