@@ -15,7 +15,8 @@ const APP_ID = "272musicrecords-audio-intelligence";
 const APP_ENTRY_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = app.isPackaged ? process.resourcesPath : resolve(APP_ENTRY_DIR, "..");
 const COMPANION_DIR = app.isPackaged ? APP_ENTRY_DIR : join(ROOT, "companion");
-const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build");
+const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build", "companion-audio");
+const VST3_BUNDLE_NAME = "272MusicRecordsAudioIntelligence.vst3";
 const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
 
@@ -85,7 +86,7 @@ function createCredentialEncryption() {
 
 function requireMacOS() {
   if (process.platform !== "darwin") {
-    throw new Error("Dieser private Companion ist zunächst für macOS und Logic Pro auf Apple Silicon vorgesehen.");
+    throw new Error("Dieser private Companion ist zunächst für macOS und Studio One mit VST3 vorgesehen.");
   }
 }
 
@@ -131,12 +132,12 @@ async function checkPluginUpdates() {
   try {
     currentState.updates = await checkAndInstallPluginUpdate({
       appDataPath: userData,
-      bundlePath: join(AUDIO_RESOURCES_DIR, "272MusicRecordsAudioIntelligence.component"),
+      bundlePath: join(AUDIO_RESOURCES_DIR, VST3_BUNDLE_NAME),
       arch: process.arch,
     });
     if (currentState.updates.status === "updated") {
       currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
-        " wurde installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit die geladene Audio Unit die neue Version verwendet.";
+        " wurde installiert. Studio One neu starten, damit die geladene VST3 die neue Version verwendet.";
     }
   } catch (error) {
     currentState.updates = {
@@ -664,7 +665,7 @@ installIpc();
 await createWindow();
 
 // Check GitHub releases at startup and every six hours. On macOS, closing the
-// window does not quit the companion, so it can finish checks while Logic runs.
+// window does not quit the companion, so it can finish checks while Studio One runs.
 void checkPluginUpdates();
 const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
 pluginUpdateTimer.unref?.();
