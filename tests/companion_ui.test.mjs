@@ -257,7 +257,7 @@ test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", ()
   assert.match(html, /keine Gebühren pro Anfrage/);
   assert.match(html, /Audio-Rohdaten bleiben lokal/);
   assert.match(html, /Studio-One-VST3/);
-  assert.doesNotMatch(html, /ChatGPT-Verbindung|ChatGPT-Plan-Nutzung|Sign-in-with-ChatGPT|OpenAI/);
+  assert.doesNotMatch(html, /ChatGPT|OpenAI|DevKit|Plan-Nutzung/);
   assert.doesNotMatch(html, /AU-Integration|Audio Unit|Logic Pro/);
 });
 
