@@ -51,6 +51,14 @@
       {
         "from": "../tools",
         "to": "tools"
+      },
+      {
+        "from": "../config",
+        "to": "config"
+      },
+      {
+        "from": "../prompts",
+        "to": "prompts"
       }
     ],
     "mac": {
