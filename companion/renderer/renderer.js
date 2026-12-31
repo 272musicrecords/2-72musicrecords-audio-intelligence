@@ -148,7 +148,37 @@ function renderReviewSummary(review) {
     row.append(role, label);
     list.append(row);
   }
-  status.textContent = review.status === "completed" ? "101 Kontexte abgeschlossen" : "Teilprüfung · Eingaben fehlen";
+
+  const roleList = byId("review-role-list");
+  roleList.replaceChildren();
+  const roleStatusLabels = {
+    completed: "Abgeschlossen",
+    insufficient_input: "Eingaben fehlen",
+    failed: "Fehler",
+    timed_out: "Timeout",
+    skipped: "Übersprungen",
+  };
+  for (const roleState of review.reviewRoles ?? []) {
+    const row = document.createElement("div");
+    row.className = "review-role-row";
+    const identity = document.createElement("div");
+    identity.className = "review-role-identity";
+    const title = document.createElement("strong");
+    title.textContent = roleState.title ?? roleState.roleId ?? "Unbekannte Prüfrolle";
+    const meta = document.createElement("small");
+    meta.textContent = (roleState.department ?? "Nicht zugeordnet") + " · " + (roleState.roleId ?? "ohne ID");
+    identity.append(title, meta);
+    const label = document.createElement("span");
+    label.className = "review-role-status";
+    label.textContent = roleStatusLabels[roleState.status] ?? roleState.status ?? "Unbekannt";
+    row.append(identity, label);
+    roleList.append(row);
+  }
+  const completed = Number(completion.completed ?? 0);
+  const total = Number(completion.total ?? review.totalReviewContexts ?? 101);
+  status.textContent = review.status === "completed" && completed === 101
+    ? "101 Kontexte abgeschlossen"
+    : "Teilprüfung · " + completed + " / " + total + " abgeschlossen";
 }
 
 function render(next) {
