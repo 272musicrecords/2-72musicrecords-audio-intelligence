@@ -76,3 +76,10 @@ Before calling a release complete, verify on the target Mac:
 8. The update installer validates and replaces the plugin, retaining a rollback copy.
 
 A passing CI build is not a substitute for loading the actual plugin in Studio One on the target Mac.
+
+
+## Update boundaries
+
+The in-app updater currently installs the VST3 bundle only. A new GitHub release also contains architecture-specific Companion DMGs, including the bundled 101-role runtime. Updating the Companion and its review logic requires downloading and replacing the Companion DMG manually; the application does not yet self-update. The plugin updater does not replace the Companion's Python runtime, role prompts or review orchestrator.
+
+The DMG and VST3 bundle are currently ad-hoc signed in CI and are not notarized with an Apple Developer ID certificate. This is a private test build, not a fully signed public macOS distribution.
