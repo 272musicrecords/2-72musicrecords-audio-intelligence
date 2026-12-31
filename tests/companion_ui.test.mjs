@@ -253,11 +253,11 @@ test("review dashboard renders individual states for all returned review context
 
 
 test("settings clearly disclose the noncommercial-only ChatGPT DevKit limit", () => {
-  assert.match(html, /Qwen3.5/);
-  assert.match(html, /keine Gebühren pro Anfrage/);
-  assert.match(html, /Audio-Rohdaten bleiben lokal/);
+  assert.match(html, /Nur für nichtkommerzielle Entwicklung und private Tests/);
+  assert.match(html, /DevKit-Lizenz erlaubt keinen geschäftlichen Einsatz/);
+  assert.match(html, /ChatGPT-Abo darf außerdem nicht dazu verwendet werden, Kundenanfragen zu erfüllen/);
+  assert.match(html, /separat kommerziell lizenzierter Anbieter/);
   assert.match(html, /Studio-One-VST3/);
-  assert.doesNotMatch(html, /ChatGPT|OpenAI|DevKit|Plan-Nutzung/);
   assert.doesNotMatch(html, /AU-Integration|Audio Unit|Logic Pro/);
 });
 
