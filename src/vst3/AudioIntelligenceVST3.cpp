@@ -10,6 +10,7 @@
  * Non-finite samples are passed through unchanged and excluded from metrics.
  * This is not a true-peak, LUFS, spectral or mastering-readiness analyzer.
  */
+#include "aia/analysis/metrics.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #include "public.sdk/source/vst/vstparameters.h"
@@ -20,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <span>
 
 namespace {
 
@@ -48,46 +50,17 @@ ChannelMeter copyAndMeasureChannel(
     const Sample* input,
     Sample* output,
     int32 numSamples) noexcept {
-    ChannelMeter meter{};
     if (input == nullptr || output == nullptr || numSamples <= 0) {
-        return meter;
+        return {};
     }
 
-    double peak = 0.0;
-    long double sumSquares = 0.0L;
-    uint64_t finiteSamples = 0;
-
-    for (int32 index = 0; index < numSamples; ++index) {
-        const Sample sample = input[index];
-        if (output != input) {
-            output[index] = sample;
-        }
-
-        const double value = static_cast<double>(sample);
-        if (!std::isfinite(value)) {
-            continue;
-        }
-
-        peak = std::max(peak, std::abs(value));
-        sumSquares += static_cast<long double>(value) *
-                      static_cast<long double>(value);
-        ++finiteSamples;
+    if (output != input) {
+        std::copy_n(input, numSamples, output);
     }
 
-    const auto toDbfs = [](double linear) noexcept {
-        if (!(linear > 0.0) || !std::isfinite(linear)) {
-            return kMeterFloorDbfs;
-        }
-        return std::max(kMeterFloorDbfs, 20.0 * std::log10(linear));
-    };
-
-    meter.peakDbfs = toDbfs(peak);
-    if (finiteSamples > 0) {
-        const double rms = std::sqrt(
-            static_cast<double>(sumSquares / static_cast<long double>(finiteSamples)));
-        meter.rmsDbfs = toDbfs(rms);
-    }
-    return meter;
+    const auto metrics = aia::analysis::measure_signal(
+        std::span<const Sample>(input, static_cast<std::size_t>(numSamples)));
+    return {metrics.sample_peak_dbfs, metrics.rms_dbfs};
 }
 
 ParamValue dbfsToNormalized(double dbfs) noexcept {
