@@ -237,22 +237,34 @@ async function startLocalSocket() {
     });
     socket.on("error", () => {});
   });
-  socketServer.listen(socketPath, async () => {
-    try {
-      await chmod(socketPath, 0o600);
-      const descriptor = { version: 1, socket_path: socketPath, token };
-      await writeFile(descriptorPath, JSON.stringify(descriptor), { mode: 0o600 });
-      await chmod(descriptorPath, 0o600);
-      currentState.localService = { status: "ready", transport: "unix-domain-socket" };
-    } catch {
+  await new Promise((resolveListen, rejectListen) => {
+    const onInitialError = (error) => {
       currentState.localService = { status: "error" };
-      socketServer.close();
-    }
-    publish();
-  });
-  socketServer.on("error", () => {
-    currentState.localService = { status: "error" };
-    publish();
+      publish();
+      rejectListen(error);
+    };
+    socketServer.once("error", onInitialError);
+    socketServer.listen(socketPath, async () => {
+      try {
+        await chmod(socketPath, 0o600);
+        const descriptor = { version: 1, socket_path: socketPath, token };
+        await writeFile(descriptorPath, JSON.stringify(descriptor), { mode: 0o600 });
+        await chmod(descriptorPath, 0o600);
+        socketServer.removeListener("error", onInitialError);
+        socketServer.on("error", () => {
+          currentState.localService = { status: "error" };
+          publish();
+        });
+        currentState.localService = { status: "ready", transport: "unix-domain-socket" };
+        publish();
+        resolveListen();
+      } catch (error) {
+        currentState.localService = { status: "error" };
+        publish();
+        socketServer.close();
+        rejectListen(error);
+      }
+    });
   });
 }
 
