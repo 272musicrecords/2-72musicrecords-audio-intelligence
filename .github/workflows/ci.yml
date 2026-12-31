@@ -1,4 +1,4 @@
-name: C++ Core CI
+name: VST3 Core CI
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF
       - name: Build
         run: cmake --build build --parallel
       - name: Install JSON Schema validator
@@ -69,41 +69,36 @@ jobs:
           node --test tests/*.test.mjs
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
-      - name: Validate Audio Unit bundle
-        if: runner.os == 'macOS'
+      - name: Verify VST3 package
         run: |
-          plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
-          codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
-          test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
-      - name: Build macOS Audio Unit installer
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
-          ditto build/272MusicRecordsAudioIntelligence.component 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
-          sudo chown -R root:wheel build/pkgroot
-          pkgbuild --root build/pkgroot --scripts packaging/pkg-scripts --identifier com.272musicrecords.audio-intelligence.installer --version "0.1.0" --install-location / build/272MusicRecords-Audio-Intelligence.pkg
-          pkgutil --payload-files build/272MusicRecords-Audio-Intelligence.pkg | grep -F '272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit'
-      - name: Upload macOS Audio Unit installer
-        if: runner.os == 'macOS'
+          python3 - <<'PY'
+          from pathlib import Path
+          import tarfile
+
+          bundles = [
+              path for path in Path("build").rglob("272MusicRecordsAudioIntelligence.vst3")
+              if path.is_dir()
+          ]
+          if not bundles:
+              raise SystemExit("VST3 bundle was not created")
+          bundle = bundles[0]
+          binaries = [
+              path for path in bundle.rglob("*")
+              if path.is_file() and path.stat().st_size > 0
+          ]
+          if not binaries:
+              raise SystemExit(f"VST3 bundle is empty: {bundle}")
+          archive_path = Path("build/272MusicRecords-Audio-Intelligence-vst3.tar.gz")
+          with tarfile.open(archive_path, "w:gz") as archive:
+              archive.add(bundle, arcname=bundle.name)
+          print(f"Verified package: {bundle}")
+          print(f"Binary/resource files: {len(binaries)}")
+          print(f"Artifact archive: {archive_path}")
+          PY
+      - name: Upload VST3 plugin package
         uses: actions/upload-artifact@v4
         with:
-          name: aia-audio-unit-installer-macos-${{ runner.arch }}
-          path: build/272MusicRecords-Audio-Intelligence.pkg
-          if-no-files-found: error
-          retention-days: 7
-      - name: Upload macOS WAV analyzer
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: aia-audio-analyzer-macos-${{ runner.arch }}
-          path: build/aia_audio_analyze
-          if-no-files-found: error
-          retention-days: 7
-      - name: Upload native Audio Unit
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: aia-audio-unit-macos-${{ runner.arch }}
-          path: build/272MusicRecordsAudioIntelligence.component
+          name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.arch }}
+          path: build/272MusicRecords-Audio-Intelligence-vst3.tar.gz
           if-no-files-found: error
           retention-days: 7
