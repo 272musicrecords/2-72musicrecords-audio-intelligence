@@ -530,7 +530,7 @@ public:
                 if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample64{0.0});
             }
-            recordCapture(input, channelsToProcess, data.numSamples);
+            recordCapture(meters, channelsToProcess, data.numSamples);
         } else {
             return kResultFalse;
         }
