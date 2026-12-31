@@ -136,7 +136,7 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 - Show which specialist reviews completed, failed, timed out or were skipped.
 - If the account is ineligible, consent is declined, usage is exhausted or the network is unavailable, preserve the local DSP report and mark AI review as unavailable/incomplete.
 - Never silently fall back to a separately billed API.
-- AI failure must not crash Logic Pro, interrupt audio playback or alter source audio.
+- AI failure must not crash Studio One, interrupt audio playback or alter source audio.
 
 ## Release gates
 
@@ -144,7 +144,7 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 2. The stable host ID is generated once and reused; it contains no personal data.
 3. Credentials are stored in macOS-protected storage and are absent from UI, logs, presets and repository.
 4. Plan-usage permission is verified from the actual granted scopes; unsupported plan tiers are reported honestly.
-5. AU-to-companion IPC is authenticated and cannot be invoked by arbitrary local processes.
+5. future VST3-to-Companion IPC is authenticated and cannot be invoked by arbitrary local processes.
 6. Specialist outputs with fabricated or unsupported metrics are rejected.
 7. Prompt-injection tests cover retrieved manuals and web content.
 8. Cost/usage limits, bounded concurrency, timeout and retry behavior are tested.
@@ -155,6 +155,6 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 
 This remains the selected route for personal, local, noncommercial use only. In the current feature branch, the Companion contains the local Sign in with ChatGPT client, explicit plan-usage consent, model selection, a streaming Responses API provider callback, the 101-context orchestration runtime, evidence validation and a WAV-to-review UI action.
 
-The Audio Unit itself is **not yet connected to the Companion audio/review path**: it exposes read-only sample-peak/RMS parameters to the host but does not transmit the DAW audio buffer or start a review. The current Companion workflow imports a single WAV file locally and passes only measured evidence and limited technical metadata to the model. Multi-stem session ingestion, full DSP coverage, report persistence, AU-to-Companion IPC and the knowledge-approval UI remain incomplete.
+The VST3 plugin itself is **not yet connected to the Companion audio/review path**: it exposes read-only sample-peak/RMS parameters to the host but does not transmit the DAW audio buffer or start a review. The current Companion workflow imports a single WAV file locally and passes only measured evidence and limited technical metadata to the model. Multi-stem session ingestion, full DSP coverage, report persistence, AU-to-Companion IPC and the knowledge-approval UI remain incomplete.
 
-Do not describe the product as a finished Logic Pro analyzer or a complete 101-role sign-off until the macOS AU build, Companion runtime, all automated tests and real Logic Pro host validation have passed. The DevKit Noncommercial License must be respected: this route must not be used by or for a business, client service or commercial advantage.
+Do not describe the product as a finished Studio One analyzer or a complete 101-role sign-off until the VST3 build, Companion runtime, all automated tests and real Studio One host validation have passed. The DevKit Noncommercial License must be respected: this route must not be used by or for a business, client service or commercial advantage.
