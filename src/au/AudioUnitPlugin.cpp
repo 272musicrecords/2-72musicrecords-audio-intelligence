@@ -28,7 +28,7 @@ struct MeterParameter {
     CFStringRef name;
 };
 
-constexpr std::array<MeterParameter, 4> kMeterParameters{{
+const std::array<MeterParameter, 4> kMeterParameters{{
     {kChannel1Peak, CFSTR("Channel 1 Sample Peak")},
     {kChannel1Rms, CFSTR("Channel 1 RMS")},
     {kChannel2Peak, CFSTR("Channel 2 Sample Peak")},
