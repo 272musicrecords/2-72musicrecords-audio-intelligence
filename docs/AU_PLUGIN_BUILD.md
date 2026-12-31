@@ -49,14 +49,16 @@ The GitHub release workflow additionally creates a `.pkg` installer per
 architecture. It installs the component system-wide into:
 
 ```
-/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component
+~/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component
 ```
 
-This is the standard system-level Audio Units Components directory used by
-Logic Pro. The package installer requires macOS administrator authorization.
-Its post-install script validates the bundle metadata and code signature and
-sets ownership to `root:wheel`. Restart Logic Pro after installation so the
-host refreshes its Audio Unit list.
+The `.pkg` installer places the component in the currently logged-in user's
+Audio Units Components directory, which Logic Pro scans for user-installed
+plug-ins. The package asks for administrator authorization, then switches to
+the logged-in user for the final copy. It validates the bundle metadata and
+code signature before replacing an older copy; if activation fails, the
+previous copy is restored. Restart Logic Pro after installation so the host
+refreshes its Audio Unit list.
 
 The package is not Developer ID signed or notarized by this workflow unless
 the release environment is configured with the required Apple distribution

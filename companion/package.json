@@ -26,7 +26,7 @@
     "productName": "272MusicRecords Audio Intelligence",
     "asar": true,
     "directories": {
-      "output": "../dist"
+      "output": "../app-dist"
     },
     "files": [
       "main.mjs",

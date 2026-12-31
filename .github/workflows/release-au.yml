@@ -87,8 +87,8 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip
       - name: Prepare standard Audio Unit install location
         run: |
-          mkdir -p dist/pkgroot/Library/Audio/Plug-Ins/Components
-          ditto build/272MusicRecordsAudioIntelligence.component dist/pkgroot/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component
+          mkdir -p 'dist/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
+          ditto build/272MusicRecordsAudioIntelligence.component 'dist/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
           chown -R root:wheel dist/pkgroot
           chmod -R u+rwX,go+rX,go-w dist/pkgroot
       - name: Build macOS installer package
@@ -106,7 +106,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*.pkg
-            dist/*.dmg
+            app-dist/*.dmg
           if-no-files-found: error
           retention-days: 7
 
