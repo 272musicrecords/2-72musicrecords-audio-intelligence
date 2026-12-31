@@ -41,6 +41,13 @@ Implemented orchestration: 1 Chief Senior Audio Engineer, 10 department leads an
 ### 7. Report and UI
 Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include ChatGPT connection/permission status and a disconnect control.
 
+### 8. Agent Intelligence HQ
+The Companion is the persistent, user-supervised command center and remains usable when Studio One is closed. It provides direct and group conversations, bounded agent-to-agent task delegation, role-specific memories, research provenance, a skill workshop, agent lifecycle approvals, quality benchmarks and an immutable activity log.
+
+Each agent has its own versioned identity, instructions, memory scopes, approved knowledge, tested skills, tool allow-list, model policy and evaluation pack. This creates a specialized agent intelligence layer on top of a shared provider; it does not imply one separately trained foundation model per agent.
+
+Learning uses evidence-backed proposals, current-source verification, regression/reference-audio tests and user/maintainer approval. Agents can draft new skills, role changes or agent proposals in an isolated sandbox, but cannot activate them, escalate permissions, write to production or permanently remove another role without approval. Use the complete design and acceptance gates in [Agent Intelligence HQ](AGENT_INTELLIGENCE_ARCHITECTURE.md).
+
 ## Suggested implementation direction
 Use the shared C++ DSP core with a thin VST3 adapter built against the pinned Steinberg SDK. Keep host-specific behavior outside the DSP core and validate the first VST3 build in Studio One.
 
