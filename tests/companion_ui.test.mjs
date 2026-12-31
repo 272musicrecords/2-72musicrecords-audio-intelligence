@@ -187,7 +187,7 @@ test("renderer reports rejected LM Studio connection attempts and local socket f
     models: [], localService: { status: "error" },
   });
   assert.equal(harness.elements.get("local-pill").textContent, "Nicht verfügbar");
-  assert.equal(harness.elements.get("bridge-summary").textContent, "Lokaler Dienst nicht verfügbar");
+  assert.equal(harness.elements.get("bridge-summary").textContent, "Plugin-Dienst nicht verfügbar");
   assert.equal(harness.elements.get("bridge-dot").classList.contains("is-error"), true);
 });
 
