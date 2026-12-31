@@ -9,7 +9,7 @@ import {
 
 test("local AI endpoint accepts loopback only", () => {
   assert.equal(normalizeLocalAIBaseUrl(DEFAULT_BASE_URL), DEFAULT_BASE_URL);
-  assert.equal(normalizeLocalAIBaseUrl("http://localhost:1234"), DEFAULT_BASE_URL);
+  assert.equal(normalizeLocalAIBaseUrl("http://localhost:1234"), "http://localhost:1234/v1");
   assert.equal(normalizeLocalAIBaseUrl("http://[::1]:1234/v1"), "http://[::1]:1234/v1");
   assert.throws(() => normalizeLocalAIBaseUrl("https://127.0.0.1:1234/v1"), /localhost/);
   assert.throws(() => normalizeLocalAIBaseUrl("http://192.168.1.12:1234/v1"), /localhost/);
