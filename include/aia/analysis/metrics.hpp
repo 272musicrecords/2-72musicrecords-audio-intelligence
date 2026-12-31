@@ -20,5 +20,6 @@ struct SignalMetrics {
 // all input samples; the finite/non-finite counters make any exclusions explicit.
 // This does not calculate true peak, LUFS, clipping duration, or perceptual quality.
 [[nodiscard]] SignalMetrics measure_signal(std::span<const float> samples) noexcept;
+[[nodiscard]] SignalMetrics measure_signal(std::span<const double> samples) noexcept;
 
 } // namespace aia::analysis
