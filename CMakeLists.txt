@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 project(272MusicRecordsAudioIntelligence VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,7 +60,57 @@ if(AIA_BUILD_TESTS)
     endif()
 endif()
 
-option(AIA_BUILD_AU_PLUGIN "Build the native macOS Audio Unit effect" ${APPLE})
+option(AIA_BUILD_VST3_PLUGIN "Build the cross-platform VST3 analyzer for Studio One" ON)
+option(AIA_BUILD_AU_PLUGIN "Build the legacy macOS Audio Unit effect (not the current product target)" OFF)
+
+if(AIA_BUILD_VST3_PLUGIN)
+    include(FetchContent)
+
+    # Pin the official Steinberg SDK and its required submodules to immutable revisions.
+    # GUI, tutorials, docs and sample projects are not fetched for this headless first milestone.
+    set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+    set(SMTG_ENABLE_WAYLAND_SUPPORT OFF CACHE BOOL "" FORCE)
+    set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+    set(SMTG_CREATE_MODULE_INFO OFF CACHE BOOL "" FORCE)
+    set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        vst3sdk
+        GIT_REPOSITORY https://github.com/steinbergmedia/vst3sdk.git
+        GIT_TAG 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+        GIT_SUBMODULES base cmake pluginterfaces public.sdk
+        GIT_SUBMODULES_RECURSE TRUE
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(vst3sdk)
+
+    # The SDK is added as a subproject; load its target helpers in this project scope.
+    list(APPEND CMAKE_MODULE_PATH "${vst3sdk_SOURCE_DIR}/cmake/modules")
+    include(SMTG_VST3_SDK)
+    smtg_enable_vst3_sdk()
+
+    set(AIA_VST3_TARGET "272MusicRecordsAudioIntelligence")
+    smtg_add_vst3plugin(
+        ${AIA_VST3_TARGET}
+        src/vst3/AudioIntelligenceVST3.cpp
+    )
+    target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk)
+    target_compile_features(${AIA_VST3_TARGET} PRIVATE cxx_std_20)
+    target_compile_options(${AIA_VST3_TARGET} PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
+        $<$<CXX_COMPILER_ID:MSVC>:/W4>
+    )
+
+    if(APPLE)
+        smtg_target_set_bundle(
+            ${AIA_VST3_TARGET}
+            BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence"
+            COMPANY_NAME "272MusicRecords"
+        )
+    endif()
+endif()
 if(APPLE AND AIA_BUILD_AU_PLUGIN)
     include(FetchContent)
 
