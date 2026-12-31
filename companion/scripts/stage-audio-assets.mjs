@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -49,10 +49,12 @@ await mkdir(stageDirectory, { recursive: true });
 await cp(bundles[0], join(stageDirectory, bundleName), { recursive: true, errorOnExist: true });
 await cp(analyzerPath, join(stageDirectory, "aia_audio_analyze"));
 await mkdir(join(stageDirectory, "review"), { recursive: true });
-await cp(reviewRuntimePath, join(stageDirectory, "review", "aia_review_bridge"), {
+const stagedReviewRuntime = join(stageDirectory, "review", "aia_review_bridge");
+await cp(reviewRuntimePath, stagedReviewRuntime, {
   recursive: true,
   errorOnExist: true,
 });
+await chmod(join(stagedReviewRuntime, reviewExecutableName), 0o755);
 console.log("Companion-Ressourcen bereitgestellt:");
 console.log(" - " + bundleName);
 console.log(" - aia_audio_analyze");
