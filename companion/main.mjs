@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
 import { checkAndInstallPluginUpdate } from "./updater.mjs";
+import { buildEvidencePackage } from "./evidence-package.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -30,6 +31,7 @@ let descriptorPath;
 let activeReview;
 let reviewBusy = false;
 let audioImportBusy = false;
+let lastAudioReport;
 let quitting = false;
 let currentState = {
   session: { status: "disconnected", sharing: false },
@@ -41,6 +43,8 @@ let currentState = {
   localService: { status: "starting" },
   notice: "",
   updates: { status: "not_checked" },
+  importedAudio: null,
+  lastReview: null,
 };
 
 const userData = app.getPath("userData");
@@ -496,10 +500,49 @@ function installIpc() {
       if (selection.canceled || selection.filePaths.length !== 1) return { cancelled: true };
       const selectedPath = selection.filePaths[0];
       if (!/\.(?:wav|wave)$/i.test(selectedPath)) throw new Error("Bitte wähle eine WAV-Datei aus.");
-      return await analyzeWavLocally(selectedPath);
+      const report = await analyzeWavLocally(selectedPath);
+      lastAudioReport = report;
+      currentState.importedAudio = {
+        fileName: report.source.file_name,
+        sampleRateHz: report.source.sample_rate_hz,
+        channelCount: report.source.channel_count,
+        durationSeconds: report.source.duration_seconds,
+      };
+      currentState.lastReview = null;
+      publish();
+      return report;
     } finally {
       audioImportBusy = false;
     }
+  });
+  handle("run-review", async (role) => {
+    if (!lastAudioReport || !currentState.importedAudio) {
+      throw new Error("Bitte zuerst eine WAV-Datei lokal analysieren.");
+    }
+    if (currentState.accountBusy || audioImportBusy) {
+      throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
+    }
+    const evidencePackage = buildEvidencePackage(lastAudioReport, role);
+    const result = await runReview(evidencePackage);
+    const specialistReviews = Object.values(result.specialist_reviews ?? {});
+    const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
+    const summary = {
+      analysisId: result.analysis_id,
+      status: result.status,
+      totalReviewContexts: result.total_review_contexts,
+      completion: result.completion,
+      readiness: result.chief_result?.readiness ?? "insufficient_data",
+      chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
+      findingCount,
+      departments: Object.values(result.departments ?? {}).map((item) => ({
+        roleId: item.role_id,
+        executionStatus: item.execution_status,
+        reviewStatus: item.result?.status ?? "not_returned",
+      })),
+    };
+    currentState.lastReview = summary;
+    publish();
+    return summary;
   });
   const performSignIn = async (reconsent) => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
