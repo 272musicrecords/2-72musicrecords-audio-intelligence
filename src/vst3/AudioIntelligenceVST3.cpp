@@ -229,9 +229,13 @@ std::string descriptorFilePath() {
 bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
     const std::string path = descriptorFilePath();
     if (path.empty()) return false;
-    std::error_code error;
-    const auto fileStatus = std::filesystem::status(path, error);
-    if (error || !std::filesystem::is_regular_file(fileStatus)) return false;
+    struct stat descriptorStatus {};
+    if (::stat(path.c_str(), &descriptorStatus) != 0 ||
+        !S_ISREG(descriptorStatus.st_mode) ||
+        descriptorStatus.st_uid != ::getuid() ||
+        (descriptorStatus.st_mode & 077U) != 0U) {
+        return false;
+    }
     const auto size = std::filesystem::file_size(path, error);
     if (error || size == 0 || size > 4096) return false;
 
@@ -244,12 +248,22 @@ bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
 
     std::string socketPath = readJsonStringField(json, "socket_path");
     std::string token = readJsonStringField(json, "token");
+    const std::string socketPrefix = "/tmp/272mr-";
+    const std::size_t directoryEnd = socketPath.find('/', socketPrefix.size());
     if (!isHexToken(token) ||
-        socketPath.rfind("/tmp/272mr-", 0) != 0 ||
-        socketPath.find('/', 5) != std::string::npos ||
-        socketPath.size() >= sizeof(((sockaddr_un*)nullptr)->sun_path) ||
-        socketPath.size() < 18 ||
-        socketPath.substr(socketPath.size() - 5) != ".sock") {
+        socketPath.rfind(socketPrefix, 0) != 0 ||
+        directoryEnd == std::string::npos ||
+        socketPath.substr(directoryEnd) != "/bridge.sock" ||
+        socketPath.size() >= sizeof(((sockaddr_un*)nullptr)->sun_path)) {
+        return false;
+    }
+    const std::string privateDirectory = socketPath.substr(0, directoryEnd);
+    struct stat directoryStatus {};
+    if (::lstat(privateDirectory.c_str(), &directoryStatus) != 0 ||
+        !S_ISDIR(directoryStatus.st_mode) ||
+        S_ISLNK(directoryStatus.st_mode) ||
+        directoryStatus.st_uid != ::getuid() ||
+        (directoryStatus.st_mode & 077U) != 0U) {
         return false;
     }
     descriptor.socketPath = std::move(socketPath);
@@ -725,7 +739,7 @@ private:
             reviewState_.store(static_cast<int32>(ReviewState::completed), std::memory_order_release);
         } else if (status == "partial") {
             reviewState_.store(static_cast<int32>(ReviewState::partial), std::memory_order_release);
-        } else if (status == "failed") {
+        } else if (status == "failed" || status == "unavailable") {
             reviewState_.store(static_cast<int32>(ReviewState::failed), std::memory_order_release);
         }
     }
