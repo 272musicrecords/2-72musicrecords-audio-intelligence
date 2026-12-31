@@ -31,6 +31,7 @@ let socketPath;
 let descriptorPath;
 let activeReview;
 let reviewBusy = false;
+let pluginReviewStarting = false;
 let audioImportBusy = false;
 let lastAudioReport;
 let quitting = false;
@@ -182,11 +183,16 @@ async function handleSocketRequest(request, token) {
         sharing: currentState.session.sharing,
       },
       service: currentState.localService,
+      reviewBusy: reviewBusy || pluginReviewStarting,
+      lastReview: currentState.lastReview ? {
+        status: currentState.lastReview.status,
+        completion: currentState.lastReview.completion,
+      } : null,
     };
   }
   if (request.type === "review") {
     if (!request.evidence_package || typeof request.evidence_package !== "object") throw new Error("DSP-Belegpaket fehlt.");
-    return runReview(request.evidence_package);
+    return startPluginReview(request.evidence_package);
   }
   throw new Error("Nicht unterstützter lokaler Befehl.");
 }
@@ -390,6 +396,100 @@ async function runReview(evidencePackage) {
 }
 
 
+async function summarizeReviewResult(result) {
+  const specialistReviews = Object.values(result.specialist_reviews ?? {});
+  const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
+  const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
+  const roleCatalog = new Map();
+  roleCatalog.set(teamManifest.chief.role_id, {
+    title: teamManifest.chief.title,
+    roleType: teamManifest.chief.role_type,
+    department: "Chief",
+  });
+  for (const department of teamManifest.departments) {
+    roleCatalog.set(department.lead.role_id, {
+      title: department.lead.title,
+      roleType: department.lead.role_type,
+      department: department.name,
+    });
+    for (const specialist of department.specialists) {
+      roleCatalog.set(specialist.role_id, {
+        title: specialist.title,
+        roleType: specialist.role_type,
+        department: department.name,
+      });
+    }
+  }
+  const reviewRoles = (result.role_states ?? []).map((roleState) => {
+    const role = roleCatalog.get(roleState.role_id) ?? {};
+    return {
+      roleId: roleState.role_id,
+      title: role.title ?? roleState.role_id,
+      roleType: role.roleType ?? "unknown",
+      department: role.department ?? "Nicht zugeordnet",
+      status: roleState.status,
+      phase: roleState.phase,
+      missingInputs: roleState.missing_inputs ?? [],
+      reason: roleState.reason ?? "",
+    };
+  });
+  return {
+    analysisId: result.analysis_id,
+    status: result.status,
+    totalReviewContexts: result.total_review_contexts,
+    completion: result.completion,
+    readiness: result.chief_result?.readiness ?? "insufficient_data",
+    chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
+    findingCount,
+    reviewRoles,
+    departments: Object.values(result.departments ?? {}).map((item) => ({
+      roleId: item.role_id,
+      executionStatus: item.execution_status,
+      reviewStatus: item.result?.status ?? "not_returned",
+    })),
+  };
+}
+
+function startPluginReview(evidencePackage) {
+  if (pluginReviewStarting || reviewBusy || audioImportBusy || currentState.accountBusy) {
+    throw new Error("Es läuft bereits ein Vorgang im Companion.");
+  }
+  pluginReviewStarting = true;
+  currentState.reviewBusy = true;
+  currentState.notice = "VST3 hat eine 101-Rollen-Review angefordert.";
+  publish();
+  void runReview(evidencePackage)
+    .then(async (result) => {
+      currentState.lastReview = await summarizeReviewResult(result);
+      currentState.notice = result.status === "completed"
+        ? "Die 101-Rollen-Review wurde vollständig abgeschlossen."
+        : "Die Review ist unvollständig. Fehlende Eingaben und offene Rollen sind im Review-Team sichtbar.";
+    })
+    .catch((error) => {
+      currentState.notice = safeError(error);
+      currentState.lastReview = {
+        status: "failed",
+        totalReviewContexts: 101,
+        completion: { completed: 0, insufficient_input: 0, failed: 101, timed_out: 0, skipped: 0, total: 101 },
+        readiness: "insufficient_data",
+        chiefSummary: currentState.notice,
+        findingCount: 0,
+        reviewRoles: [],
+        departments: [],
+      };
+    })
+    .finally(() => {
+      pluginReviewStarting = false;
+      currentState.reviewBusy = false;
+      publish();
+    });
+  return {
+    accepted: true,
+    analysis_id: evidencePackage.analysis_id,
+    total_review_contexts: 101,
+  };
+}
+
 function validateAudioReport(report) {
   if (!report || typeof report !== "object" || Array.isArray(report) ||
       report.schema_version !== "1.0" || report.status !== "ok" ||
@@ -520,68 +620,18 @@ function installIpc() {
     if (!lastAudioReport || !currentState.importedAudio) {
       throw new Error("Bitte zuerst eine WAV-Datei lokal analysieren.");
     }
-    if (currentState.accountBusy || audioImportBusy) {
+    if (currentState.accountBusy || audioImportBusy || pluginReviewStarting) {
       throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
     }
     const evidencePackage = buildEvidencePackage(lastAudioReport, role);
     const result = await runReview(evidencePackage);
-    const specialistReviews = Object.values(result.specialist_reviews ?? {});
-    const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
-    const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
-    const roleCatalog = new Map();
-    roleCatalog.set(teamManifest.chief.role_id, {
-      title: teamManifest.chief.title,
-      roleType: teamManifest.chief.role_type,
-      department: "Chief",
-    });
-    for (const department of teamManifest.departments) {
-      roleCatalog.set(department.lead.role_id, {
-        title: department.lead.title,
-        roleType: department.lead.role_type,
-        department: department.name,
-      });
-      for (const specialist of department.specialists) {
-        roleCatalog.set(specialist.role_id, {
-          title: specialist.title,
-          roleType: specialist.role_type,
-          department: department.name,
-        });
-      }
-    }
-    const reviewRoles = (result.role_states ?? []).map((roleState) => {
-      const role = roleCatalog.get(roleState.role_id) ?? {};
-      return {
-        roleId: roleState.role_id,
-        title: role.title ?? roleState.role_id,
-        roleType: role.roleType ?? "unknown",
-        department: role.department ?? "Nicht zugeordnet",
-        status: roleState.status,
-        phase: roleState.phase,
-        missingInputs: roleState.missing_inputs ?? [],
-        reason: roleState.reason ?? "",
-      };
-    });
-    const summary = {
-      analysisId: result.analysis_id,
-      status: result.status,
-      totalReviewContexts: result.total_review_contexts,
-      completion: result.completion,
-      readiness: result.chief_result?.readiness ?? "insufficient_data",
-      chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
-      findingCount,
-      reviewRoles,
-      departments: Object.values(result.departments ?? {}).map((item) => ({
-        roleId: item.role_id,
-        executionStatus: item.execution_status,
-        reviewStatus: item.result?.status ?? "not_returned",
-      })),
-    };
+    const summary = await summarizeReviewResult(result);
     currentState.lastReview = summary;
     publish();
     return summary;
   });
   const performSignIn = async (reconsent) => {
-    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
+    if (currentState.accountBusy || reviewBusy || pluginReviewStarting) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;
     publish();
     try {
@@ -603,7 +653,7 @@ function installIpc() {
   handle("sign-in", () => performSignIn(false));
   handle("enable-plan-usage", () => performSignIn(true));
   handle("disconnect", async () => {
-    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
+    if (currentState.accountBusy || reviewBusy || pluginReviewStarting) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;
     publish();
     try {
