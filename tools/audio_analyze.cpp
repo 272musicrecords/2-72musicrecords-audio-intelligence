@@ -1,4 +1,5 @@
 #include "aia/analysis/metrics.hpp"
+#include "aia/analysis/stereo.hpp"
 #include "aia/audio/wav_reader.hpp"
 #include <filesystem>
 #include <iomanip>
@@ -76,9 +77,29 @@ int main(int argc, char** argv) {
                   << "    }" << (index + 1U == audio.channels.size() ? "\n" : ",\n");
     }
     std::cout << "  ],\n"
+              << "  \"stereo_metrics\": ";
+    if (audio.channels.size() == 2U) {
+        const auto stereo = aia::analysis::measure_stereo(audio.channels[0], audio.channels[1]);
+        std::cout << "{\n"
+                  << "    \"finite_pair_count\": " << stereo.finite_pair_count << ",\n"
+                  << "    \"non_finite_pair_count\": " << stereo.non_finite_pair_count << ",\n"
+                  << "    \"left_rms_dbfs\": " << stereo.left_rms_dbfs << ",\n"
+                  << "    \"right_rms_dbfs\": " << stereo.right_rms_dbfs << ",\n"
+                  << "    \"mid_rms_dbfs\": " << stereo.mid_rms_dbfs << ",\n"
+                  << "    \"side_rms_dbfs\": " << stereo.side_rms_dbfs << ",\n"
+                  << "    \"side_to_mid_db\": " << stereo.side_to_mid_db << ",\n"
+                  << "    \"side_to_mid_valid\": " << (stereo.side_to_mid_valid ? "true" : "false") << ",\n"
+                  << "    \"correlation\": " << stereo.correlation << ",\n"
+                  << "    \"correlation_valid\": " << (stereo.correlation_valid ? "true" : "false") << "\n"
+                  << "  }";
+    } else {
+        std::cout << "null";
+    }
+    std::cout << ",\n"
               << "  \"limitations\": [\n"
-              << "    \"Sample peak and unweighted sample RMS only.\",\n"
-              << "    \"No true-peak, LUFS, loudness range, phase, stereo width or mastering-readiness result.\",\n"
+              << "    \"Sample peak, unweighted sample RMS and basic stereo statistics only.\",\n"
+              << "    \"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\",\n"
+              << "    \"No true-peak, LUFS, loudness range or mastering-readiness result.\",\n"
               << "    \"No automatic downmixing; channel measurements are kept separate.\"\n"
               << "  ]\n"
               << "}\n";
