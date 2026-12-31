@@ -7,6 +7,9 @@ const buildDirectory = join(root, "build");
 const stageDirectory = join(buildDirectory, "companion-audio");
 const bundleName = "272MusicRecordsAudioIntelligence.vst3";
 const analyzerPath = join(buildDirectory, "aia_audio_analyze");
+const reviewRuntimePath = join(buildDirectory, "pyinstaller", "aia_review_bridge");
+const reviewExecutableName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
+const reviewExecutablePath = join(reviewRuntimePath, reviewExecutableName);
 
 async function findBundles(directory, matches = []) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -26,6 +29,11 @@ const analyzerStat = await stat(analyzerPath).catch(() => null);
 if (!analyzerStat?.isFile()) {
   throw new Error("Der lokale WAV-Analyzer fehlt. CMake-Build wurde nicht vollständig abgeschlossen.");
 }
+const reviewRuntimeStat = await stat(reviewRuntimePath).catch(() => null);
+const reviewExecutableStat = await stat(reviewExecutablePath).catch(() => null);
+if (!reviewRuntimeStat?.isDirectory() || !reviewExecutableStat?.isFile()) {
+  throw new Error("Die eigenständige 101-Rollen-Laufzeit fehlt. Bitte zuerst PyInstaller ausführen.");
+}
 const bundles = await findBundles(buildDirectory);
 if (bundles.length !== 1) {
   throw new Error("Es muss genau ein VST3-Bundle vorhanden sein; gefunden: " + bundles.length);
@@ -40,6 +48,12 @@ await rm(stageDirectory, { recursive: true, force: true });
 await mkdir(stageDirectory, { recursive: true });
 await cp(bundles[0], join(stageDirectory, bundleName), { recursive: true, errorOnExist: true });
 await cp(analyzerPath, join(stageDirectory, "aia_audio_analyze"));
-console.log("Companion-Audioressourcen bereitgestellt:");
+await mkdir(join(stageDirectory, "review"), { recursive: true });
+await cp(reviewRuntimePath, join(stageDirectory, "review", "aia_review_bridge"), {
+  recursive: true,
+  errorOnExist: true,
+});
+console.log("Companion-Ressourcen bereitgestellt:");
 console.log(" - " + bundleName);
 console.log(" - aia_audio_analyze");
+console.log(" - review/aia_review_bridge (gebündelte Python-Laufzeit)");
