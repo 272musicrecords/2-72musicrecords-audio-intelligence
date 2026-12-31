@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("aia", {
   getState: () => invoke("get-state"),
   checkPluginUpdates: () => invoke("check-plugin-updates"),
   importAudio: () => invoke("import-audio"),
+  runReview: (role) => invoke("run-review", role),
   signIn: () => invoke("sign-in"),
   enablePlanUsage: () => invoke("enable-plan-usage"),
   disconnect: () => invoke("disconnect"),
