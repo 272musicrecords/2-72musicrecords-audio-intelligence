@@ -64,11 +64,27 @@ jobs:
           node --check companion/renderer/renderer.js
           node --check companion/preview-server.mjs
           node --check companion/preview/mock-preload.js
+          node --check companion/updater.mjs
+          node --test tests/updater.test.mjs
+      - name: Validate Audio Unit bundle
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
+          codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
+          test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
       - name: Upload macOS WAV analyzer
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
           name: aia-audio-analyzer-macos-${{ runner.arch }}
           path: build/aia_audio_analyze
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload native Audio Unit
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-unit-macos-${{ runner.arch }}
+          path: build/272MusicRecordsAudioIntelligence.component
           if-no-files-found: error
           retention-days: 7
