@@ -30,7 +30,13 @@ jobs:
         with:
           node-version: "24"
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF
+        shell: bash
+        run: |
+          ARCH_FLAGS=()
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
       - name: Install JSON Schema validator
@@ -98,7 +104,7 @@ jobs:
       - name: Upload VST3 plugin package
         uses: actions/upload-artifact@v4
         with:
-          name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.arch }}
+          name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.os == 'macOS' && 'arm64' || runner.arch }}
           path: build/272MusicRecords-Audio-Intelligence-vst3.tar.gz
           if-no-files-found: error
           retention-days: 7
