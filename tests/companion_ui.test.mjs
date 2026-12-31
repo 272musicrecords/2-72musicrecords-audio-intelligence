@@ -214,3 +214,36 @@ test("WAV import enables the real 101-role review only with a permitted model an
   assert.equal(harness.elements.get("review-chief-summary").textContent, "Nur die vorhandene Evidenz wurde bewertet.");
   assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · Eingaben fehlen");
 });
+
+test("review dashboard renders individual states for all returned review contexts", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    session: { status: "connected", sharing: true },
+    models: [{ slug: "model-test", displayName: "Model Test" }],
+    selectedModel: "model-test",
+    importedAudio: { fileName: "local.wav", sampleRateHz: 48000, channelCount: 2, durationSeconds: 30 },
+    reviewBusy: false,
+    accountBusy: false,
+    localService: { status: "ready" },
+    lastReview: {
+      status: "partial",
+      totalReviewContexts: 101,
+      completion: { completed: 2, insufficient_input: 99, failed: 0, timed_out: 0, skipped: 0, total: 101 },
+      readiness: "insufficient_data",
+      chiefSummary: "Eingaben fehlen.",
+      findingCount: 0,
+      departments: [],
+      reviewRoles: [
+        { roleId: "SPEC-001", title: "Source-file integrity", department: "Signal integrity", status: "completed" },
+        { roleId: "SPEC-010", title: "Recording noise", department: "Vocal preparation", status: "insufficient_input" },
+      ],
+    },
+  });
+  const rows = harness.elements.get("review-role-list").children;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].children[0].children[0].textContent, "Source-file integrity");
+  assert.equal(rows[0].children[1].textContent, "Abgeschlossen");
+  assert.equal(rows[1].children[1].textContent, "Eingaben fehlen");
+  assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · 2 / 101 abgeschlossen");
+});
