@@ -1,14 +1,10 @@
 /*
  * 272MusicRecords Audio Intelligence — VST3 analyzer effect.
  *
- * First host-loadable milestone:
- * - transparent pass-through (input is never intentionally modified)
- * - sample peak and unweighted RMS on the first two channels
- * - read-only dBFS output parameters for the host
- *
- * The audio callback performs no allocation, locks, file access or network I/O.
- * Non-finite samples are passed through unchanged and excluded from metrics.
- * This is not a true-peak, LUFS, spectral or mastering-readiness analyzer.
+ * The real-time callback is deliberately limited to pass-through, local DSP
+ * accumulation, parameter changes and atomic state publication. All filesystem
+ * and Unix-domain-socket work runs on a dedicated worker thread.
+ * Only measured numeric evidence and opaque input IDs leave the plugin.
  */
 #include "aia/analysis/metrics.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
@@ -19,9 +15,31 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <sstream>
 #include <span>
+#include <string>
+#include <thread>
+#include <utility>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+#define AIA_HAS_UNIX_SOCKET 1
+#else
+#define AIA_HAS_UNIX_SOCKET 0
+#endif
 
 namespace {
 
@@ -32,6 +50,13 @@ constexpr ParamID kPeakLeftId = 1001;
 constexpr ParamID kRmsLeftId = 1002;
 constexpr ParamID kPeakRightId = 1003;
 constexpr ParamID kRmsRightId = 1004;
+constexpr ParamID kCompanionConnectedId = 1005;
+constexpr ParamID kReviewStateId = 1006;
+constexpr ParamID kReviewCompletedId = 1007;
+
+constexpr ParamID kRunReviewId = 2001;
+constexpr ParamID kResetCaptureId = 2002;
+constexpr ParamID kAudioRoleId = 2003;
 
 constexpr double kMeterFloorDbfs = -120.0;
 constexpr double kMeterCeilingDbfs = 24.0;
@@ -40,9 +65,32 @@ constexpr double kMeterRangeDb = kMeterCeilingDbfs - kMeterFloorDbfs;
 const FUID kProcessorClassId(0x272A1A01, 0x272A1A02, 0x272A1A03, 0x272A1A04);
 const FUID kControllerClassId(0x272B1B01, 0x272B1B02, 0x272B1B03, 0x272B1B04);
 
+enum class ReviewState : int32 {
+    idle = 0,
+    running = 1,
+    partial = 2,
+    completed = 3,
+    failed = 4,
+};
+
 struct ChannelMeter {
     double peakDbfs{kMeterFloorDbfs};
     double rmsDbfs{kMeterFloorDbfs};
+};
+
+struct CaptureSnapshot {
+    std::uint64_t frames{0};
+    std::uint32_t channels{0};
+    double sampleRate{0.0};
+    std::array<double, 2> peakLinear{};
+    std::array<double, 2> sumSquares{};
+    std::array<std::uint64_t, 2> finiteSamples{};
+    std::array<std::uint64_t, 2> nonFiniteSamples{};
+};
+
+struct BridgeDescriptor {
+    std::string socketPath;
+    std::string token;
 };
 
 template <typename Sample>
@@ -63,13 +111,203 @@ ChannelMeter copyAndMeasureChannel(
     return {metrics.sample_peak_dbfs, metrics.rms_dbfs};
 }
 
-ParamValue dbfsToNormalized(double dbfs) noexcept {
+double dbfsToNormalized(double dbfs) noexcept {
     if (!std::isfinite(dbfs)) {
         return 0.0;
     }
     const double bounded = std::clamp(dbfs, kMeterFloorDbfs, kMeterCeilingDbfs);
     return (bounded - kMeterFloorDbfs) / kMeterRangeDb;
 }
+
+bool isHexToken(const std::string& value) {
+    return value.size() == 64 &&
+        std::all_of(value.begin(), value.end(), [](unsigned char ch) {
+            return (ch >= '0' && ch <= '9') ||
+                (ch >= 'a' && ch <= 'f') ||
+                (ch >= 'A' && ch <= 'F');
+        });
+}
+
+std::string readJsonStringField(
+    const std::string& json,
+    const std::string& key,
+    std::size_t from = 0) {
+    const std::string marker = "\"" + key + "\"";
+    const std::size_t keyAt = json.find(marker, from);
+    if (keyAt == std::string::npos) return {};
+    const std::size_t colon = json.find(':', keyAt + marker.size());
+    if (colon == std::string::npos) return {};
+    const std::size_t quote = json.find('"', colon + 1);
+    if (quote == std::string::npos) return {};
+
+    std::string result;
+    result.reserve(128);
+    bool escaped = false;
+    for (std::size_t index = quote + 1; index < json.size(); ++index) {
+        const char ch = json[index];
+        if (escaped) {
+            switch (ch) {
+            case '"': result.push_back('"'); break;
+            case '\\': result.push_back('\\'); break;
+            case '/': result.push_back('/'); break;
+            case 'b': result.push_back('\b'); break;
+            case 'f': result.push_back('\f'); break;
+            case 'n': result.push_back('\n'); break;
+            case 'r': result.push_back('\r'); break;
+            case 't': result.push_back('\t'); break;
+            default: return {};
+            }
+            escaped = false;
+        } else if (ch == '\\') {
+            escaped = true;
+        } else if (ch == '"') {
+            return result;
+        } else {
+            result.push_back(ch);
+        }
+        if (result.size() > 4096) return {};
+    }
+    return {};
+}
+
+bool readJsonBoolField(
+    const std::string& json,
+    const std::string& key,
+    bool fallback = false,
+    std::size_t from = 0) {
+    const std::string marker = "\"" + key + "\"";
+    const std::size_t keyAt = json.find(marker, from);
+    if (keyAt == std::string::npos) return fallback;
+    const std::size_t colon = json.find(':', keyAt + marker.size());
+    if (colon == std::string::npos) return fallback;
+    const std::size_t valueAt = json.find_first_not_of(" \t\r\n", colon + 1);
+    if (valueAt == std::string::npos) return fallback;
+    if (json.compare(valueAt, 4, "true") == 0) return true;
+    if (json.compare(valueAt, 5, "false") == 0) return false;
+    return fallback;
+}
+
+std::uint32_t readJsonUnsignedField(
+    const std::string& json,
+    const std::string& key,
+    std::uint32_t fallback,
+    std::size_t from = 0) {
+    const std::string marker = "\"" + key + "\"";
+    const std::size_t keyAt = json.find(marker, from);
+    if (keyAt == std::string::npos) return fallback;
+    const std::size_t colon = json.find(':', keyAt + marker.size());
+    if (colon == std::string::npos) return fallback;
+    const std::size_t valueAt = json.find_first_not_of(" \t\r\n", colon + 1);
+    if (valueAt == std::string::npos || json[valueAt] < '0' || json[valueAt] > '9') return fallback;
+    std::uint64_t value = 0;
+    for (std::size_t index = valueAt; index < json.size() && json[index] >= '0' && json[index] <= '9'; ++index) {
+        value = value * 10U + static_cast<unsigned int>(json[index] - '0');
+        if (value > 101U) return fallback;
+    }
+    return static_cast<std::uint32_t>(value);
+}
+
+#if AIA_HAS_UNIX_SOCKET
+std::string descriptorFilePath() {
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || *home == '\0') return {};
+    return std::string(home) +
+        "/Library/Application Support/272MusicRecords Audio Intelligence/bridge.json";
+}
+
+bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
+    const std::string path = descriptorFilePath();
+    if (path.empty()) return false;
+    std::error_code error;
+    const auto fileStatus = std::filesystem::status(path, error);
+    if (error || !std::filesystem::is_regular_file(fileStatus)) return false;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size == 0 || size > 4096) return false;
+
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    const std::string json(
+        (std::istreambuf_iterator<char>(input)),
+        std::istreambuf_iterator<char>());
+    if (json.size() > 4096) return false;
+
+    std::string socketPath = readJsonStringField(json, "socket_path");
+    std::string token = readJsonStringField(json, "token");
+    if (!isHexToken(token) ||
+        socketPath.rfind("/tmp/272mr-", 0) != 0 ||
+        socketPath.find('/', 5) != std::string::npos ||
+        socketPath.size() >= sizeof(sockaddr_un::sun_path) ||
+        socketPath.size() < 18 ||
+        socketPath.substr(socketPath.size() - 5) != ".sock") {
+        return false;
+    }
+    descriptor.socketPath = std::move(socketPath);
+    descriptor.token = std::move(token);
+    return true;
+}
+
+bool socketExchange(
+    const BridgeDescriptor& descriptor,
+    const std::string& request,
+    std::string& response) {
+    if (descriptor.socketPath.size() >= sizeof(sockaddr_un::sun_path) ||
+        request.size() > 6U * 1024U * 1024U) {
+        return false;
+    }
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return false;
+
+    timeval timeout{};
+    timeout.tv_sec = 2;
+    timeout.tv_usec = 0;
+    (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    (void)::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+#ifdef SO_NOSIGPIPE
+    int noSigPipe = 1;
+    (void)::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
+#endif
+
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path, descriptor.socketPath.c_str(), descriptor.socketPath.size() + 1);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        ::close(fd);
+        return false;
+    }
+
+    std::string line = request;
+    line.push_back('\n');
+    std::size_t sent = 0;
+    while (sent < line.size()) {
+        const ssize_t count = ::send(fd, line.data() + sent, line.size() - sent, 0);
+        if (count <= 0) {
+            ::close(fd);
+            return false;
+        }
+        sent += static_cast<std::size_t>(count);
+    }
+
+    response.clear();
+    response.reserve(1024);
+    std::array<char, 4096> buffer{};
+    bool complete = false;
+    while (response.size() < 65536) {
+        const ssize_t count = ::recv(fd, buffer.data(), buffer.size(), 0);
+        if (count <= 0) break;
+        for (ssize_t index = 0; index < count; ++index) {
+            if (buffer[static_cast<std::size_t>(index)] == '\n') {
+                complete = true;
+                break;
+            }
+            response.push_back(buffer[static_cast<std::size_t>(index)]);
+            if (response.size() >= 65536) break;
+        }
+        if (complete) break;
+    }
+    ::close(fd);
+    return complete && response.find("\"ok\":true") != std::string::npos;
+}
+#endif
 
 class AudioIntelligenceController final : public EditController {
 public:
@@ -79,29 +317,55 @@ public:
 
     tresult PLUGIN_API initialize(FUnknown* context) SMTG_OVERRIDE {
         const tresult result = EditController::initialize(context);
-        if (result != kResultOk) {
-            return result;
-        }
+        if (result != kResultOk) return result;
 
         const auto addMeter = [this](
             const TChar* title,
-            ParamID id) -> bool {
+            ParamID id,
+            double minimum,
+            double maximum,
+            const TChar* unit) -> bool {
             auto* parameter = new RangeParameter(
                 title,
                 id,
-                STR16("dBFS"),
-                kMeterFloorDbfs,
-                kMeterCeilingDbfs,
-                kMeterFloorDbfs,
+                unit,
+                minimum,
+                maximum,
+                minimum,
                 kStepCountContinuous,
                 ParameterInfo::kIsReadOnly);
             return parameters.addParameter(parameter) != nullptr;
         };
+        const auto addControl = [this](
+            const TChar* title,
+            ParamID id,
+            double minimum,
+            double maximum,
+            double initial,
+            const TChar* unit,
+            int32 steps) -> bool {
+            auto* parameter = new RangeParameter(
+                title,
+                id,
+                unit,
+                minimum,
+                maximum,
+                initial,
+                steps,
+                ParameterInfo::kCanAutomate);
+            return parameters.addParameter(parameter) != nullptr;
+        };
 
-        if (!addMeter(STR16("Sample Peak Left"), kPeakLeftId) ||
-            !addMeter(STR16("RMS Left"), kRmsLeftId) ||
-            !addMeter(STR16("Sample Peak Right"), kPeakRightId) ||
-            !addMeter(STR16("RMS Right"), kRmsRightId)) {
+        if (!addMeter(STR16("Sample Peak Left"), kPeakLeftId, kMeterFloorDbfs, kMeterCeilingDbfs, STR16("dBFS")) ||
+            !addMeter(STR16("RMS Left"), kRmsLeftId, kMeterFloorDbfs, kMeterCeilingDbfs, STR16("dBFS")) ||
+            !addMeter(STR16("Sample Peak Right"), kPeakRightId, kMeterFloorDbfs, kMeterCeilingDbfs, STR16("dBFS")) ||
+            !addMeter(STR16("RMS Right"), kRmsRightId, kMeterFloorDbfs, kMeterCeilingDbfs, STR16("dBFS")) ||
+            !addMeter(STR16("Companion Connected"), kCompanionConnectedId, 0.0, 1.0, STR16("state")) ||
+            !addMeter(STR16("101 Review State"), kReviewStateId, 0.0, 4.0, STR16("state")) ||
+            !addMeter(STR16("Review Contexts Completed"), kReviewCompletedId, 0.0, 101.0, STR16("contexts")) ||
+            !addControl(STR16("Start 101-role review"), kRunReviewId, 0.0, 1.0, 0.0, STR16("trigger"), 1) ||
+            !addControl(STR16("Reset captured audio"), kResetCaptureId, 0.0, 1.0, 0.0, STR16("trigger"), 1) ||
+            !addControl(STR16("Audio role"), kAudioRoleId, 0.0, 3.0, 0.0, STR16("role"), 3)) {
             return kResultFalse;
         }
         return kResultOk;
@@ -114,19 +378,40 @@ public:
         setControllerClass(kControllerClassId);
     }
 
+    ~AudioIntelligenceProcessor() SMTG_OVERRIDE {
+        stopWorker();
+    }
+
     static FUnknown* createInstance(void*) {
         return static_cast<IAudioProcessor*>(new AudioIntelligenceProcessor());
     }
 
     tresult PLUGIN_API initialize(FUnknown* context) SMTG_OVERRIDE {
         const tresult result = AudioEffect::initialize(context);
-        if (result != kResultOk) {
-            return result;
-        }
+        if (result != kResultOk) return result;
 
         addAudioInput(STR16("Main Input"), SpeakerArr::kStereo);
         addAudioOutput(STR16("Main Output"), SpeakerArr::kStereo);
+        try {
+            stopping_.store(false, std::memory_order_release);
+            worker_ = std::thread([this]() { workerLoop(); });
+        } catch (...) {
+            return kResultFalse;
+        }
         return kResultOk;
+    }
+
+    tresult PLUGIN_API terminate() SMTG_OVERRIDE {
+        stopWorker();
+        return AudioEffect::terminate();
+    }
+
+    tresult PLUGIN_API setupProcessing(ProcessSetup& setup) SMTG_OVERRIDE {
+        const tresult result = AudioEffect::setupProcessing(setup);
+        if (result == kResultOk && std::isfinite(setup.sampleRate) && setup.sampleRate > 0.0) {
+            sampleRate_.store(setup.sampleRate, std::memory_order_release);
+        }
+        return result;
     }
 
     tresult PLUGIN_API setBusArrangements(
@@ -157,69 +442,55 @@ public:
     }
 
     tresult PLUGIN_API process(ProcessData& data) SMTG_OVERRIDE {
+        handleInputParameters(data.inputParameterChanges);
         if (data.numInputs < 1 || data.numOutputs < 1 ||
             data.inputs == nullptr || data.outputs == nullptr ||
             data.numSamples <= 0) {
+            publishMeters(data.outputParameterChanges, {});
             return kResultOk;
         }
 
         const int32 channelsToProcess = std::min(
             data.inputs[0].numChannels,
             data.outputs[0].numChannels);
-        if (channelsToProcess <= 0) {
-            return kResultOk;
-        }
+        if (channelsToProcess <= 0) return kResultOk;
 
         std::array<ChannelMeter, 2> meters{};
 
         if (data.symbolicSampleSize == kSample32) {
             auto** input = data.inputs[0].channelBuffers32;
             auto** output = data.outputs[0].channelBuffers32;
-            if (input == nullptr || output == nullptr) {
-                return kResultFalse;
-            }
+            if (input == nullptr || output == nullptr) return kResultFalse;
             for (int32 channel = 0; channel < channelsToProcess; ++channel) {
-                if (input[channel] == nullptr || output[channel] == nullptr) {
-                    return kResultFalse;
-                }
+                if (input[channel] == nullptr || output[channel] == nullptr) return kResultFalse;
                 const ChannelMeter meter = copyAndMeasureChannel(
                     input[channel], output[channel], data.numSamples);
                 if (channel < static_cast<int32>(meters.size())) {
                     meters[static_cast<std::size_t>(channel)] = meter;
                 }
             }
-            for (int32 channel = channelsToProcess;
-                 channel < data.outputs[0].numChannels;
-                 ++channel) {
-                if (output[channel] == nullptr) {
-                    return kResultFalse;
-                }
+            for (int32 channel = channelsToProcess; channel < data.outputs[0].numChannels; ++channel) {
+                if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample32{0});
             }
+            recordCapture(input, channelsToProcess, data.numSamples);
         } else if (data.symbolicSampleSize == kSample64) {
             auto** input = data.inputs[0].channelBuffers64;
             auto** output = data.outputs[0].channelBuffers64;
-            if (input == nullptr || output == nullptr) {
-                return kResultFalse;
-            }
+            if (input == nullptr || output == nullptr) return kResultFalse;
             for (int32 channel = 0; channel < channelsToProcess; ++channel) {
-                if (input[channel] == nullptr || output[channel] == nullptr) {
-                    return kResultFalse;
-                }
+                if (input[channel] == nullptr || output[channel] == nullptr) return kResultFalse;
                 const ChannelMeter meter = copyAndMeasureChannel(
                     input[channel], output[channel], data.numSamples);
                 if (channel < static_cast<int32>(meters.size())) {
                     meters[static_cast<std::size_t>(channel)] = meter;
                 }
             }
-            for (int32 channel = channelsToProcess;
-                 channel < data.outputs[0].numChannels;
-                 ++channel) {
-                if (output[channel] == nullptr) {
-                    return kResultFalse;
-                }
+            for (int32 channel = channelsToProcess; channel < data.outputs[0].numChannels; ++channel) {
+                if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample64{0.0});
             }
+            recordCapture(input, channelsToProcess, data.numSamples);
         } else {
             return kResultFalse;
         }
@@ -230,20 +501,301 @@ public:
     }
 
 private:
-    static void publishMeters(
-        IParameterChanges* changes,
-        const std::array<ChannelMeter, 2>& meters) noexcept {
-        if (changes == nullptr) {
-            return;
+    void stopWorker() noexcept {
+        stopping_.store(true, std::memory_order_release);
+        if (worker_.joinable()) worker_.join();
+    }
+
+    void handleInputParameters(IParameterChanges* changes) noexcept {
+        if (changes == nullptr) return;
+        for (int32 index = 0; index < changes->getParameterCount(); ++index) {
+            IParamValueQueue* queue = changes->getParameterData(index);
+            if (queue == nullptr || queue->getPointCount() <= 0) continue;
+            ParamValue value = 0.0;
+            int32 sampleOffset = 0;
+            if (queue->getPoint(queue->getPointCount() - 1, sampleOffset, value) != kResultOk) continue;
+
+            const bool active = value >= 0.5;
+            switch (queue->getParameterId()) {
+            case kRunReviewId:
+                if (active && !reviewTriggerWasActive_) {
+                    reviewRequested_.store(true, std::memory_order_release);
+                }
+                reviewTriggerWasActive_ = active;
+                break;
+            case kResetCaptureId:
+                if (active && !resetTriggerWasActive_) {
+                    resetRequested_.store(true, std::memory_order_release);
+                }
+                resetTriggerWasActive_ = active;
+                break;
+            case kAudioRoleId: {
+                const double bounded = std::clamp(value, 0.0, 1.0);
+                roleIndex_.store(static_cast<int32>(std::lround(bounded * 3.0)), std::memory_order_release);
+                break;
+            }
+            default:
+                break;
+            }
+        }
+    }
+
+    template <typename Sample>
+    void recordCapture(
+        Sample* const* channels,
+        int32 channelCount,
+        int32 numSamples) noexcept {
+        if (channels == nullptr || channelCount <= 0 || numSamples <= 0) return;
+        captureSequence_.fetch_add(1, std::memory_order_acq_rel);
+
+        if (resetRequested_.exchange(false, std::memory_order_acq_rel)) {
+            capturedFrames_.store(0, std::memory_order_relaxed);
+            capturedChannels_.store(0, std::memory_order_relaxed);
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                peakLinear_[channel].store(0.0, std::memory_order_relaxed);
+                sumSquares_[channel].store(0.0, std::memory_order_relaxed);
+                finiteSamples_[channel].store(0, std::memory_order_relaxed);
+                nonFiniteSamples_[channel].store(0, std::memory_order_relaxed);
+            }
         }
 
-        constexpr std::array<ParamID, 4> parameterIds{
-            kPeakLeftId, kRmsLeftId, kPeakRightId, kRmsRightId};
-        const std::array<ParamValue, 4> values{
+        const int32 boundedChannels = std::min<int32>(channelCount, 2);
+        capturedChannels_.store(static_cast<std::uint32_t>(boundedChannels), std::memory_order_relaxed);
+        capturedFrames_.fetch_add(static_cast<std::uint64_t>(numSamples), std::memory_order_relaxed);
+        for (int32 channel = 0; channel < boundedChannels; ++channel) {
+            const Sample* samples = channels[channel];
+            double blockPeak = 0.0;
+            double blockSquares = 0.0;
+            std::uint64_t finiteCount = 0;
+            std::uint64_t nonFiniteCount = 0;
+            for (int32 index = 0; index < numSamples; ++index) {
+                const double value = static_cast<double>(samples[index]);
+                if (!std::isfinite(value)) {
+                    ++nonFiniteCount;
+                    continue;
+                }
+                ++finiteCount;
+                const double magnitude = std::abs(value);
+                blockPeak = std::max(blockPeak, magnitude);
+                const double safeMagnitude = std::min(magnitude, 1.0e150);
+                const double square = safeMagnitude * safeMagnitude;
+                if (std::isfinite(blockSquares + square)) {
+                    blockSquares += square;
+                } else {
+                    blockSquares = std::numeric_limits<double>::max();
+                }
+            }
+
+            double observedPeak = peakLinear_[static_cast<std::size_t>(channel)].load(std::memory_order_relaxed);
+            while (blockPeak > observedPeak &&
+                   !peakLinear_[static_cast<std::size_t>(channel)].compare_exchange_weak(
+                       observedPeak, blockPeak, std::memory_order_relaxed)) {
+            }
+            sumSquares_[static_cast<std::size_t>(channel)].fetch_add(blockSquares, std::memory_order_relaxed);
+            finiteSamples_[static_cast<std::size_t>(channel)].fetch_add(finiteCount, std::memory_order_relaxed);
+            nonFiniteSamples_[static_cast<std::size_t>(channel)].fetch_add(nonFiniteCount, std::memory_order_relaxed);
+        }
+        captureSequence_.fetch_add(1, std::memory_order_release);
+    }
+
+    CaptureSnapshot captureSnapshot() const noexcept {
+        CaptureSnapshot snapshot{};
+        for (;;) {
+            const std::uint64_t before = captureSequence_.load(std::memory_order_acquire);
+            if ((before & 1U) != 0U) continue;
+            snapshot.frames = capturedFrames_.load(std::memory_order_relaxed);
+            snapshot.channels = capturedChannels_.load(std::memory_order_relaxed);
+            snapshot.sampleRate = sampleRate_.load(std::memory_order_relaxed);
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                snapshot.peakLinear[channel] = peakLinear_[channel].load(std::memory_order_relaxed);
+                snapshot.sumSquares[channel] = sumSquares_[channel].load(std::memory_order_relaxed);
+                snapshot.finiteSamples[channel] = finiteSamples_[channel].load(std::memory_order_relaxed);
+                snapshot.nonFiniteSamples[channel] = nonFiniteSamples_[channel].load(std::memory_order_relaxed);
+            }
+            const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
+            if (before == after && (after & 1U) == 0U) return snapshot;
+        }
+    }
+
+#if AIA_HAS_UNIX_SOCKET
+    static std::string makeRequestId(std::uint64_t sequence) {
+        return "vst3-" + std::to_string(sequence);
+    }
+
+    static std::string statusRequest(const BridgeDescriptor& descriptor, std::uint64_t sequence) {
+        return "{\"id\":\"" + makeRequestId(sequence) + "\",\"token\":\"" +
+            descriptor.token + "\",\"type\":\"status\"}";
+    }
+
+    std::string buildEvidencePackage(const CaptureSnapshot& snapshot, std::uint64_t sequence) const {
+        const int32 selectedRole = std::clamp(roleIndex_.load(std::memory_order_acquire), 0, 3);
+        constexpr std::array<const char*, 4> roles{
+            "full_mix", "vocal_stem", "beat_stem", "instrument_stem"};
+        const std::string inputId = "vst3-input-001";
+        const std::string method = "272MusicRecords VST3 live capture; finite samples; sample_peak_rms";
+        const std::string limitations = "[\"Live VST3 capture; no offline stem alignment was supplied.\"]";
+
+        std::ostringstream json;
+        json << std::setprecision(17);
+        json << "{\"schema_version\":\"1.0.0\""
+             << ",\"analysis_id\":\"" << makeRequestId(sequence) << "\""
+             << ",\"engine\":{\"name\":\"272MusicRecords Audio Intelligence DSP Core\",\"version\":\"0.1.0\"}"
+             << ",\"audio_inputs\":[{\"input_id\":\"" << inputId << "\""
+             << ",\"role\":\"" << roles[static_cast<std::size_t>(selectedRole)] << "\""
+             << ",\"sample_rate_hz\":" << static_cast<std::uint64_t>(snapshot.sampleRate)
+             << ",\"channels\":" << snapshot.channels
+             << ",\"duration_seconds\":" << (static_cast<double>(snapshot.frames) / snapshot.sampleRate)
+             << ",\"sample_count\":" << snapshot.frames << "}]"
+             << ",\"available_inputs\":[\"" << roles[static_cast<std::size_t>(selectedRole)] << "\"]"
+             << ",\"alignment\":{\"status\":\"not_applicable\",\"limitations\":" << limitations << "}"
+             << ",\"evidence_items\":[";
+        bool first = true;
+        const auto appendMetric = [&json, &first, &inputId, &method](
+            const std::string& evidenceId,
+            const char* domain,
+            const char* metric,
+            double value,
+            const char* unit,
+            bool valid,
+            const char* limitation) {
+            if (!first) json << ',';
+            first = false;
+            json << "{\"evidence_id\":\"" << evidenceId << "\""
+                 << ",\"domain\":\"" << domain << "\""
+                 << ",\"metric\":\"" << metric << "\""
+                 << ",\"evidence_type\":\"measured\""
+                 << ",\"method\":\"" << method << "\""
+                 << ",\"input_id\":\"" << inputId << "\""
+                 << ",\"valid\":" << (valid ? "true" : "false")
+                 << ",\"limitations\":[\"" << limitation << "\"]";
+            if (valid) json << ",\"value\":" << value << ",\"unit\":\"" << unit << "\"";
+            json << '}';
+        };
+
+        appendMetric("E-SOURCE-SAMPLE-RATE", "sample_rate", "sample_rate_hz",
+            snapshot.sampleRate, "Hz", snapshot.sampleRate > 0.0, "Sample rate reported by the host processing setup.");
+        appendMetric("E-SOURCE-CHANNEL-COUNT", "channel_layout", "channel_count",
+            static_cast<double>(snapshot.channels), "channels", snapshot.channels > 0, "Host bus channel count; no speaker routing inference.");
+        for (std::uint32_t channel = 0; channel < snapshot.channels && channel < 2; ++channel) {
+            const std::size_t index = static_cast<std::size_t>(channel);
+            const bool hasFinite = snapshot.finiteSamples[index] > 0;
+            const double peakDbfs = snapshot.peakLinear[index] > 0.0
+                ? 20.0 * std::log10(snapshot.peakLinear[index])
+                : kMeterFloorDbfs;
+            const double rmsLinear = hasFinite
+                ? std::sqrt(snapshot.sumSquares[index] / static_cast<double>(snapshot.finiteSamples[index]))
+                : 0.0;
+            const double rmsDbfs = rmsLinear > 0.0 ? 20.0 * std::log10(rmsLinear) : kMeterFloorDbfs;
+            const std::string suffix = std::to_string(channel + 1);
+            appendMetric("E-CH" + suffix + "-SAMPLE-PEAK", "sample_peak", "sample_peak_dbfs",
+                peakDbfs, "dBFS", hasFinite, "Sample peak is not oversampled true peak or inter-sample peak.");
+            appendMetric("E-CH" + suffix + "-RMS", "rms", "unweighted_sample_rms_dbfs",
+                rmsDbfs, "dBFS", hasFinite, "Unweighted sample RMS is not LUFS or a loudness-range measurement.");
+            appendMetric("E-CH" + suffix + "-NON-FINITE", "input_integrity", "non_finite_sample_count",
+                static_cast<double>(snapshot.nonFiniteSamples[index]), "samples", true,
+                "Non-finite floating-point samples are counted and excluded from RMS.");
+        }
+        json << "]}";
+        return json.str();
+    }
+
+    void updateStatusFromResponse(const std::string& response) noexcept {
+        const bool busy = readJsonBoolField(response, "reviewBusy", false);
+        if (busy) {
+            reviewState_.store(static_cast<int32>(ReviewState::running), std::memory_order_release);
+            return;
+        }
+        const std::size_t lastReviewAt = response.find("\"lastReview\"");
+        if (lastReviewAt == std::string::npos) return;
+        const std::string status = readJsonStringField(response, "status", lastReviewAt);
+        const std::uint32_t completed = readJsonUnsignedField(response, "completed", 0, lastReviewAt);
+        reviewCompleted_.store(std::min<std::uint32_t>(completed, 101U), std::memory_order_release);
+        if (status == "completed") {
+            reviewState_.store(static_cast<int32>(ReviewState::completed), std::memory_order_release);
+        } else if (status == "partial") {
+            reviewState_.store(static_cast<int32>(ReviewState::partial), std::memory_order_release);
+        } else if (status == "failed") {
+            reviewState_.store(static_cast<int32>(ReviewState::failed), std::memory_order_release);
+        }
+    }
+
+    void workerLoop() noexcept {
+        std::uint64_t requestSequence = 0;
+        while (!stopping_.load(std::memory_order_acquire)) {
+            try {
+                BridgeDescriptor descriptor;
+                if (loadBridgeDescriptor(descriptor)) {
+                    std::string response;
+                    const std::string statusRequestJson = statusRequest(descriptor, ++requestSequence);
+                    if (socketExchange(descriptor, statusRequestJson, response)) {
+                        companionConnected_.store(true, std::memory_order_release);
+                        updateStatusFromResponse(response);
+
+                        if (reviewRequested_.load(std::memory_order_acquire)) {
+                            const CaptureSnapshot snapshot = captureSnapshot();
+                            if (snapshot.frames == 0 || snapshot.channels == 0 ||
+                                !std::isfinite(snapshot.sampleRate) || snapshot.sampleRate <= 0.0) {
+                                reviewRequested_.store(false, std::memory_order_release);
+                                reviewState_.store(static_cast<int32>(ReviewState::failed), std::memory_order_release);
+                            } else {
+                                const std::string evidence = buildEvidencePackage(snapshot, ++requestSequence);
+                                const std::string reviewJson =
+                                    "{\"id\":\"" + makeRequestId(requestSequence) +
+                                    "\",\"token\":\"" + descriptor.token +
+                                    "\",\"type\":\"review\",\"evidence_package\":" + evidence + "}";
+                                std::string accepted;
+                                if (socketExchange(descriptor, reviewJson, accepted)) {
+                                    if (readJsonBoolField(accepted, "accepted", false)) {
+                                        reviewRequested_.store(false, std::memory_order_release);
+                                        reviewCompleted_.store(0, std::memory_order_release);
+                                        reviewState_.store(static_cast<int32>(ReviewState::running), std::memory_order_release);
+                                    } else {
+                                        reviewRequested_.store(false, std::memory_order_release);
+                                        reviewState_.store(static_cast<int32>(ReviewState::failed), std::memory_order_release);
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        companionConnected_.store(false, std::memory_order_release);
+                    }
+                } else {
+                    companionConnected_.store(false, std::memory_order_release);
+                }
+            } catch (...) {
+                companionConnected_.store(false, std::memory_order_release);
+            }
+
+            for (int attempt = 0; attempt < 10 && !stopping_.load(std::memory_order_acquire); ++attempt) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+    }
+#else
+    void workerLoop() noexcept {
+        while (!stopping_.load(std::memory_order_acquire)) {
+            companionConnected_.store(false, std::memory_order_release);
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }
+#endif
+
+    void publishMeters(
+        IParameterChanges* changes,
+        const std::array<ChannelMeter, 2>& meters) noexcept {
+        if (changes == nullptr) return;
+
+        constexpr std::array<ParamID, 7> parameterIds{
+            kPeakLeftId, kRmsLeftId, kPeakRightId, kRmsRightId,
+            kCompanionConnectedId, kReviewStateId, kReviewCompletedId};
+        const std::array<ParamValue, 7> values{
             dbfsToNormalized(meters[0].peakDbfs),
             dbfsToNormalized(meters[0].rmsDbfs),
             dbfsToNormalized(meters[1].peakDbfs),
-            dbfsToNormalized(meters[1].rmsDbfs)};
+            dbfsToNormalized(meters[1].rmsDbfs),
+            companionConnected_.load(std::memory_order_acquire) ? 1.0 : 0.0,
+            static_cast<double>(reviewState_.load(std::memory_order_acquire)) / 4.0,
+            static_cast<double>(reviewCompleted_.load(std::memory_order_acquire)) / 101.0};
 
         for (std::size_t index = 0; index < parameterIds.size(); ++index) {
             int32 queueIndex = 0;
@@ -255,6 +807,25 @@ private:
             }
         }
     }
+
+    std::atomic<bool> stopping_{false};
+    std::atomic<bool> companionConnected_{false};
+    std::atomic<bool> reviewRequested_{false};
+    std::atomic<bool> resetRequested_{false};
+    std::atomic<double> sampleRate_{0.0};
+    std::atomic<std::uint64_t> captureSequence_{0};
+    std::atomic<std::uint64_t> capturedFrames_{0};
+    std::atomic<std::uint32_t> capturedChannels_{0};
+    std::array<std::atomic<double>, 2> peakLinear_{};
+    std::array<std::atomic<double>, 2> sumSquares_{};
+    std::array<std::atomic<std::uint64_t>, 2> finiteSamples_{};
+    std::array<std::atomic<std::uint64_t>, 2> nonFiniteSamples_{};
+    std::atomic<int32> roleIndex_{0};
+    std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
+    std::atomic<std::uint32_t> reviewCompleted_{0};
+    bool reviewTriggerWasActive_{false};
+    bool resetTriggerWasActive_{false};
+    std::thread worker_;
 };
 
 } // namespace
