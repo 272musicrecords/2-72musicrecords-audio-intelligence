@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -28,6 +29,11 @@ if (!analyzerStat?.isFile()) {
 const bundles = await findBundles(buildDirectory);
 if (bundles.length !== 1) {
   throw new Error("Es muss genau ein VST3-Bundle vorhanden sein; gefunden: " + bundles.length);
+}
+
+if (process.platform === "darwin") {
+  execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundles[0]], { stdio: "inherit" });
+  execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundles[0]], { stdio: "inherit" });
 }
 
 await rm(stageDirectory, { recursive: true, force: true });
