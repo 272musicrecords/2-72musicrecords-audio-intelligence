@@ -88,8 +88,11 @@ int main() {
     require(near(stereo.audio.channels[1][0], 0.5), "right PCM16 decode");
     require(near(stereo.audio.channels[1][1], -0.5), "right negative PCM16 decode");
     const auto metrics = aia::analysis::measure_signal(stereo.audio.channels[0]);
-    require(near(metrics.sample_peak_dbfs, 20.0 * std::log10(32767.0 / 32768.0)),
-            "decoded samples feed existing peak/RMS DSP");
+    require(near(metrics.sample_peak_dbfs, 0.0),
+            "decoded full-scale negative sample feeds existing peak DSP");
+    require(near(metrics.rms_linear,
+                 std::sqrt(((32767.0 / 32768.0) * (32767.0 / 32768.0) + 1.0) / 2.0)),
+            "decoded samples feed existing RMS DSP");
 
     const auto pcm24_path = write_temp(make_wav(1U, 1U, 44100U, 24U, pcm24_data()));
     const auto pcm24 = read_wav_file(pcm24_path);
