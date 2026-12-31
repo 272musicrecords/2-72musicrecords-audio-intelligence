@@ -34,16 +34,12 @@ When separate beat and vocal inputs exist, compare them directly and identify:
 
 Do not recommend generic cuts simply because a frequency is commonly associated with vocals. Identify the competing source or state that the available inputs do not support source attribution.
 
-## 5. Private OpenAI / ChatGPT connection
-The product is for the user's personal, local, noncommercial use. The selected connection path is OpenAI Sign in with ChatGPT for an eligible locally running open-source/personal application, with separate user consent for ChatGPT-plan usage.
+## 5. Local model provider
+The Companion connects to an OpenAI-compatible local LM Studio server on loopback (127.0.0.1). The user downloads and loads a model in LM Studio; review inference runs locally on the Mac. The current application code does not use OpenAI Sign in with ChatGPT, a ChatGPT subscription or a cloud inference API. It does not silently fall back to a separately billed provider.
 
-The local companion uses the Responses API with the permissions actually granted by OpenAI. It stores credentials in macOS-protected local storage and is planned to communicate with the VST3 plugin through authenticated local IPC once that integration is implemented; the current plugin performs only real-time sample measurements. No public backend and no separately billed API fallback are part of this selected configuration. The user's ChatGPT conversations and memories are not accessible through this connection.
+Only structured DSP measurements and the minimum technical context needed for a review are passed from the Companion to the local model. Raw audio remains on the Mac. The selected model's license must be checked before commercial use or redistribution; model licenses can differ.
 
-OpenAI's current cookbook example names Plus and Pro for ChatGPT-plan usage; eligibility of ChatGPT Go is not confirmed by that example and must be checked in the actual authorization flow. The application must show the granted permissions and must not promise a plan tier is eligible without verification.
-
-The OpenAI Sign in with ChatGPT DevKit is licensed for noncommercial purposes such as personal learning, experimentation and development. This project configuration must remain private and noncommercial. Any later business/client/paid use requires a licensing and integration review before changing the intended use.
-
-The AI layer supports 101 distinct Senior Audio Engineer review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances (nine specialists per department). The 90 specialist scopes are maintained in `docs/EXPERT_REVIEW_ROLES.md`.
+The AI layer supports 101 distinct Senior Audio Engineer review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer contexts (nine specialists per department). The 90 specialist scopes are maintained in docs/EXPERT_REVIEW_ROLES.md.
 
 ## 6. Knowledge and controlled learning
 The AI layer may retrieve verified technical information from a local approved project knowledge library and current primary sources when available. It interprets structured DSP evidence, explains findings and proposes manual actions; it does not generate or replace measured DSP values.
@@ -74,8 +70,8 @@ The report must separate confirmed measurements from hypotheses and listening ch
 - Allow findings to be navigated by timestamp.
 - Never silently modify source audio.
 - Export a report in a documented format (initial target: JSON plus human-readable HTML/PDF later).
-- Show ChatGPT connection status, plan-usage permission status, usage/limit errors, knowledge-source provenance and whether any specialist review was incomplete.
-- Provide a disconnect/revoke action for local ChatGPT credentials.
+- Show local model connection status, selected model, inference errors, knowledge-source provenance and whether any specialist review was incomplete.
+- Provide a disconnect action for the local model endpoint.
 
 ## 9. Host and platform
 - Primary host: PreSonus Studio One.
@@ -89,7 +85,7 @@ The report must separate confirmed measurements from hypotheses and listening ch
 - Pretending subjective judgments can be fully inferred from numeric DSP measurements.
 - Fabricating plugin-specific instructions or settings for plugins that have not been verified.
 - Uncontrolled self-training or automatic publication of unverified model output.
-- Hosting an AI service or offering the product to clients/commercial users in this private-use configuration.
+- Hosting a public cloud AI service; the current product is local-first. Commercial use of a selected local model still depends on that model's specific license.
 
 ## 11. Acceptance principles
-A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. ChatGPT integration additionally requires privacy, license, OAuth, permission, local IPC, output-validation and usage-limit tests.
+A feature is not complete until it has tests, documented limitations, and reproducible evidence on representative audio. Host-specific claims require validation in the target host. Local model integration additionally requires loopback-only endpoint, model-license review, local IPC, output-validation and privacy tests.
