@@ -23,7 +23,7 @@ const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
 
 export function parseReleaseVersion(value) {
   if (typeof value !== "string") return null;
-  const match = /^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.exec(value);
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
   return match ? match.slice(1).map(Number) : null;
 }
 
