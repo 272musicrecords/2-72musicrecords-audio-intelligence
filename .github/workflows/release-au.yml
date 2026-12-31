@@ -1,0 +1,114 @@
+name: Audio Unit Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Audio Unit (${{ matrix.asset_arch }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cmake_arch: arm64
+            asset_arch: arm64
+          - cmake_arch: x86_64
+            asset_arch: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Resolve release version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "Release tag must use vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          echo "AIA_PLUGIN_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DAIA_BUILD_TESTS=ON
+          -DAIA_BUILD_AU_PLUGIN=ON
+          -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION"
+          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+
+      - name: Build analyzer and Audio Unit
+        run: cmake --build build --parallel
+
+      - name: Install JSON Schema validator
+        run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
+
+      - name: Test Python review system
+        env:
+          PYTHONPATH: tools
+        run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
+
+      - name: Test C++ and WAV CLI
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Check JavaScript and updater
+        run: |
+          node --check companion/main.mjs
+          node --check companion/preload.cjs
+          node --check companion/renderer/renderer.js
+          node --check companion/updater.mjs
+          node --test tests/updater.test.mjs
+
+      - name: Validate Audio Unit bundle
+        run: |
+          plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
+          codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
+          test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+          lipo -verify_arch ${{ matrix.cmake_arch }} build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+
+      - name: Package Audio Unit
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \\
+            build/272MusicRecordsAudioIntelligence.component \\
+            "dist/272musicrecords-audio-intelligence-macos-${{ matrix.asset_arch }}.zip"
+
+      - name: Upload architecture package
+        uses: actions/upload-artifact@v4
+        with:
+          name: au-${{ matrix.asset_arch }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download architecture packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: au-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" \\
+            --generate-notes
