@@ -194,7 +194,7 @@ export async function checkAndInstallPluginUpdate({
       timeout: 30000,
       maxBuffer: 2 * 1024 * 1024,
     });
-    validateArchiveEntryNames(listing.stdout.trim().split(/\\r?\\n/));
+    validateArchiveEntryNames(listing.stdout.trim().split(/\r?\n/));
     await execFile("/usr/bin/unzip", ["-q", archivePath, "-d", extractionPath], {
       timeout: 60000,
       maxBuffer: 2 * 1024 * 1024,
