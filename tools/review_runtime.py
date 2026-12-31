@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import math
+import os
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -23,7 +24,7 @@ from review_orchestrator import (
 )
 
 Provider = Callable[[dict[str, Any]], dict[str, Any] | Awaitable[dict[str, Any]]]
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("AIA_RESOURCE_ROOT", Path(__file__).resolve().parents[1])).resolve()
 PROMPT_DIR = ROOT / "prompts"
 ALLOWED_INPUTS = {"full_mix", "vocal_stem", "beat_stem", "instrument_stem"}
 ALLOWED_AUDIO_ROLES = ALLOWED_INPUTS | {"other_stem"}
