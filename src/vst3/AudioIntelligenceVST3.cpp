@@ -298,6 +298,14 @@ bool socketExchange(
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, descriptor.socketPath.c_str(), descriptor.socketPath.size() + 1);
+    struct stat socketStatus {};
+    if (::lstat(descriptor.socketPath.c_str(), &socketStatus) != 0 ||
+        !S_ISSOCK(socketStatus.st_mode) ||
+        socketStatus.st_uid != ::getuid() ||
+        (socketStatus.st_mode & 077U) != 0U) {
+        ::close(fd);
+        return false;
+    }
     if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
         ::close(fd);
         return false;
@@ -307,7 +315,11 @@ bool socketExchange(
     line.push_back('\n');
     std::size_t sent = 0;
     while (sent < line.size()) {
+#ifdef MSG_NOSIGNAL
+        const ssize_t count = ::send(fd, line.data() + sent, line.size() - sent, MSG_NOSIGNAL);
+#else
         const ssize_t count = ::send(fd, line.data() + sent, line.size() - sent, 0);
+#endif
         if (count <= 0) {
             ::close(fd);
             return false;
