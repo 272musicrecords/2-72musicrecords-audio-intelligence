@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   compareReleaseVersions,
   parseReleaseVersion,
+  pluginAssetName,
   validateArchiveEntryNames,
 } from "../companion/updater.mjs";
 
@@ -20,24 +21,30 @@ test("compares plugin versions numerically", () => {
   assert.equal(compareReleaseVersions("0.9.9", "1.0.0"), -1);
 });
 
-test("accepts only a self-contained Audio Unit component archive", () => {
+test("selects the exact VST3 release asset for the current Mac architecture", () => {
+  assert.equal(pluginAssetName("arm64"), "272musicrecords-audio-intelligence-vst3-macos-arm64.zip");
+  assert.equal(pluginAssetName("x64"), "272musicrecords-audio-intelligence-vst3-macos-x64.zip");
+  assert.throws(() => pluginAssetName("ia32"));
+});
+
+test("accepts only a self-contained macOS VST3 bundle archive", () => {
   assert.equal(validateArchiveEntryNames([
-    "272MusicRecordsAudioIntelligence.component/",
-    "272MusicRecordsAudioIntelligence.component/Contents/",
-    "272MusicRecordsAudioIntelligence.component/Contents/Info.plist",
-    "272MusicRecordsAudioIntelligence.component/Contents/MacOS/",
-    "272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit",
+    "272MusicRecordsAudioIntelligence.vst3/",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/MacOS/",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/MacOS/272MusicRecordsAudioIntelligence",
   ]), true);
 });
 
 test("rejects path traversal, absolute paths and unexpected files", () => {
   const valid = [
-    "272MusicRecordsAudioIntelligence.component/Contents/Info.plist",
-    "272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+    "272MusicRecordsAudioIntelligence.vst3/Contents/MacOS/272MusicRecordsAudioIntelligence",
   ];
   assert.throws(() => validateArchiveEntryNames([
     ...valid,
-    "272MusicRecordsAudioIntelligence.component/../../Library/LaunchAgents/evil.plist",
+    "272MusicRecordsAudioIntelligence.vst3/../../Library/LaunchAgents/evil.plist",
   ]));
   assert.throws(() => validateArchiveEntryNames([
     ...valid,
@@ -46,5 +53,9 @@ test("rejects path traversal, absolute paths and unexpected files", () => {
   assert.throws(() => validateArchiveEntryNames([
     ...valid,
     "other-file",
+  ]));
+  assert.throws(() => validateArchiveEntryNames([
+    "272MusicRecordsAudioIntelligence.component/Contents/Info.plist",
+    "272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit",
   ]));
 });
