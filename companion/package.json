@@ -67,10 +67,6 @@
       {
         "from": "../prompts",
         "to": "prompts"
-      },
-      {
-        "from": "../build/companion-audio/review/aia_review_bridge",
-        "to": "review/aia_review_bridge"
       }
     ],
     "mac": {
@@ -79,7 +75,13 @@
       ],
       "category": "public.app-category.music",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extraFiles": [
+        {
+          "from": "../build/companion-audio/review/aia_review_bridge",
+          "to": "Frameworks/aia_review_bridge"
+        }
+      ]
     },
     "dmg": {
       "artifactName": "272MusicRecords-Audio-Intelligence-${version}-${arch}.${ext}"
