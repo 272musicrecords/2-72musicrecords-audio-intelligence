@@ -248,10 +248,10 @@ export async function checkAndInstallPluginUpdate({
   }
 
   const release = await fetchLatestRelease(fetchImpl);
-  if (!release) return { status: "no_release", installedVersion };
+  if (!release) return { status: "no_release", installedVersion, bundledInstalled };
   const latestVersion = release.tag_name.replace(/^v/, "");
   if (compareReleaseVersions(latestVersion, installedVersion) <= 0) {
-    return { status: "current", installedVersion, latestVersion };
+    return { status: "current", installedVersion, latestVersion, bundledInstalled };
   }
 
   const asset = release.assets?.find((item) => item.name === assetName);
