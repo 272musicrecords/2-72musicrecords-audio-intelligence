@@ -51,6 +51,44 @@ test("builds an evidence package from measured WAV fields without sending filena
   assert.ok(evidence.evidence_items.some((item) => item.domain === "stereo_width" && item.valid && item.value === -6));
 });
 
+test("adds measured third-octave bands to DSP evidence and keeps invalid bands non-numeric", () => {
+  const input = report();
+  input.spectrum = {
+    status: "available",
+    method: "third_octave_mean_power",
+    frame_size: 16384,
+    windows_analyzed_per_channel: 1,
+    channel_aggregation: "mean_power_across_channels",
+    contains_non_finite_samples: false,
+    error: null,
+    bands: [
+      {
+        center_hz: 1000, low_hz: 890.9, high_hz: 1122.5,
+        valid: true, rms_linear: 0.5, rms_dbfs: -6.0206,
+        valid_channel_count: 2, valid_window_count: 2,
+        invalid_window_count: 0, reason: null,
+      },
+      {
+        center_hz: 5000, low_hz: 4454.5, high_hz: 5612.3,
+        valid: false, rms_linear: null, rms_dbfs: null,
+        valid_channel_count: 0, valid_window_count: 0,
+        invalid_window_count: 2, reason: "frequency_resolution_too_low",
+      },
+    ],
+  };
+
+  const evidence = buildEvidencePackage(input);
+  const measured = evidence.evidence_items.find((item) => item.evidence_id === "E-SPECTRUM-1000HZ");
+  const unavailable = evidence.evidence_items.find((item) => item.evidence_id === "E-SPECTRUM-5000HZ");
+  assert.equal(measured.domain, "spectrum");
+  assert.equal(measured.metric, "third_octave_band_1000_hz_rms_dbfs");
+  assert.equal(measured.value, -6.0206);
+  assert.equal(measured.unit, "dBFS");
+  assert.equal(unavailable.valid, false);
+  assert.equal(Object.hasOwn(unavailable, "value"), false);
+  assert.match(unavailable.limitations.at(-1), /frequency_resolution_too_low/);
+});
+
 test("supports a single vocal stem without falsely claiming stem alignment", () => {
   const evidence = buildEvidencePackage(report(), "vocal_stem", "AIA-TEST-2");
   assert.deepEqual(evidence.available_inputs, ["vocal_stem"]);
