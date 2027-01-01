@@ -8,7 +8,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -55,6 +55,21 @@ let currentState = {
 const userData = app.getPath("userData");
 const knowledgePath = join(userData, "knowledge.db");
 const preferencesPath = join(userData, "preferences.json");
+const startupLogPath = join(userData, "startup.log");
+
+function logStartup(event, details = {}) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    event,
+    ...details,
+  }) + "\n";
+  try {
+    process.stderr.write("[272MusicRecords] " + line);
+  } catch {
+    // Diagnostic output must never interfere with startup.
+  }
+  void appendFile(startupLogPath, line, { mode: 0o600 }).catch(() => {});
+}
 
 function publish() {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -929,6 +944,10 @@ function installIpc() {
 }
 
 async function createWindow() {
+  const preloadPath = join(COMPANION_DIR, "preload.cjs");
+  const htmlPath = join(COMPANION_DIR, "renderer", "index.html");
+  logStartup("window:create", { preloadPath, htmlPath });
+
   mainWindow = new BrowserWindow({
     width: 760,
     height: 680,
@@ -938,7 +957,7 @@ async function createWindow() {
     show: false,
     backgroundColor: "#050507",
     webPreferences: {
-      preload: join(COMPANION_DIR, "preload.cjs"),
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -947,9 +966,38 @@ async function createWindow() {
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
-  mainWindow.on("closed", () => { mainWindow = undefined; });
-  await mainWindow.loadFile(join(COMPANION_DIR, "renderer", "index.html"));
-  mainWindow.show();
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    logStartup("window:load-failed", { errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+  mainWindow.webContents.on("preload-error", (_event, path, error) => {
+    logStartup("window:preload-failed", { path, message: error?.message ?? String(error) });
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    logStartup("window:renderer-gone", details ?? {});
+  });
+  mainWindow.webContents.on("did-finish-load", () => logStartup("window:did-finish-load"));
+  mainWindow.on("unresponsive", () => logStartup("window:unresponsive"));
+  mainWindow.on("responsive", () => logStartup("window:responsive"));
+  mainWindow.once("ready-to-show", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      logStartup("window:ready-to-show");
+    }
+  });
+  mainWindow.on("closed", () => {
+    logStartup("window:closed");
+    mainWindow = undefined;
+  });
+  try {
+    await mainWindow.loadFile(htmlPath);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+    logStartup("window:load-complete");
+  } catch (error) {
+    logStartup("window:load-rejected", { message: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
 }
 
 async function cleanup() {
@@ -968,17 +1016,44 @@ app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void 
 
 await app.whenReady();
 requireMacOS();
+logStartup("app:ready", {
+  platform: process.platform,
+  architecture: process.arch,
+  electron: process.versions.electron,
+  packaged: app.isPackaged,
+});
 await mkdir(userData, { recursive: true, mode: 0o700 });
 await chmod(userData, 0o700);
 await readPreferences();
-await refreshLocalAI().catch((error) => { currentState.notice = safeError(error); });
-await startLocalSocket();
+
+// Create and display the UI before probing optional services. A local LM Studio
+// timeout or a delayed Unix-socket setup must never prevent the Companion window
+// from appearing on launch.
 installIpc();
 await createWindow();
 
+// Background initialization updates the visible status as each service becomes ready.
+void refreshLocalAI().catch((error) => {
+  currentState.notice = safeError(error);
+  logStartup("local-ai:init-failed", { message: safeError(error) });
+  publish();
+});
+void startLocalSocket().catch((error) => {
+  currentState.localService = { status: "error" };
+  currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
+  logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
+  publish();
+});
+
 // Check GitHub releases at startup and every six hours. On macOS, closing the
 // window does not quit the companion, so it can finish checks while Studio One runs.
-void checkPluginUpdates();
-const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
+void checkPluginUpdates().catch((error) => {
+  logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
+});
+const pluginUpdateTimer = setInterval(() => {
+  void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
+    message: error instanceof Error ? error.message : String(error),
+  }));
+}, 6 * 60 * 60 * 1000);
 pluginUpdateTimer.unref?.();
 
