@@ -1,0 +1,69 @@
+name: Clear stale macOS CI queue
+
+on:
+  push:
+    branches: [codex/agent-free-learning-2027-01-01]
+    paths:
+      - ".github/workflows/cleanup-stale-macos-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cancel-stale-runs:
+    name: Cancel superseded VST3 CI runs for this branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Keep the newest VST3 CI run and cancel older queued runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: codex/agent-free-learning-2027-01-01
+        shell: bash
+        run: |
+          set -euo pipefail
+          api_path="repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100"
+          runs="$(gh api "$api_path")"
+
+          keep_id="$(printf '%s' "$runs" | jq -r --arg branch "$TARGET_BRANCH" '
+            [.workflow_runs[]
+              | select(
+                  .name == "VST3 Core CI"
+                  and .head_branch == $branch
+                  and (.status == "queued" or .status == "in_progress")
+                )
+            ]
+            | sort_by(.created_at)
+            | last
+            | .id // empty
+          ')"
+
+          if [[ -z "$keep_id" ]]; then
+            echo "No active VST3 CI run found for $TARGET_BRANCH."
+            exit 0
+          fi
+
+          echo "Keeping newest VST3 CI run: $keep_id"
+          stale_ids="$(printf '%s' "$runs" | jq -r --arg branch "$TARGET_BRANCH" --arg keep "$keep_id" '
+            .workflow_runs[]
+            | select(
+                .name == "VST3 Core CI"
+                and .head_branch == $branch
+                and (.status == "queued" or .status == "in_progress")
+                and (.id | tostring) != $keep
+              )
+            | .id
+          ')"
+
+          if [[ -z "$stale_ids" ]]; then
+            echo "No superseded VST3 CI runs need cancellation."
+            exit 0
+          fi
+
+          while IFS= read -r run_id; do
+            [[ -z "$run_id" ]] && continue
+            echo "Cancelling superseded VST3 CI run $run_id"
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel"
+          done <<< "$stale_ids"
