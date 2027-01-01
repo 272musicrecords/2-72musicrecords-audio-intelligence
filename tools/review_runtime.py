@@ -32,8 +32,8 @@ PUBLIC_RESEARCH_PATH = Path(os.environ.get(
     ROOT / "knowledge" / "learned" / "latest.json",
 )).expanduser()
 ALLOWED_LEARNING_HOSTS = {
-    "itu.int", "tech.ebu.ch", "fabfilter.com", "steinbergmedia.github.io",
-    "soundonsound.com", "izotope.com",
+    "itu.int", "www.itu.int", "tech.ebu.ch", "fabfilter.com", "www.fabfilter.com",
+    "steinbergmedia.github.io", "soundonsound.com", "www.soundonsound.com", "izotope.com",
 }
 ALLOWED_INPUTS = {"full_mix", "vocal_stem", "beat_stem", "instrument_stem"}
 ALLOWED_AUDIO_ROLES = ALLOWED_INPUTS | {"other_stem"}
