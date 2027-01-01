@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 
 function assertSymlinksResolve(root, appRoot) {
   const pending = [root];
@@ -64,12 +64,16 @@ module.exports = async function verifyMacOSApp(context) {
     { stdio: "inherit" }
   );
 
-  const signature = execFileSync(
-    "codesign",
-    ["-dv", "--verbose=4", appPath],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
-  );
-  const signatureDetails = `${signature.stdout || ""}\n${signature.stderr || ""}`;
+  const signature = spawnSync("codesign", ["-dv", "--verbose=4", appPath], {
+    encoding: "utf8"
+  });
+  if (signature.error) {
+    throw signature.error;
+  }
+  if (signature.status !== 0) {
+    throw new Error(`codesign display failed with exit code ${signature.status}: ${signature.stderr}`);
+  }
+  const signatureDetails = `${signature.stdout || ""}\\n${signature.stderr || ""}`;
   if (!/Signature=adhoc/i.test(signatureDetails)) {
     throw new Error("The macOS Companion is not ad-hoc signed as expected.");
   }
