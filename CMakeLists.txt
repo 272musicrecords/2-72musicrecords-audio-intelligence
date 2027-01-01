@@ -77,7 +77,7 @@ if(AIA_BUILD_VST3_PLUGIN)
     set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
     set(SMTG_ENABLE_WAYLAND_SUPPORT OFF CACHE BOOL "" FORCE)
     set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
-    set(SMTG_CREATE_MODULE_INFO OFF CACHE BOOL "" FORCE)
+    set(SMTG_CREATE_MODULE_INFO ON CACHE BOOL "" FORCE)
     set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 
     FetchContent_Declare(
@@ -111,14 +111,14 @@ if(AIA_BUILD_VST3_PLUGIN)
     if(APPLE)
         smtg_target_set_bundle(
             ${AIA_VST3_TARGET}
-            BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence"
+            BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence.vst3"
             COMPANY_NAME "272MusicRecords"
         )
         # The pinned Steinberg bundle helper populates these Info.plist values
         # only for Xcode generators. GitHub's standard macOS runner uses Unix
         # Makefiles, so set the canonical bundle metadata explicitly here.
         set_target_properties(${AIA_VST3_TARGET} PROPERTIES
-            MACOSX_BUNDLE_GUI_IDENTIFIER "com.272musicrecords.audio-intelligence"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.272musicrecords.audio-intelligence.vst3"
             MACOSX_BUNDLE_BUNDLE_NAME "272MusicRecords Audio Intelligence"
             MACOSX_BUNDLE_BUNDLE_VERSION "${AIA_PLUGIN_VERSION}"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "${AIA_PLUGIN_VERSION}"
@@ -130,7 +130,7 @@ if(AIA_BUILD_VST3_PLUGIN)
         # The Steinberg helper leaves Info.plist metadata empty with the
         # standard Unix Makefiles generator. Write the same explicit bundle
         # identity/version for every supported macOS generator before signing.
-        set(AIA_VST3_BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence")
+        set(AIA_VST3_BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence.vst3")
         set(AIA_VST3_BUNDLE_EXECUTABLE "272MusicRecordsAudioIntelligence")
         configure_file(
             "${CMAKE_CURRENT_SOURCE_DIR}/packaging/VST3Info.plist.in"
