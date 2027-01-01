@@ -77,7 +77,7 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
 
         policy = {"allowed_hosts": ["tech.ebu.ch"]}
         robots_url = "https://tech.ebu.ch/robots.txt"
-        response = FakeResponse(robots_url, b"User-agent: *\\nDisallow: /private\\n")
+        response = FakeResponse(robots_url, b"User-agent: *\nDisallow: /private\n")
         learning._ROBOTS_CACHE.clear()
         try:
             with patch("agent_knowledge_learning.urlopen", return_value=response) as mocked:
