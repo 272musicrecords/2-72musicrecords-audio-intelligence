@@ -11,15 +11,19 @@ permissions:
 jobs:
   build:
     name: Build Audio Unit and Companion (${{ matrix.asset_arch }})
-    runs-on: macos-latest
+    # Build both architectures from the Intel pool and cross-compile arm64.
+    # This avoids making release delivery depend on the constrained ARM64 runner pool.
+    runs-on: macos-26-intel
     strategy:
       fail-fast: false
       matrix:
         include:
           - cmake_arch: arm64
             asset_arch: arm64
+            run_native_tests: false
           - cmake_arch: x86_64
             asset_arch: x64
+            run_native_tests: true
     steps:
       - name: Checkout including ChatGPT sign-in SDK
         uses: actions/checkout@v4
@@ -49,11 +53,13 @@ jobs:
         working-directory: companion
         run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
 
-      - name: Configure native Audio Unit
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+      - name: Configure native Audio Unit build
+        if: matrix.run_native_tests
+        run: cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=x86_64
 
-      - name: Build analyzer and Audio Unit
-        run: cmake --build build --parallel
+      - name: Build native Audio Unit and tests
+        if: matrix.run_native_tests
+        run: cmake --build build-native --parallel
 
       - name: Install JSON Schema validator
         run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
@@ -64,7 +70,8 @@ jobs:
         run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
 
       - name: Test C++ and WAV CLI
-        run: ctest --test-dir build --output-on-failure
+        if: matrix.run_native_tests
+        run: ctest --test-dir build-native --output-on-failure
 
       - name: Check JavaScript and updater
         run: |
@@ -73,6 +80,12 @@ jobs:
           node --check companion/renderer/renderer.js
           node --check companion/updater.mjs
           node --test tests/updater.test.mjs
+
+      - name: Configure target-architecture Audio Unit
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=OFF -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+
+      - name: Build analyzer and Audio Unit
+        run: cmake --build build --parallel
 
       - name: Validate Audio Unit bundle
         run: |
