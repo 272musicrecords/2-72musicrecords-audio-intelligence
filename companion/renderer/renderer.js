@@ -320,6 +320,9 @@ function render(next) {
     updateStatus.textContent = "Prüfe GitHub auf neue Versionen …";
   } else if (updates.status === "updated") {
     updateStatus.textContent = "VST3-Version " + updates.installedVersion + " installiert. Studio One neu starten, damit sie geladen wird.";
+  } else if (updates.bundledInstalled === true) {
+    updateStatus.textContent = "VST3-Version " + updates.installedVersion +
+      " wurde aus der Companion-App installiert. Studio One neu starten.";
   } else if (updates.status === "current") {
     updateStatus.textContent = "Version " + updates.installedVersion + " ist aktuell.";
   } else if (updates.status === "no_release") {
