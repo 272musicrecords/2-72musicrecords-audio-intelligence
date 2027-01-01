@@ -20,7 +20,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
-from urllib.request import HTTPError, Request, URLError, urlopen
+from urllib.request import Request, urlopen
 
 USER_AGENT = "272MusicRecords-Audio-Research/1.0 (+https://github.com/272musicrecords/2-72musicrecords-audio-intelligence)"
 MAX_TIMEOUT_SECONDS = 25
