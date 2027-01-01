@@ -632,6 +632,7 @@ private:
         captureRoleIndex_.store(
             pendingRoleIndex_.load(std::memory_order_acquire),
             std::memory_order_relaxed);
+        captureRoleIndexInitialized_.store(true, std::memory_order_relaxed);
     }
 
     template <typename Sample>
@@ -649,7 +650,7 @@ private:
         }
 
         if (capturedFrames_.load(std::memory_order_relaxed) == 0U &&
-            captureResetGeneration_.load(std::memory_order_relaxed) == 0U) {
+            captureRoleIndexInitialized_.exchange(true, std::memory_order_relaxed) == false) {
             captureRoleIndex_.store(
                 pendingRoleIndex_.load(std::memory_order_acquire),
                 std::memory_order_relaxed);
@@ -1163,6 +1164,7 @@ private:
     std::atomic<std::uint64_t> captureResetGeneration_{0};
     std::atomic<int32> captureRoleIndex_{0};
     std::atomic<int32> pendingRoleIndex_{0};
+    std::atomic<bool> captureRoleIndexInitialized_{false};
     std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
     std::atomic<std::uint32_t> reviewCompleted_{0};
     bool reviewTriggerWasActive_{false};
