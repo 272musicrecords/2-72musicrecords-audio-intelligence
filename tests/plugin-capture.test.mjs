@@ -167,11 +167,15 @@ test("rejects malformed, duplicate or out-of-range evidence", () => {
 test("keeps live waveform envelope out of model-review evidence", async () => {
   const mainSource = await readFile(
     new URL("../companion/main.mjs", import.meta.url), "utf8");
-  assert.match(mainSource, /const reviewEvidencePackage = \{ \.\.\.evidencePackage \}/);
-  assert.match(mainSource, /delete reviewEvidencePackage\.waveform_envelope/);
-  assert.match(mainSource, /createPendingReviewSummary\(reviewEvidencePackage\)/);
-  assert.match(mainSource, /runReview\(reviewEvidencePackage\)/);
-  assert.doesNotMatch(mainSource, /runReview\(evidencePackage\)/);
+  const start = mainSource.indexOf("async function startPluginReview(evidencePackage)");
+  const end = mainSource.indexOf("\nfunction validateAudioReport(", start);
+  assert.ok(start >= 0 && end > start);
+  const pluginReviewHandler = mainSource.slice(start, end);
+  assert.match(pluginReviewHandler, /const reviewEvidencePackage = \{ \.\.\.evidencePackage \}/);
+  assert.match(pluginReviewHandler, /delete reviewEvidencePackage\.waveform_envelope/);
+  assert.match(pluginReviewHandler, /createPendingReviewSummary\(reviewEvidencePackage\)/);
+  assert.match(pluginReviewHandler, /runReview\(reviewEvidencePackage\)/);
+  assert.doesNotMatch(pluginReviewHandler, /runReview\(evidencePackage\)/);
 });
 
 test("includes every local main-process import in the packaged Companion", async () => {
