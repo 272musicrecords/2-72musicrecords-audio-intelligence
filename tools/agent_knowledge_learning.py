@@ -228,7 +228,7 @@ def source_context_for_department(department: dict[str, Any], source_records: di
         if not record or record["status"] != "retrieved":
             continue
         overlap = len(topics.intersection(source.get("tags", [])))
-        if overlap or source.get("authority") == "primary":
+        if overlap:
             ranked.append((overlap + (2 if source.get("authority") == "primary" else 0), {
                 "source_id": source["id"],
                 "title": record["title"] or source["title"],
