@@ -111,26 +111,26 @@ int main(int argc, char** argv) {
     } else {
         std::cout << "null";
     }
-    std::cout << ",\\n"
-              << "  \\"spectrum\\": {\\n"
-              << "    \\"status\\": \\"" << (has_valid_spectrum ? "available" : "unavailable") << "\\",\\n"
-              << "    \\"method\\": \\"third_octave_mean_power\\",\\n"
-              << "    \\"frame_size\\": " << reference_spectrum.frame_size << ",\\n"
-              << "    \\"windows_analyzed_per_channel\\": " << reference_spectrum.windows_analyzed << ",\\n"
-              << "    \\"channel_aggregation\\": \\"mean_power_across_channels\\",\\n"
-              << "    \\"contains_non_finite_samples\\": "
+    std::cout << ",\n"
+              << "  \"spectrum\": {\n"
+              << "    \"status\": \"" << (has_valid_spectrum ? "available" : "unavailable") << "\",\n"
+              << "    \"method\": \"third_octave_mean_power\",\n"
+              << "    \"frame_size\": " << reference_spectrum.frame_size << ",\n"
+              << "    \"windows_analyzed_per_channel\": " << reference_spectrum.windows_analyzed << ",\n"
+              << "    \"channel_aggregation\": \"mean_power_across_channels\",\n"
+              << "    \"contains_non_finite_samples\": "
               << (std::any_of(channel_spectra.begin(), channel_spectra.end(),
                     [](const auto& profile) { return profile.contains_non_finite_samples; }) ? "true" : "false")
-              << ",\\n"
-              << "    \\"error\\": ";
+              << ",\n"
+              << "    \"error\": ";
     if (reference_spectrum.error == aia::analysis::BandAnalysisError::none) {
         std::cout << "null";
     } else {
-        std::cout << "\\"" << aia::analysis::to_string(reference_spectrum.error) << "\\"";
+        std::cout << "\"" << aia::analysis::to_string(reference_spectrum.error) << "\"";
     }
-    std::cout << ",\\n"
-              << "    \\"bands\\": [";
-    if (!reference_spectrum.bands.empty()) std::cout << "\\n";
+    std::cout << ",\n"
+              << "    \"bands\": [";
+    if (!reference_spectrum.bands.empty()) std::cout << "\n";
     for (std::size_t band_index = 0; band_index < reference_spectrum.bands.size(); ++band_index) {
         const auto& reference_band = reference_spectrum.bands[band_index];
         long double power_sum = 0.0L;
@@ -161,41 +161,41 @@ int main(int argc, char** argv) {
         const double rms_dbfs = valid && rms_linear > 0.0
             ? std::max(-120.0, 20.0 * std::log10(rms_linear))
             : -120.0;
-        std::cout << "      {\\n"
-                  << "        \\"center_hz\\": " << reference_band.center_hz << ",\\n"
-                  << "        \\"low_hz\\": " << reference_band.low_hz << ",\\n"
-                  << "        \\"high_hz\\": " << reference_band.high_hz << ",\\n"
-                  << "        \\"valid\\": " << (valid ? "true" : "false") << ",\\n"
-                  << "        \\"rms_linear\\": ";
+        std::cout << "      {\n"
+                  << "        \"center_hz\": " << reference_band.center_hz << ",\n"
+                  << "        \"low_hz\": " << reference_band.low_hz << ",\n"
+                  << "        \"high_hz\": " << reference_band.high_hz << ",\n"
+                  << "        \"valid\": " << (valid ? "true" : "false") << ",\n"
+                  << "        \"rms_linear\": ";
         if (valid) std::cout << rms_linear; else std::cout << "null";
-        std::cout << ",\\n"
-                  << "        \\"rms_dbfs\\": ";
+        std::cout << ",\n"
+                  << "        \"rms_dbfs\": ";
         if (valid) std::cout << rms_dbfs; else std::cout << "null";
-        std::cout << ",\\n"
-                  << "        \\"valid_channel_count\\": " << valid_channels << ",\\n"
-                  << "        \\"valid_window_count\\": " << valid_windows << ",\\n"
-                  << "        \\"invalid_window_count\\": " << invalid_windows << ",\\n"
-                  << "        \\"reason\\": ";
+        std::cout << ",\n"
+                  << "        \"valid_channel_count\": " << valid_channels << ",\n"
+                  << "        \"valid_window_count\": " << valid_windows << ",\n"
+                  << "        \"invalid_window_count\": " << invalid_windows << ",\n"
+                  << "        \"reason\": ";
         if (valid) {
             std::cout << "null";
         } else {
             if (band_error == aia::analysis::BandAnalysisError::none) {
                 band_error = aia::analysis::BandAnalysisError::insufficient_samples;
             }
-            std::cout << "\\"" << aia::analysis::to_string(band_error) << "\\"";
+            std::cout << "\"" << aia::analysis::to_string(band_error) << "\"";
         }
-        std::cout << "\\n      }"
-                  << (band_index + 1U == reference_spectrum.bands.size() ? "\\n" : ",\\n");
+        std::cout << "\n      }"
+                  << (band_index + 1U == reference_spectrum.bands.size() ? "\n" : ",\n");
     }
-    std::cout << "    ]\\n"
-              << "  },\\n"
-              << "  \\"limitations\\": [\\n"
-              << "    \\"Sample peak, unweighted sample RMS, basic stereo statistics and a mean-power third-octave spectrum only.\\",\\n"
-              << "    \\"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\\",\\n"
-              << "    \\"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\\",\\n"
-              << "    \\"No true-peak, LUFS, loudness range or mastering-readiness result.\\",\\n"
-              << "    \\"No automatic downmixing; channel measurements are kept separate.\\"\\n"
-              << "  ]\\n"
-              << "}\\n";
+    std::cout << "    ]\n"
+              << "  },\n"
+              << "  \"limitations\": [\n"
+              << "    \"Sample peak, unweighted sample RMS, basic stereo statistics and a mean-power third-octave spectrum only.\",\n"
+              << "    \"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\",\n"
+              << "    \"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\",\n"
+              << "    \"No true-peak, LUFS, loudness range or mastering-readiness result.\",\n"
+              << "    \"No automatic downmixing; channel measurements are kept separate.\"\n"
+              << "  ]\n"
+              << "}\n";
     return 0;
 }
