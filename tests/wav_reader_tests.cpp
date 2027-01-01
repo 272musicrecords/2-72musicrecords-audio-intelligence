@@ -142,6 +142,16 @@ int main() {
     require(float_metrics.contains_non_finite_samples, "non-finite float remains visible");
     require(float_metrics.non_finite_sample_count == 1U, "non-finite count explicit");
 
+    const auto extensible_float_path = write_temp(
+        make_extensible_wav(1U, 48000U, 32U, 32U, 0U, 3U, float_data));
+    const auto extensible_float = read_wav_file(extensible_float_path);
+    require(static_cast<bool>(extensible_float),
+            "WAVE_FORMAT_EXTENSIBLE IEEE-float WAV imports");
+    require(extensible_float.audio.encoding == aia::audio::WavEncoding::ieee_float,
+            "extensible IEEE-float subtype is identified");
+    require(near(extensible_float.audio.channels[0][0], 0.25),
+            "extensible IEEE-float samples are decoded without PCM conversion");
+
     std::vector<std::uint8_t> pcm32_data;
     append_u32(pcm32_data, 0x7fffffffU);
     append_u32(pcm32_data, 0x80000000U);
@@ -220,6 +230,7 @@ int main() {
     std::filesystem::remove(bad_mask_path);
     std::filesystem::remove(unsupported_extensible_path);
     std::filesystem::remove(pcm32_path);
+    std::filesystem::remove(extensible_float_path);
     std::filesystem::remove(empty_path);
     std::filesystem::remove(pcm24_path);
     std::filesystem::remove(pcm8_path);
