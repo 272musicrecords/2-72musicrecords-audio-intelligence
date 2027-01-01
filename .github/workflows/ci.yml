@@ -194,7 +194,7 @@ jobs:
         run: ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
       - name: Upload Logic Pro AUv2 package
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 272musicrecords-audio-intelligence-auv2-macos-arm64
           path: build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
@@ -286,7 +286,7 @@ jobs:
           print(f"Artifact archive: {archive_path}")
           PY
       - name: Upload VST3 plugin package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.os == 'macOS' && 'arm64' || runner.arch }}
           path: |

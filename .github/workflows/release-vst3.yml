@@ -236,7 +236,7 @@ jobs:
         run: ./node_modules/.bin/electron-builder --mac dmg --${{ matrix.asset_arch }}
 
       - name: Upload architecture packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-assets-${{ matrix.asset_arch }}
           path: |
@@ -251,7 +251,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download architecture VST3 and Companion packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-assets-*
           path: dist
