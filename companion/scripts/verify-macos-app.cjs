@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-function assertSymlinksResolve(root) {
+function assertSymlinksResolve(root, appRoot) {
   const pending = [root];
   const broken = [];
 
@@ -14,7 +14,11 @@ function assertSymlinksResolve(root) {
       const entryPath = path.join(current, entry.name);
       if (entry.isSymbolicLink()) {
         try {
-          fs.realpathSync(entryPath);
+          const resolved = fs.realpathSync(entryPath);
+          const relative = path.relative(appRoot, resolved);
+          if (relative.startsWith("..") || path.isAbsolute(relative)) {
+            throw new Error(`symlink target escapes the app bundle: ${resolved}`);
+          }
         } catch (error) {
           broken.push(`${entryPath} -> ${fs.readlinkSync(entryPath)} (${error.message})`);
         }
@@ -52,7 +56,7 @@ module.exports = async function verifyMacOSApp(context) {
 
   fs.accessSync(reviewExecutable, fs.constants.X_OK);
   fs.accessSync(internalDir, fs.constants.R_OK);
-  assertSymlinksResolve(internalDir);
+  assertSymlinksResolve(internalDir, appPath);
 
   execFileSync(
     "codesign",
