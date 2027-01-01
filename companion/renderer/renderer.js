@@ -54,6 +54,54 @@ document.querySelectorAll("[data-view-target]").forEach((item) => {
 });
 
 
+function renderSpectrum(report) {
+  const spectrum = report.spectrum;
+  const trace = byId("spectrum-trace");
+  const empty = byId("spectrum-empty");
+  const status = byId("spectrum-status");
+  const source = byId("spectrum-source-legend");
+  const footnote = byId("spectrum-footnote");
+  const bands = Array.isArray(spectrum?.bands)
+    ? spectrum.bands.filter((band) => band?.valid === true &&
+      Number.isFinite(band.center_hz) && band.center_hz >= 20 && band.center_hz <= 20000 &&
+      Number.isFinite(band.rms_dbfs))
+    : [];
+
+  if (bands.length < 2) {
+    trace.setAttribute("d", "");
+    trace.hidden = true;
+    empty.hidden = false;
+    status.textContent = spectrum?.error === "insufficient_samples"
+      ? "Zu wenig Samples"
+      : "Spektrum nicht verfügbar";
+    source.textContent = "Quelle: keine";
+    footnote.textContent = "Keine ausreichenden validen FFT-Bänder";
+    return;
+  }
+
+  const minFrequency = 20;
+  const maxFrequency = 20000;
+  const left = 48;
+  const right = 740;
+  const top = 12;
+  const bottom = 222;
+  const logRange = Math.log(maxFrequency / minFrequency);
+  const commands = bands.map((band, index) => {
+    const x = left + (Math.log(band.center_hz / minFrequency) / logRange) * (right - left);
+    const db = Math.max(-96, Math.min(0, band.rms_dbfs));
+    const y = top + ((0 - db) / 96) * (bottom - top);
+    return (index === 0 ? "M " : "L ") + x.toFixed(2) + " " + y.toFixed(2);
+  });
+  trace.setAttribute("d", commands.join(" "));
+  trace.hidden = false;
+  empty.hidden = true;
+  status.textContent = "1/3-Oktav · " + bands.length + " valide Bänder";
+  source.textContent = "Quelle: Kanal-Mittelwert";
+  footnote.textContent =
+    "Gemittelte Bandenergie · bis zu " + String(spectrum.windows_analyzed_per_channel) +
+    " Fenster je Kanal · kein zeitaufgelöstes Spektrogramm";
+}
+
 function renderAudioReport(report) {
   const source = report.source;
   const duration = source.duration_seconds < 60
@@ -75,6 +123,7 @@ function renderAudioReport(report) {
   byId("meter-channel-label").textContent = "Messwerte je Kanal rechts";
   byId("sample-peak-summary").textContent = "Je Kanal oben";
   byId("rms-summary").textContent = "Je Kanal oben";
+  renderSpectrum(report);
 
   const list = byId("peak-readouts");
   list.replaceChildren();
