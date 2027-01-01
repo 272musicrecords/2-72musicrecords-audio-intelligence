@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mainPath = resolve(root, "companion/main.mjs");
 const mainSource = readFileSync(mainPath, "utf8");
+const vst3Source = readFileSync(resolve(root, "src/vst3/AudioIntelligenceVST3.cpp"), "utf8");
 
 test("companion main keeps the node:url pathToFileURL import without a duplicate declaration", () => {
   assert.match(mainSource, /import\s*\{[^}]*\bpathToFileURL\b[^}]*\}\s*from\s*["']node:url["']/s);
@@ -24,6 +25,15 @@ test("Companion VST3 bridge uses an owner-only short Unix-domain socket director
   assert.match(mainSource, /await rmdir\(socketDirectory\)/);
   assert.match(mainSource, /request\.type === "review"[\s\S]*?startPluginReview\(request\.evidence_package\)/);
   assert.match(mainSource, /async function startPluginReview/);
+});
+
+
+test("VST3 parses Companion status and review acknowledgement inside the JSON result envelope", () => {
+  assert.match(mainSource, /\{ id, ok: true, result \}/);
+  assert.match(vst3Source, /const std::size_t resultAt = response\.find\("\\\"result\\\""/);
+  assert.match(vst3Source, /readJsonBoolField\(response, "reviewBusy", false, resultAt\)/);
+  assert.match(vst3Source, /const std::size_t resultAt = accepted\.find\("\\\"result\\\""/);
+  assert.match(vst3Source, /readJsonBoolField\(accepted, "accepted", false, resultAt\)/);
 });
 
 test("Companion installs and updates the Studio One VST3 bundle instead of the legacy AU", () => {
