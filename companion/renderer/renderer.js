@@ -399,7 +399,11 @@ function render(next) {
   const updateStatus = byId("update-status");
   checkUpdatesButton.disabled = updates.status === "checking";
   const installMessages = [];
-  if (updates.status === "updated" || updates.bundledInstalled === true) {
+  if (updates.status === "updated") {
+    installMessages.push("VST3 aktualisiert · Studio One neu starten");
+  } else if (updates.bundledUpdated === true) {
+    installMessages.push("VST3 aus der Companion-App aktualisiert · Studio One neu starten");
+  } else if (updates.bundledInstalled === true) {
     installMessages.push("VST3 installiert · Studio One neu starten");
   }
   if (updates.audioUnitInstalled === true) {
