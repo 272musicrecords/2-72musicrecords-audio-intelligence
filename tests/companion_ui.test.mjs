@@ -171,6 +171,49 @@ test("plugin status distinguishes successful VST3 and Logic Pro AUv2 installatio
   );
 });
 
+test("plugin status distinguishes a GitHub VST3 update from first installation", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    updates: {
+      status: "updated",
+      installedVersion: "0.2.0",
+      previousVersion: "0.1.0",
+      bundledInstalled: false,
+      bundledUpdated: false,
+      audioUnitStatus: "already_installed",
+      audioUnitVersion: "0.1.0",
+    },
+  });
+  assert.equal(
+    harness.elements.get("update-status").textContent,
+    "VST3 aktualisiert · Studio One neu starten"
+  );
+});
+
+test("plugin status reports a Companion-bundled VST3 seed upgrade", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    updates: {
+      status: "no_release",
+      installedVersion: "0.2.0",
+      bundledInstalled: false,
+      bundledUpdated: true,
+    },
+  });
+  assert.equal(
+    harness.elements.get("update-status").textContent,
+    "VST3 aus der Companion-App aktualisiert · Studio One neu starten"
+  );
+});
+
 test("plugin status reports a newer Logic Pro AUv2 component with a restart hint", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
