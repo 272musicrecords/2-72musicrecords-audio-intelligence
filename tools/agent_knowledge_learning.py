@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
-from urllib.request import Request, urlopen
+from urllib.robotparser import RobotFileParser
+from urllib.request import HTTPError, Request, URLError, urlopen
 
 USER_AGENT = "272MusicRecords-Audio-Research/1.0 (+https://github.com/272musicrecords/2-72musicrecords-audio-intelligence)"
 MAX_TIMEOUT_SECONDS = 25
@@ -28,6 +29,7 @@ MAX_SOURCE_CHARS = 9000
 MAX_DEPARTMENT_SOURCES = 5
 MAX_NOTES_PER_SPECIALIST = 1
 MAX_CLAIM_CHARS = 400
+_ROBOTS_CACHE: dict[str, RobotFileParser | None] = {}
 
 
 def utc_now() -> str:
@@ -112,9 +114,52 @@ def validate_url(url: str, allowed_hosts: set[str]) -> str:
     return host
 
 
+def robots_allowed(url: str, policy: dict[str, Any]) -> bool:
+    """Respect robots.txt; unavailable or forbidden policies fail closed."""
+    allowed_hosts = set(policy["allowed_hosts"])
+    host = validate_url(url, allowed_hosts)
+    if host not in _ROBOTS_CACHE:
+        parsed = urlsplit(url)
+        robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+        parser = RobotFileParser()
+        parser.set_url(robots_url)
+        request = Request(robots_url, headers={"User-Agent": USER_AGENT, "Accept": "text/plain"})
+        try:
+            with urlopen(request, timeout=MAX_TIMEOUT_SECONDS) as response:
+                final_url = response.geturl()
+                final_host = validate_url(final_url, allowed_hosts)
+                if final_host not in allowed_hosts:
+                    _ROBOTS_CACHE[host] = None
+                else:
+                    body = response.read(256 * 1024 + 1)
+                    if len(body) > 256 * 1024:
+                        _ROBOTS_CACHE[host] = None
+                    else:
+                        parser.parse(body.decode("utf-8", errors="replace").splitlines())
+                        _ROBOTS_CACHE[host] = parser
+        except HTTPError as exc:
+            # RFC 9309: a missing robots.txt (404) means no rules; other 4xx
+            # responses are treated as unavailable to this crawler.
+            if exc.code == 404:
+                parser.parse([])
+                _ROBOTS_CACHE[host] = parser
+            else:
+                _ROBOTS_CACHE[host] = None
+        except (URLError, TimeoutError, socket.timeout, ValueError, UnicodeError):
+            _ROBOTS_CACHE[host] = None
+    cached = _ROBOTS_CACHE.get(host)
+    return cached is not None and cached.can_fetch(USER_AGENT, url)
+
+
 def fetch_page(url: str, policy: dict[str, Any]) -> dict[str, Any]:
     allowed_hosts = set(policy["allowed_hosts"])
     expected_host = validate_url(url, allowed_hosts)
+    if not robots_allowed(url, policy):
+        return {
+            "url": url, "title": "", "text": "", "content_sha256": "",
+            "content_type": "", "links": [], "retrieved_at_utc": utc_now(),
+            "status": "unavailable", "error": "Blocked or unavailable under robots.txt policy.",
+        }
     request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"})
     last_error = "Unknown fetch error"
     for attempt in range(MAX_FETCH_ATTEMPTS):
