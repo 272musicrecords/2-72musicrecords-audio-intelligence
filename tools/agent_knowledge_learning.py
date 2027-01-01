@@ -128,7 +128,7 @@ def robots_allowed(url: str, policy: dict[str, Any]) -> bool:
             with urlopen(request, timeout=MAX_TIMEOUT_SECONDS) as response:
                 final_url = response.geturl()
                 final_host = validate_url(final_url, allowed_hosts)
-                if final_host not in allowed_hosts:
+                if final_host != host:
                     _ROBOTS_CACHE[host] = None
                 else:
                     body = response.read(256 * 1024 + 1)
