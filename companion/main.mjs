@@ -365,7 +365,9 @@ async function runReview(evidencePackage) {
 
   const reviewRuntimeName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
   const reviewRuntime = app.isPackaged
-    ? join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
+    ? process.platform === "darwin"
+      ? join(dirname(process.resourcesPath), "Frameworks", "aia_review_bridge", reviewRuntimeName)
+      : join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
     : join(ROOT, "build", "companion-audio", "review", "aia_review_bridge", reviewRuntimeName);
   const bridgeScript = join(ROOT, "tools", "review_bridge.py");
   const reviewCommand = app.isPackaged ? reviewRuntime : (process.env.AIA_PYTHON || "python3");
