@@ -740,12 +740,16 @@ private:
     }
 
     void updateStatusFromResponse(const std::string& response) noexcept {
-        const std::size_t lastReviewAt = response.find("\"lastReview\"");
+        // Companion responses use {id, ok, result:{...}}. Parse status fields
+        // inside that result object rather than at the envelope root.
+        const std::size_t resultAt = response.find("\"result\"");
+        if (resultAt == std::string::npos) return;
+        const std::size_t lastReviewAt = response.find("\"lastReview\"", resultAt);
         if (lastReviewAt != std::string::npos) {
             const std::uint32_t completed = readJsonUnsignedField(response, "completed", 0, lastReviewAt);
             reviewCompleted_.store(std::min<std::uint32_t>(completed, 101U), std::memory_order_release);
         }
-        const bool busy = readJsonBoolField(response, "reviewBusy", false);
+        const bool busy = readJsonBoolField(response, "reviewBusy", false, resultAt);
         if (busy) {
             reviewState_.store(static_cast<int32>(ReviewState::running), std::memory_order_release);
             return;
@@ -787,7 +791,9 @@ private:
                                     "\",\"type\":\"review\",\"evidence_package\":" + evidence + "}";
                                 std::string accepted;
                                 if (socketExchange(descriptor, reviewJson, accepted)) {
-                                    if (readJsonBoolField(accepted, "accepted", false)) {
+                                    const std::size_t resultAt = accepted.find("\"result\"");
+                                    if (resultAt != std::string::npos &&
+                                        readJsonBoolField(accepted, "accepted", false, resultAt)) {
                                         reviewRequested_.store(false, std::memory_order_release);
                                         reviewCompleted_.store(0, std::memory_order_release);
                                         reviewState_.store(static_cast<int32>(ReviewState::running), std::memory_order_release);
