@@ -9,9 +9,8 @@ const bundleName = "272MusicRecordsAudioIntelligence.vst3";
 const auBundleName = "272MusicRecordsAudioIntelligence.component";
 const auBundlePath = join(buildDirectory, auBundleName);
 const analyzerPath = join(buildDirectory, "aia_audio_analyze");
-const reviewRuntimePath = join(buildDirectory, "pyinstaller", "aia_review_bridge");
 const reviewExecutableName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
-const reviewExecutablePath = join(reviewRuntimePath, reviewExecutableName);
+const reviewRuntimePath = join(buildDirectory, "pyinstaller", reviewExecutableName);
 
 async function findBundles(directory, matches = []) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -32,9 +31,8 @@ if (!analyzerStat?.isFile()) {
   throw new Error("Der lokale WAV-Analyzer fehlt. CMake-Build wurde nicht vollständig abgeschlossen.");
 }
 const reviewRuntimeStat = await stat(reviewRuntimePath).catch(() => null);
-const reviewExecutableStat = await stat(reviewExecutablePath).catch(() => null);
-if (!reviewRuntimeStat?.isDirectory() || !reviewExecutableStat?.isFile()) {
-  throw new Error("Die eigenständige 101-Rollen-Laufzeit fehlt. Bitte zuerst PyInstaller ausführen.");
+if (!reviewRuntimeStat?.isFile()) {
+  throw new Error("Die eigenständige 101-Rollen-Laufzeit fehlt oder ist kein einzelnes ausführbares Programm. Bitte PyInstaller --onefile ausführen.");
 }
 const bundles = await findBundles(buildDirectory);
 if (bundles.length !== 1) {
@@ -63,11 +61,10 @@ if (auBundleAvailable) {
 await cp(analyzerPath, join(stageDirectory, "aia_audio_analyze"));
 await mkdir(join(stageDirectory, "review"), { recursive: true });
 const stagedReviewRuntime = join(stageDirectory, "review", "aia_review_bridge");
-await cp(reviewRuntimePath, stagedReviewRuntime, {
-  recursive: true,
-  errorOnExist: true,
-});
-await chmod(join(stagedReviewRuntime, reviewExecutableName), 0o755);
+await mkdir(stagedReviewRuntime, { recursive: true });
+const stagedReviewExecutable = join(stagedReviewRuntime, reviewExecutableName);
+await cp(reviewRuntimePath, stagedReviewExecutable, { errorOnExist: true });
+await chmod(stagedReviewExecutable, 0o755);
 console.log("Companion-Ressourcen bereitgestellt:");
 console.log(" - " + bundleName);
 if (auBundleAvailable) console.log(" - " + auBundleName + " (AUv2 für Logic Pro)");

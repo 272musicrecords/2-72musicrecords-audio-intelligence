@@ -8,7 +8,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { appendFileSync } from "node:fs";
+import { appendFile, chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -55,6 +56,112 @@ let currentState = {
 const userData = app.getPath("userData");
 const knowledgePath = join(userData, "knowledge.db");
 const preferencesPath = join(userData, "preferences.json");
+const startupLogPath = join(userData, "startup.log");
+const earlyStartupLogPath = join("/tmp", "272musicrecords-audio-intelligence-startup-" + process.pid + ".log");
+
+let startupLogReady = false;
+const pendingStartupLogs = [];
+
+function logStartup(event, details = {}) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    event,
+    ...details,
+  }) + "\n";
+  try {
+    appendFileSync(earlyStartupLogPath, line, { mode: 0o600 });
+  } catch {
+    // The independent early-start log is best-effort and must never block startup.
+  }
+  try {
+    process.stderr.write("[272MusicRecords] " + line);
+  } catch {
+    // Diagnostic output must never interfere with startup.
+  }
+  if (startupLogReady) {
+    void appendFile(startupLogPath, line, { mode: 0o600 }).catch(() => {});
+  } else {
+    pendingStartupLogs.push(line);
+  }
+}
+
+logStartup("bootstrap:module-evaluated", {
+  platform: process.platform,
+  architecture: process.arch,
+  electron: process.versions.electron,
+  packaged: app.isPackaged,
+  pid: process.pid,
+});
+app.on("will-finish-launching", () => logStartup("app:will-finish-launching"));
+app.once("ready", () => logStartup("app:ready-event"));
+app.on("browser-window-created", (_event, window) => {
+  logStartup("app:browser-window-created", {
+    id: window.id,
+    webContentsId: window.webContents.id,
+  });
+});
+app.on("web-contents-created", (_event, contents) => {
+  logStartup("app:web-contents-created", {
+    id: contents.id,
+    type: contents.getType?.() ?? "unknown",
+  });
+  contents.on("render-process-gone", (_event, details) => {
+    logStartup("app:render-process-gone", {
+      webContentsId: contents.id,
+      ...(details ?? {}),
+    });
+  });
+  contents.on("preload-error", (_event, preloadPath, error) => {
+    logStartup("app:preload-error", {
+      webContentsId: contents.id,
+      preloadPath,
+      message: error?.message ?? String(error),
+    });
+  });
+  contents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    logStartup("app:did-fail-load", {
+      webContentsId: contents.id,
+      errorCode,
+      errorDescription,
+      validatedURL,
+      isMainFrame,
+    });
+  });
+});
+app.on("child-process-gone", (_event, details) => {
+  logStartup("app:child-process-gone", details ?? {});
+});
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  logStartup("process:uncaught-exception", {
+    origin,
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+});
+process.on("unhandledRejection", (reason) => {
+  logStartup("process:unhandled-rejection", {
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+const earlyStartupWatchdog = setTimeout(() => {
+  logStartup("bootstrap:10-second-check", {
+    appReady: app.isReady(),
+    windowCount: BrowserWindow.getAllWindows().length,
+  });
+}, 10_000);
+earlyStartupWatchdog.unref?.();
+
+async function initializeUserData() {
+  await mkdir(userData, { recursive: true, mode: 0o700 });
+  await chmod(userData, 0o700);
+  startupLogReady = true;
+  if (pendingStartupLogs.length) {
+    const queued = pendingStartupLogs.splice(0).join("");
+    await appendFile(startupLogPath, queued, { mode: 0o600 });
+    await chmod(startupLogPath, 0o600);
+  }
+}
 
 function publish() {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -365,7 +472,9 @@ async function runReview(evidencePackage) {
 
   const reviewRuntimeName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
   const reviewRuntime = app.isPackaged
-    ? join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
+    ? process.platform === "darwin"
+      ? join(dirname(process.resourcesPath), "Frameworks", "aia_review_bridge", reviewRuntimeName)
+      : join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
     : join(ROOT, "build", "companion-audio", "review", "aia_review_bridge", reviewRuntimeName);
   const bridgeScript = join(ROOT, "tools", "review_bridge.py");
   const reviewCommand = app.isPackaged ? reviewRuntime : (process.env.AIA_PYTHON || "python3");
@@ -928,27 +1037,69 @@ function installIpc() {
 }
 
 async function createWindow() {
+  const preloadPath = join(COMPANION_DIR, "preload.cjs");
+  const htmlPath = join(COMPANION_DIR, "renderer", "index.html");
+  logStartup("window:create", { preloadPath, htmlPath });
+
+  logStartup("window:constructor-start");
   mainWindow = new BrowserWindow({
     width: 760,
     height: 680,
     minWidth: 620,
     minHeight: 560,
     title: APP_NAME,
-    show: false,
+    show: true,
     backgroundColor: "#050507",
     webPreferences: {
-      preload: join(COMPANION_DIR, "preload.cjs"),
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       devTools: false,
     },
   });
+  logStartup("window:constructor-complete", {
+    windowId: mainWindow.id,
+    webContentsId: mainWindow.webContents.id,
+  });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
-  mainWindow.on("closed", () => { mainWindow = undefined; });
-  await mainWindow.loadFile(join(COMPANION_DIR, "renderer", "index.html"));
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    logStartup("window:load-failed", { errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+  mainWindow.webContents.on("preload-error", (_event, path, error) => {
+    logStartup("window:preload-failed", { path, message: error?.message ?? String(error) });
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    logStartup("window:renderer-gone", details ?? {});
+  });
+  mainWindow.webContents.on("did-finish-load", () => logStartup("window:did-finish-load"));
+  mainWindow.on("unresponsive", () => logStartup("window:unresponsive"));
+  mainWindow.on("responsive", () => logStartup("window:responsive"));
+  mainWindow.once("ready-to-show", () => {
+    logStartup("window:ready-to-show");
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  });
+  mainWindow.on("closed", () => {
+    logStartup("window:closed");
+    mainWindow = undefined;
+  });
+
+  // Show the native window synchronously. Renderer loading must never gate
+  // window visibility or background service initialization.
   mainWindow.show();
+  logStartup("window:shown");
+
+  logStartup("window:load-start", { htmlPath });
+  void mainWindow.loadFile(htmlPath)
+    .then(() => logStartup("window:load-complete"))
+    .catch((error) => {
+      logStartup("window:load-rejected", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
 }
 
 async function cleanup() {
@@ -963,21 +1114,75 @@ async function cleanup() {
 
 app.on("before-quit", () => { void cleanup(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
+app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow().catch((error) => logStartup("window:recreate-failed", { message: error instanceof Error ? error.message : String(error) })); });
 
-await app.whenReady();
+logStartup("app:waiting-for-ready", { appReady: app.isReady() });
+const appReadyPromise = app.whenReady();
+void appReadyPromise.then(
+  () => logStartup("app:when-ready-resolved"),
+  (error) => logStartup("app:when-ready-rejected", {
+    message: error instanceof Error ? error.message : String(error),
+  }),
+);
+await appReadyPromise;
+logStartup("app:ready-boundary-entered", { windowCount: BrowserWindow.getAllWindows().length });
 requireMacOS();
-await mkdir(userData, { recursive: true, mode: 0o700 });
-await chmod(userData, 0o700);
-await readPreferences();
-await refreshLocalAI().catch((error) => { currentState.notice = safeError(error); });
-await startLocalSocket();
-installIpc();
-await createWindow();
+logStartup("app:ready", {
+  platform: process.platform,
+  architecture: process.arch,
+  electron: process.versions.electron,
+  packaged: app.isPackaged,
+});
 
-// Check GitHub releases at startup and every six hours. On macOS, closing the
-// window does not quit the companion, so it can finish checks while Studio One runs.
-void checkPluginUpdates();
-const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
-pluginUpdateTimer.unref?.();
+// Register the UI bridge and create/show the native window before filesystem
+// setup, preferences reads, local AI checks, sockets, or plugin updates.
+logStartup("app:install-ipc-start");
+installIpc();
+logStartup("app:install-ipc-complete");
+try {
+  await createWindow();
+} catch (error) {
+  logStartup("window:create-failed", {
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+}
+
+// All non-visual initialization is deferred until after the window is visible.
+void (async () => {
+  try {
+    await initializeUserData();
+    await readPreferences();
+    publish();
+  } catch (error) {
+    currentState.notice = "Der lokale Benutzerbereich konnte nicht eingerichtet werden.";
+    logStartup("user-data:init-failed", { message: error instanceof Error ? error.message : String(error) });
+    publish();
+    return;
+  }
+
+  void refreshLocalAI().catch((error) => {
+    currentState.notice = safeError(error);
+    logStartup("local-ai:init-failed", { message: safeError(error) });
+    publish();
+  });
+  void startLocalSocket().catch((error) => {
+    currentState.localService = { status: "error" };
+    currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
+    logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
+    publish();
+  });
+
+  // Check GitHub releases at startup and every six hours. On macOS, closing the
+  // window does not quit the companion, so it can finish checks while Studio One runs.
+  void checkPluginUpdates().catch((error) => {
+    logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
+  });
+  const pluginUpdateTimer = setInterval(() => {
+    void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
+      message: error instanceof Error ? error.message : String(error),
+    }));
+  }, 6 * 60 * 60 * 1000);
+  pluginUpdateTimer.unref?.();
+})();
 

@@ -8,9 +8,9 @@
     "start": "electron .",
     "dev": "electron .",
     "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze 272MusicRecordsAudioIntelligence aia_audio_unit_bundle --parallel && npm run build:review-runtime && node ./scripts/stage-audio-assets.mjs",
-    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check local-ai.mjs && node --check evidence-package.mjs && node --check plugin-capture.mjs && node --check wav-metadata.mjs && node --check scripts/stage-audio-assets.mjs && node --test ../tests/*.test.mjs",
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check local-ai.mjs && node --check evidence-package.mjs && node --check plugin-capture.mjs && node --check wav-metadata.mjs && node --check scripts/stage-audio-assets.mjs && node --check scripts/verify-macos-app.cjs && node --test ../tests/*.test.mjs",
     "dist:mac": "npm run build:audio && electron-builder --mac dmg",
-    "build:review-runtime": "python3 -m venv ../build/review-venv && ../build/review-venv/bin/python -m pip install --disable-pip-version-check \"pyinstaller>=6.10,<7\" && ../build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath ../build/pyinstaller --workpath ../build/pyinstaller-work ../tools/review_bridge.py"
+    "build:review-runtime": "python3 -m venv ../build/review-venv && ../build/review-venv/bin/python -m pip install --disable-pip-version-check \"pyinstaller>=6.10,<7\" && ../build/review-venv/bin/pyinstaller --noconfirm --clean --onefile --name aia_review_bridge --distpath ../build/pyinstaller --workpath ../build/pyinstaller-work ../tools/review_bridge.py"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -21,6 +21,8 @@
   },
   "build": {
     "appId": "com.272musicrecords.audio-intelligence",
+    "forceCodeSigning": true,
+    "afterSign": "./scripts/verify-macos-app.cjs",
     "productName": "272MusicRecords Audio Intelligence",
     "asar": true,
     "directories": {
@@ -65,10 +67,6 @@
       {
         "from": "../prompts",
         "to": "prompts"
-      },
-      {
-        "from": "../build/companion-audio/review/aia_review_bridge",
-        "to": "review/aia_review_bridge"
       }
     ],
     "mac": {
@@ -76,8 +74,14 @@
         "dmg"
       ],
       "category": "public.app-category.music",
-      "identity": null,
-      "hardenedRuntime": false
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extraFiles": [
+        {
+          "from": "../build/companion-audio/review/aia_review_bridge",
+          "to": "Frameworks/aia_review_bridge"
+        }
+      ]
     },
     "dmg": {
       "artifactName": "272MusicRecords-Audio-Intelligence-${version}-${arch}.${ext}"
