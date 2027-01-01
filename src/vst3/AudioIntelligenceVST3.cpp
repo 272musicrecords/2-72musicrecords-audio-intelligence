@@ -1046,13 +1046,17 @@ private:
         }
         const std::size_t retainedFrameCount =
             snapshot.spectrum.window_count * aia::analysis::kSpectrumCaptureFrameSize;
+        const std::size_t waveformChannelCount = snapshot.spectrum.window_count > 0U
+            ? std::min<std::size_t>(
+                snapshot.spectrum.channel_count, aia::analysis::kSpectrumCaptureMaxChannels)
+            : 0U;
         const std::size_t waveformPointCount = std::min<std::size_t>(512U, retainedFrameCount);
         json << "],\"waveform_envelope\":{\"method\":\"min_max_envelope\""
              << ",\"source\":\"sampled_live_windows\""
              << ",\"continuous_time\":false"
              << ",\"points_per_channel\":" << waveformPointCount
              << ",\"channels\":[";
-        for (std::size_t channel = 0; channel < snapshot.spectrum.channel_count; ++channel) {
+        for (std::size_t channel = 0; channel < waveformChannelCount; ++channel) {
             if (channel > 0U) json << ',';
             json << "{\"channel\":" << (channel + 1U) << ",\"points\":[";
             for (std::size_t point = 0; point < waveformPointCount; ++point) {

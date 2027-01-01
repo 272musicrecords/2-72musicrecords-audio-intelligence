@@ -121,6 +121,19 @@ test("does not invent values for evidence marked invalid or missing", () => {
   assert.equal(summary.stereo.midRmsDbfs, -11.9);
 });
 
+test("allows a live capture without a complete waveform window", () => {
+  const evidence = packageForStereo();
+  evidence.waveform_envelope = {
+    method: "min_max_envelope",
+    source: "sampled_live_windows",
+    continuous_time: false,
+    points_per_channel: 0,
+    channels: [],
+  };
+  const summary = summarizePluginCapture(evidence);
+  assert.equal(summary.waveform, null);
+});
+
 test("supports a mono live capture without fabricating stereo measurements", () => {
   const evidence = packageForStereo();
   evidence.audio_inputs[0].channels = 1;
