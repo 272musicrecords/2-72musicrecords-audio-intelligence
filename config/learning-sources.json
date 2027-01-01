@@ -1,0 +1,150 @@
+{
+  "schema_version": "1.0.0",
+  "policy": {
+    "allowed_hosts": [
+      "itu.int",
+      "tech.ebu.ch",
+      "fabfilter.com",
+      "steinbergmedia.github.io"
+    ],
+    "language": "en",
+    "max_source_bytes": 1500000,
+    "max_text_characters_per_source": 9000,
+    "store_full_source_text": false,
+    "allow_arbitrary_redirects": false,
+    "follow_relevant_links": true,
+    "max_discovered_links_per_source": 2
+  },
+  "sources": [
+    {
+      "id": "ITU-BS1770-6",
+      "title": "ITU-R BS.1770-6 — Programme loudness and true-peak measurement",
+      "url": "https://www.itu.int/rec/R-REC-BS.1770-6-202612-I/en",
+      "source_type": "standard",
+      "tags": [
+        "loudness",
+        "true_peak",
+        "mastering",
+        "sample_peak",
+        "dsp",
+        "metering"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-R128",
+      "title": "EBU R 128 — Loudness normalisation",
+      "url": "https://tech.ebu.ch/publications/r128",
+      "source_type": "standard",
+      "tags": [
+        "loudness",
+        "mastering",
+        "programme_level",
+        "true_peak",
+        "delivery"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-LOUDNESS",
+      "title": "EBU loudness measurement overview",
+      "url": "https://tech.ebu.ch/loudness",
+      "source_type": "standard",
+      "tags": [
+        "loudness",
+        "metering",
+        "integrated_loudness",
+        "short_term_loudness",
+        "loudness_range"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-TECH3341",
+      "title": "EBU Tech 3341 — Loudness meter specification",
+      "url": "https://tech.ebu.ch/publications/tech3341",
+      "source_type": "standard",
+      "tags": [
+        "loudness",
+        "metering",
+        "momentary_loudness",
+        "short_term_loudness",
+        "integrated_loudness"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-TECH3342",
+      "title": "EBU Tech 3342 — Loudness Range",
+      "url": "https://tech.ebu.ch/publications/tech3342",
+      "source_type": "standard",
+      "tags": [
+        "loudness_range",
+        "dynamic_range",
+        "mastering"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-TECH3343",
+      "title": "EBU Tech 3343 — Practical guidelines for EBU R 128",
+      "url": "https://tech.ebu.ch/publications/tech3343",
+      "source_type": "standard",
+      "tags": [
+        "loudness",
+        "production",
+        "mixing",
+        "mastering",
+        "genre",
+        "delivery"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "EBU-TECH3344",
+      "title": "EBU Tech 3344 — Distribution and reproduction guidelines",
+      "url": "https://tech.ebu.ch/publications/tech3344",
+      "source_type": "standard",
+      "tags": [
+        "delivery",
+        "translation",
+        "playback_system",
+        "mastering",
+        "loudness"
+      ],
+      "authority": "primary"
+    },
+    {
+      "id": "FABFILTER-LEARN",
+      "title": "FabFilter — Mixing and mastering video tutorials",
+      "url": "https://www.fabfilter.com/learn/videos",
+      "source_type": "manufacturer",
+      "tags": [
+        "eq",
+        "compression",
+        "dynamics",
+        "stereo_width",
+        "reverb",
+        "saturation",
+        "mixing",
+        "mastering"
+      ],
+      "authority": "manufacturer"
+    },
+    {
+      "id": "STEINBERG-VST3",
+      "title": "Steinberg VST3 Developer Portal",
+      "url": "https://steinbergmedia.github.io/vst3_dev_portal/pages/index.html",
+      "source_type": "manufacturer",
+      "tags": [
+        "plugin",
+        "vst3",
+        "audio_callback",
+        "host",
+        "latency",
+        "dsp"
+      ],
+      "authority": "manufacturer"
+    }
+  ]
+}
