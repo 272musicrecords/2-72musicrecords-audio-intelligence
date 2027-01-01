@@ -196,6 +196,85 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
     throw new TypeError("Mono or multichannel reports must not contain a two-channel stereo summary.");
   }
 
+  if (report.spectrum !== undefined) {
+    const spectrum = report.spectrum;
+    if (!spectrum || typeof spectrum !== "object" || Array.isArray(spectrum) ||
+        !["available", "unavailable"].includes(spectrum.status) ||
+        spectrum.method !== "third_octave_mean_power" ||
+        !Number.isSafeInteger(spectrum.frame_size) || spectrum.frame_size < 0 ||
+        !Number.isSafeInteger(spectrum.windows_analyzed_per_channel) ||
+        spectrum.windows_analyzed_per_channel < 0 || spectrum.windows_analyzed_per_channel > 8 ||
+        spectrum.channel_aggregation !== "mean_power_across_channels" ||
+        typeof spectrum.contains_non_finite_samples !== "boolean" ||
+        !(spectrum.error === null || (typeof spectrum.error === "string" && spectrum.error.length <= 80)) ||
+        !Array.isArray(spectrum.bands) || spectrum.bands.length > 30) {
+      throw new TypeError("Spectrum metadata is incomplete or invalid.");
+    }
+    const seenCenters = new Set();
+    for (const band of spectrum.bands) {
+      if (!band || typeof band !== "object" || Array.isArray(band) ||
+          !finite(band.center_hz) || band.center_hz <= 0 ||
+          !finite(band.low_hz) || band.low_hz < 0 ||
+          !finite(band.high_hz) || band.high_hz <= band.low_hz ||
+          band.center_hz < band.low_hz || band.center_hz > band.high_hz ||
+          seenCenters.has(band.center_hz) || typeof band.valid !== "boolean" ||
+          !Number.isSafeInteger(band.valid_channel_count) || band.valid_channel_count < 0 ||
+          band.valid_channel_count > source.channel_count ||
+          !Number.isSafeInteger(band.valid_window_count) || band.valid_window_count < 0 ||
+          band.valid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel ||
+          !Number.isSafeInteger(band.invalid_window_count) || band.invalid_window_count < 0 ||
+          band.invalid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel) {
+        throw new TypeError("A spectrum band contains invalid metadata.");
+      }
+      seenCenters.add(band.center_hz);
+      const frequencyToken = String(band.center_hz).replace(".", "p");
+      const limitations = [
+        "1/3-octave band RMS from up to eight distributed Hann-windowed FFT windows per channel.",
+        "Mean power is aggregated across available channels; this is not a narrow-bin spectrogram or a masking verdict.",
+      ];
+      if (spectrum.contains_non_finite_samples) {
+        limitations.push("At least one analyzed window contained non-finite samples and was excluded.");
+      }
+      if (band.valid) {
+        if (!finite(band.rms_linear) || band.rms_linear < 0 ||
+            !finite(band.rms_dbfs) || band.reason !== null ||
+            band.valid_channel_count < 1 || band.valid_window_count < 1) {
+          throw new TypeError("A valid spectrum band requires a finite measurement.");
+        }
+        addMeasurement(items, {
+          evidenceId: `E-SPECTRUM-${frequencyToken}HZ`,
+          domain: "spectrum",
+          metric: `third_octave_band_${frequencyToken}_hz_rms_dbfs`,
+          value: band.rms_dbfs,
+          unit: "dBFS",
+          inputId,
+          method: `aia_audio_analyze third_octave_mean_power; center ${band.center_hz} Hz; band ${band.low_hz}-${band.high_hz} Hz; FFT N=${spectrum.frame_size}`,
+          limitations,
+        });
+      } else {
+        if (band.rms_linear !== null || band.rms_dbfs !== null ||
+            typeof band.reason !== "string" || band.reason.length > 80) {
+          throw new TypeError("An invalid spectrum band must not include a numeric measurement.");
+        }
+        addMeasurement(items, {
+          evidenceId: `E-SPECTRUM-${frequencyToken}HZ`,
+          domain: "spectrum",
+          metric: `third_octave_band_${frequencyToken}_hz_rms_dbfs`,
+          inputId,
+          method: `aia_audio_analyze third_octave_mean_power; center ${band.center_hz} Hz`,
+          limitations: [...limitations, `Measurement unavailable: ${band.reason}.`],
+          valid: false,
+        });
+      }
+    }
+    const validBandCount = spectrum.bands.filter((band) => band.valid).length;
+    if ((spectrum.status === "available") !== (validBandCount > 0) ||
+        (spectrum.status === "unavailable" && spectrum.error === null &&
+         spectrum.bands.length === 0 && spectrum.frame_size !== 0)) {
+      throw new TypeError("Spectrum status does not match the band measurements.");
+    }
+  }
+
   return {
     schema_version: "1.0.0",
     analysis_id: analysisId,
