@@ -21,6 +21,8 @@
   },
   "build": {
     "appId": "com.272musicrecords.audio-intelligence",
+    "forceCodeSigning": true,
+    "afterSign": "./scripts/verify-macos-app.cjs",
     "productName": "272MusicRecords Audio Intelligence",
     "asar": true,
     "directories": {
@@ -76,7 +78,7 @@
         "dmg"
       ],
       "category": "public.app-category.music",
-      "identity": null,
+      "identity": "-",
       "hardenedRuntime": false
     },
     "dmg": {
