@@ -98,9 +98,9 @@ public:
         return resetForChannelChange;
     }
 
-    // The worker may wait for a slot being replaced, but the audio callback
-    // never waits for the worker. Per-slot sequence counters prevent a reader
-    // from accepting a mixture of two reservoir windows.
+    // Snapshotting never waits for an audio callback. A slot being written
+    // is omitted from this snapshot; every copied slot is checked before and
+    // after its atomic sample loads so partially replaced windows are rejected.
     void copyTo(SpectrumWindowSnapshot& destination) const noexcept {
         for (;;) {
             const std::uint64_t resetBefore =
@@ -113,30 +113,31 @@ public:
                 published_candidate_window_count_.load(std::memory_order_acquire);
             const std::uint64_t generation =
                 published_reset_generation_.load(std::memory_order_relaxed);
+            std::size_t copiedWindows = 0U;
 
             for (std::size_t window = 0; window < count; ++window) {
-                for (;;) {
-                    const std::uint64_t slotBefore =
-                        slot_sequences_[window].load(std::memory_order_seq_cst);
-                    if ((slotBefore & 1U) != 0U) continue;
+                const std::uint64_t slotBefore =
+                    slot_sequences_[window].load(std::memory_order_seq_cst);
+                if ((slotBefore & 1U) != 0U) continue;
 
-                    for (std::size_t channel = 0; channel < channels; ++channel) {
-                        for (std::size_t sample = 0; sample < kSpectrumCaptureFrameSize; ++sample) {
-                            destination.windows[window][channel][sample] =
-                                windows_[window][channel][sample].load(std::memory_order_relaxed);
-                        }
+                for (std::size_t channel = 0; channel < channels; ++channel) {
+                    for (std::size_t sample = 0; sample < kSpectrumCaptureFrameSize; ++sample) {
+                        destination.windows[copiedWindows][channel][sample] =
+                            windows_[window][channel][sample].load(std::memory_order_relaxed);
                     }
+                }
 
-                    const std::uint64_t slotAfter =
-                        slot_sequences_[window].load(std::memory_order_seq_cst);
-                    if (slotBefore == slotAfter && (slotAfter & 1U) == 0U) break;
+                const std::uint64_t slotAfter =
+                    slot_sequences_[window].load(std::memory_order_seq_cst);
+                if (slotBefore == slotAfter && (slotAfter & 1U) == 0U) {
+                    ++copiedWindows;
                 }
             }
 
             const std::uint64_t resetAfter =
                 reset_sequence_.load(std::memory_order_seq_cst);
             if (resetBefore == resetAfter && (resetAfter & 1U) == 0U) {
-                destination.window_count = count;
+                destination.window_count = copiedWindows;
                 destination.channel_count = channels;
                 destination.candidate_window_count = candidates;
                 destination.reset_generation = generation;

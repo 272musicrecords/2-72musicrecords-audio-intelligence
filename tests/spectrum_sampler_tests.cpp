@@ -106,6 +106,58 @@ int main() {
     require(snapshot.window_count == 0U && snapshot.candidate_window_count == 0U,
             "reset clears the visible spectrum capture state");
 
+    // A review request can arrive while playback is stopped mid-window.
+    // Snapshotting must return promptly and omit the slot that is still being written.
+    sampler.reset();
+    const auto mixForTest = [](std::uint64_t value) {
+        value += 0x9E3779B97F4A7C15ULL;
+        value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+        value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+        return value ^ (value >> 31U);
+    };
+    std::uint64_t partialCandidate = 9U;
+    while ((mixForTest(partialCandidate) % partialCandidate) >=
+           aia::analysis::kSpectrumCaptureMaxWindows) {
+        ++partialCandidate;
+    }
+    std::vector<float> pendingLeft(frame, 0.375F);
+    std::vector<float> pendingRight(frame, -0.375F);
+    for (std::uint64_t candidate = 1U; candidate < partialCandidate; ++candidate) {
+        sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame);
+    }
+    sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame / 2U);
+    require(sampler.partialSampleCount() == frame / 2U,
+            "a selected replacement window remains marked as partial");
+
+    std::atomic<bool> snapshotReturned{false};
+    SpectrumWindowSnapshot partialSnapshot{};
+    std::thread snapshotWorker([&]() {
+        sampler.copyTo(partialSnapshot);
+        snapshotReturned.store(true, std::memory_order_release);
+    });
+    for (std::size_t attempt = 0U;
+         attempt < 100000U && !snapshotReturned.load(std::memory_order_acquire);
+         ++attempt) {
+        std::this_thread::yield();
+    }
+    const bool returnedPromptly = snapshotReturned.load(std::memory_order_acquire);
+    if (!returnedPromptly) {
+        std::cerr << "FAIL: snapshot blocked on an incomplete audio window.\\n";
+        std::exit(EXIT_FAILURE);
+    }
+    snapshotWorker.join();
+    require(partialSnapshot.window_count <
+                aia::analysis::kSpectrumCaptureMaxWindows &&
+            partialSnapshot.candidate_window_count == partialCandidate - 1U,
+            "snapshot skips an in-progress replacement and returns completed windows only");
+
+    sampler.append(pendingLeft.data() + frame / 2U,
+                   pendingRight.data() + frame / 2U, 2U, frame / 2U);
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == aia::analysis::kSpectrumCaptureMaxWindows &&
+            snapshot.candidate_window_count == partialCandidate,
+            "completed replacement becomes visible in the next snapshot");
+
     // A worker may snapshot while the audio thread is filling/replacing slots.
     // Every visible window must remain a coherent pair from one source window.
     sampler.reset();
