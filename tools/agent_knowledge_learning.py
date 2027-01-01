@@ -475,6 +475,10 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
     if sum(len(dept.get("specialists", [])) for dept in manifest["departments"]) != 90:
         raise ValueError("The learning engine requires exactly 90 specialist roles.")
 
+    print(
+        "[learning] Missing model role rows are recorded as empty; unknown or duplicate role IDs are rejected.",
+        flush=True,
+    )
     print(f"[learning] Starting 101-role cycle with {len(catalog)} curated sources.", flush=True)
     source_records: dict[str, dict[str, Any]] = {}
     for index, source in enumerate(catalog, start=1):
