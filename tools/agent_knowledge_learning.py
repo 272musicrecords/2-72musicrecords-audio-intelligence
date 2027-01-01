@@ -50,17 +50,29 @@ class PageTextExtractor(HTMLParser):
         self.title_depth = 0
         self.title_parts: list[str] = []
         self.parts: list[str] = []
-        self.headings: list[str] = []
+        self.links: list[dict[str, str]] = []
+        self.current_link_href = ""
+        self.current_link_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in self.SKIP_TAGS:
             self.skip_depth += 1
         if tag == "title":
             self.title_depth += 1
+        if tag == "a" and not self.skip_depth:
+            href = next((value for key, value in attrs if key.lower() == "href"), None)
+            if isinstance(href, str) and href.strip():
+                self.current_link_href = href.strip()
+                self.current_link_text = []
         if not self.skip_depth and tag in self.BREAK_TAGS:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self.current_link_href:
+            label = " ".join(" ".join(self.current_link_text).split())
+            self.links.append({"href": self.current_link_href, "text": label[:240]})
+            self.current_link_href = ""
+            self.current_link_text = []
         if tag in self.SKIP_TAGS and self.skip_depth:
             self.skip_depth -= 1
         if tag == "title" and self.title_depth:
@@ -74,10 +86,10 @@ class PageTextExtractor(HTMLParser):
             return
         if self.title_depth:
             self.title_parts.append(value)
+        if self.current_link_href and not self.skip_depth:
+            self.current_link_text.append(value)
         if not self.skip_depth:
             self.parts.append(value)
-            if len(self.parts) < 1200:
-                pass
 
     @property
     def title(self) -> str:
@@ -129,6 +141,7 @@ def fetch_page(url: str, policy: dict[str, Any]) -> dict[str, Any]:
                     "text": text[: int(policy["max_text_characters_per_source"])],
                     "content_sha256": sha256(body),
                     "content_type": content_type,
+                    "links": parser.links[:500],
                     "retrieved_at_utc": utc_now(),
                     "status": "retrieved",
                 }
@@ -149,12 +162,56 @@ def fetch_page(url: str, policy: dict[str, Any]) -> dict[str, Any]:
 
 
 def discover_links(parent: dict[str, Any], policy: dict[str, Any], parent_tags: list[str], parent_id: str) -> list[dict[str, Any]]:
-    """Only links on allowlisted hosts and matching audio-engineering terms are discovered."""
-    if not policy.get("follow_relevant_links", False):
+    """Discover relevant same-host pages; never follow arbitrary external links."""
+    if not policy.get("follow_relevant_links", False) or parent.get("status") != "retrieved":
         return []
-    # The initial page text is used for model context. Link discovery is deliberately
-    # limited to explicit sources; arbitrary user-generated pages are never followed.
-    return []
+    allowed_hosts = set(policy["allowed_hosts"])
+    parent_host = validate_url(parent["url"], allowed_hosts)
+    terms = {
+        "audio", "mix", "mixing", "master", "mastering", "vocal", "recording",
+        "loudness", "meter", "peak", "dynamics", "compress", "compression",
+        "equaliz", "filter", "reverb", "delay", "stereo", "phase", "saturat",
+        "distort", "noise", "dither", "sound", "plugin", "production", "bass",
+        "frequency", "gain", "transient", "limiter", "room", "microphone",
+    }
+    limit = max(0, min(5, int(policy.get("max_discovered_links_per_source", 2))))
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for link in parent.get("links", []):
+        if not isinstance(link, dict):
+            continue
+        href = link.get("href")
+        label = link.get("text", "")
+        if not isinstance(href, str):
+            continue
+        absolute = urljoin(parent["url"], href)
+        try:
+            host = validate_url(absolute, allowed_hosts)
+        except ValueError:
+            continue
+        if host != parent_host:
+            continue
+        parsed = urlsplit(absolute)
+        normalized = parsed._replace(fragment="", query="").geturl()
+        if normalized in seen or normalized.rstrip("/") == parent["url"].rstrip("/"):
+            continue
+        haystack = (normalized + " " + str(label)).lower()
+        if not any(term in haystack for term in terms):
+            continue
+        seen.add(normalized)
+        suffix = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:10].upper()
+        results.append({
+            "id": f"DISC-{parent_id[:70]}-{suffix}",
+            "title": str(label).strip()[:300] or normalized,
+            "url": normalized,
+            "source_type": "reference",
+            "tags": list(parent_tags),
+            "authority": "reference",
+            "discovered_from": parent_id,
+        })
+        if len(results) >= limit:
+            break
+    return results
 
 
 def load_sources(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -355,6 +412,27 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
     source_records: dict[str, dict[str, Any]] = {}
     for source in catalog:
         source_records[source["id"]] = fetch_page(source["url"], policy)
+
+    # Explore relevant same-host pages from each curated reference. Unknown hosts,
+    # arbitrary URLs and cross-host redirects are rejected before content is fetched.
+    discovered: list[dict[str, Any]] = []
+    seen_urls = {source["url"].rstrip("/") for source in catalog}
+    for source in list(catalog):
+        parent_record = source_records[source["id"]]
+        for linked_source in discover_links(parent_record, policy, source["tags"], source["id"]):
+            normalized_url = linked_source["url"].rstrip("/")
+            if normalized_url in seen_urls:
+                continue
+            seen_urls.add(normalized_url)
+            discovered.append(linked_source)
+            if len(discovered) >= 30:
+                break
+        if len(discovered) >= 30:
+            break
+    for source in discovered:
+        catalog.append(source)
+        source_records[source["id"]] = fetch_page(source["url"], policy)
+
     successful_sources = {
         source_id: record for source_id, record in source_records.items()
         if record["status"] == "retrieved"
