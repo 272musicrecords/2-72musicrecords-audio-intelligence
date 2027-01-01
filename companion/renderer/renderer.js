@@ -286,10 +286,9 @@ function renderAudioReport(report) {
     ? "Messung · Samples prüfen"
     : "Analyse abgeschlossen";
   renderLoudness(report.loudness, "Für diese Datei wurde keine integrierte Loudness-Messung bereitgestellt.");
-  byId("peak-status").textContent = "Sample Peak / RMS";
+  byId("peak-status").textContent = "Sample Peak / RMS / True Peak";
   byId("peak-footnote").textContent =
-    "Sample Peak und ungewichteter RMS · " + source.frame_count.toLocaleString("de-DE") +
-    " Samples je Kanal · kein True-Peak-Ergebnis · Integrated LUFS separat";
+    "Sample Peak und ungewichteter RMS · 4× True-Peak-Schätzung (dBTP) · Integrated LUFS separat";
   byId("meter-channel-label").textContent = "Messwerte je Kanal rechts";
   byId("sample-peak-summary").textContent = "Je Kanal oben";
   byId("rms-summary").textContent = "Je Kanal oben";
@@ -310,16 +309,23 @@ function renderAudioReport(report) {
     title.textContent = "KANAL " + channel.channel;
     card.append(title);
 
-    for (const [label, value] of [
-      ["Peak", channel.sample_peak_dbfs],
-      ["RMS", channel.rms_dbfs],
+    const truePeakValue = channel.true_peak_status === "available" &&
+      Number.isFinite(channel.true_peak_dbtp)
+      ? channel.true_peak_dbtp
+      : null;
+    for (const [label, value, unit] of [
+      ["Peak", channel.sample_peak_dbfs, "dBFS"],
+      ["RMS", channel.rms_dbfs, "dBFS"],
+      ["True Peak", truePeakValue, "dBTP"],
     ]) {
       const row = document.createElement("div");
       row.className = "channel-metric";
       const name = document.createElement("span");
       name.textContent = label;
       const reading = document.createElement("strong");
-      reading.textContent = value.toFixed(2) + " dBFS";
+      reading.textContent = value === null
+        ? "Nicht verfügbar"
+        : value.toFixed(2) + " " + unit;
       row.append(name, reading);
       card.append(row);
     }
@@ -418,9 +424,10 @@ function renderPluginCapture(capture) {
     title.textContent = "KANAL " + channel.label;
     card.append(title);
 
-    for (const [label, value] of [
-      ["Peak", channel.peakDbfs],
-      ["RMS", channel.rmsDbfs],
+    for (const [label, value, unit] of [
+      ["Peak", channel.peakDbfs, "dBFS"],
+      ["RMS", channel.rmsDbfs, "dBFS"],
+      ["True Peak", null, "dBTP"],
     ]) {
       const row = document.createElement("div");
       row.className = "channel-metric";
@@ -429,7 +436,7 @@ function renderPluginCapture(capture) {
       const reading = document.createElement("strong");
       reading.textContent = value === null
         ? "Nicht verfügbar"
-        : value.toFixed(2) + " dBFS";
+        : value.toFixed(2) + " " + unit;
       row.append(name, reading);
       card.append(row);
     }

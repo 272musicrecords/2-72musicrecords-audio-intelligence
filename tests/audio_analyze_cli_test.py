@@ -62,6 +62,17 @@ def main() -> int:
         assert left["sample_count"] == right["sample_count"] == 48000
         assert math.isclose(left["sample_peak_dbfs"], 20.0 * math.log10(0.9), abs_tol=0.02)
         assert math.isclose(right["sample_peak_dbfs"], 20.0 * math.log10(0.45), abs_tol=0.02)
+        for channel in (left, right):
+            assert channel["true_peak_status"] == "available"
+            assert channel["true_peak_reason"] is None
+            assert channel["true_peak_oversampling_factor"] == 4
+            assert channel["true_peak_oversampled_sample_rate_hz"] == 192000
+            assert channel["true_peak_linear"] >= channel["sample_peak_linear"]
+            assert math.isclose(
+                channel["true_peak_dbtp"], 20.0 * math.log10(channel["true_peak_linear"]),
+                abs_tol=0.01,
+            )
+        assert abs(left["true_peak_dbtp"] - 20.0 * math.log10(0.9)) < 0.03
         assert left["rms_dbfs"] > right["rms_dbfs"]
         stereo = report["stereo_metrics"]
         assert stereo is not None
@@ -70,7 +81,7 @@ def main() -> int:
         assert math.isclose(stereo["correlation"], 1.0, abs_tol=1e-6)
         assert stereo["side_to_mid_valid"] is True
         limitations = " ".join(report["limitations"]).lower()
-        assert "true-peak" in limitations
+        assert "true peak is estimated" in limitations
         assert "momentary/short-term" in limitations
         loudness = report["loudness"]
         assert loudness["method"] == "ITU-R BS.1770-6 Annex 1"

@@ -18,9 +18,10 @@ test("companion main keeps the node:url pathToFileURL import without a duplicate
   assert.equal(check.status, 0, check.stderr || check.error?.message || "main.mjs syntax check failed");
 });
 
-test("Companion validates integrated loudness and WAVE_FORMAT_EXTENSIBLE metadata", () => {
-  assert.match(mainSource, /import \{ buildEvidencePackage, validateLoudnessResult \} from "\.\/evidence-package\.mjs"/);
+test("Companion validates integrated loudness, true peak and WAVE_FORMAT_EXTENSIBLE metadata", () => {
+  assert.match(mainSource, /import \{ buildEvidencePackage, validateLoudnessResult, validateTruePeakResult \} from "\.\/evidence-package\.mjs"/);
   assert.match(mainSource, /validateLoudnessResult\(report\.loudness, source\)/);
+  assert.match(mainSource, /validateTruePeakResult\(channel, source\)/);
   assert.match(mainSource, /import \{ validateWavMetadata \} from "\.\/wav-metadata\.mjs"/);
   assert.match(mainSource, /validateWavMetadata\(source\)/);
   const packageJson = JSON.parse(readFileSync(resolve(root, "companion/package.json"), "utf8"));

@@ -188,6 +188,59 @@ test("marks undefined stereo metrics invalid instead of inventing a numeric resu
   assert.equal(Object.hasOwn(width, "value"), false);
 });
 
+test("passes validated per-channel ITU true peak into the review evidence", () => {
+  const input = report();
+  for (const [index, channel] of input.channels.entries()) {
+    channel.sample_peak_linear = index === 0 ? 0.9 : 0.8;
+    channel.true_peak_status = "available";
+    channel.true_peak_reason = null;
+    channel.true_peak_linear = index === 0 ? 0.91 : 0.81;
+    channel.true_peak_dbtp = 20 * Math.log10(channel.true_peak_linear);
+    channel.true_peak_oversampling_factor = 4;
+    channel.true_peak_oversampled_sample_rate_hz = 192000;
+  }
+  const evidence = buildEvidencePackage(input);
+  const left = evidence.evidence_items.find((item) => item.evidence_id === "E-CH1-TRUE-PEAK");
+  const right = evidence.evidence_items.find((item) => item.evidence_id === "E-CH2-TRUE-PEAK");
+  assert.equal(left.domain, "true_peak");
+  assert.equal(left.metric, "true_peak_dbtp");
+  assert.equal(left.unit, "dBTP");
+  assert.ok(Math.abs(left.value - 20 * Math.log10(0.91)) < 1e-9);
+  assert.ok(Math.abs(right.value - 20 * Math.log10(0.81)) < 1e-9);
+  assert.match(left.method, /ITU-R BS.1770-6 Annex 2/);
+});
+
+test("records unavailable true peak without fabricating a dBTP value", () => {
+  const input = report();
+  for (const channel of input.channels) {
+    channel.sample_peak_linear = 0.5;
+    channel.true_peak_status = "unavailable";
+    channel.true_peak_reason = "non_finite_samples";
+    channel.true_peak_linear = null;
+    channel.true_peak_dbtp = null;
+    channel.true_peak_oversampling_factor = 4;
+    channel.true_peak_oversampled_sample_rate_hz = 192000;
+  }
+  const evidence = buildEvidencePackage(input);
+  const item = evidence.evidence_items.find((entry) => entry.evidence_id === "E-CH1-TRUE-PEAK");
+  assert.equal(item.valid, false);
+  assert.equal(Object.hasOwn(item, "value"), false);
+  assert.match(item.limitations.at(-1), /non_finite_samples/);
+});
+
+test("rejects true-peak metadata whose dBTP does not match its linear value", () => {
+  const input = report();
+  const channel = input.channels[0];
+  channel.sample_peak_linear = 0.5;
+  channel.true_peak_status = "available";
+  channel.true_peak_reason = null;
+  channel.true_peak_linear = 0.6;
+  channel.true_peak_dbtp = -2.0;
+  channel.true_peak_oversampling_factor = 4;
+  channel.true_peak_oversampled_sample_rate_hz = 192000;
+  assert.throws(() => buildEvidencePackage(input), /linear and dBTP values are inconsistent/);
+});
+
 test("requires explicit stereo metrics only for two-channel reports", () => {
   const mono = report();
   mono.source.channel_count = 1;

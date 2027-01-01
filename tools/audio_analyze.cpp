@@ -1,6 +1,7 @@
 #include "aia/analysis/metrics.hpp"
 #include "aia/analysis/loudness.hpp"
 #include "aia/analysis/stereo.hpp"
+#include "aia/analysis/true_peak.hpp"
 #include "aia/analysis/spectral.hpp"
 #include "aia/audio/wav_reader.hpp"
 #include <algorithm>
@@ -129,6 +130,7 @@ int main(int argc, char** argv) {
               << "  \"channels\": [\n";
     for (std::size_t index = 0; index < audio.channels.size(); ++index) {
         const auto metrics = aia::analysis::measure_signal(audio.channels[index]);
+        const auto truePeak = aia::analysis::measure_true_peak(audio.channels[index]);
         std::cout << "    {\n"
                   << "      \"channel\": " << (index + 1U) << ",\n"
                   << "      \"sample_count\": " << metrics.sample_count << ",\n"
@@ -137,6 +139,22 @@ int main(int argc, char** argv) {
                   << "      \"contains_non_finite_samples\": " << (metrics.contains_non_finite_samples ? "true" : "false") << ",\n"
                   << "      \"sample_peak_linear\": " << metrics.sample_peak_linear << ",\n"
                   << "      \"sample_peak_dbfs\": " << metrics.sample_peak_dbfs << ",\n"
+                  << "      \"true_peak_status\": \"" << (truePeak.available() ? "available" : "unavailable") << "\",\n"
+                  << "      \"true_peak_reason\": ";
+        if (truePeak.available()) std::cout << "null";
+        else std::cout << "\"" << aia::analysis::to_string(truePeak.error) << "\"";
+        std::cout << ",\n"
+                  << "      \"true_peak_linear\": ";
+        if (truePeak.available()) std::cout << truePeak.true_peak_linear;
+        else std::cout << "null";
+        std::cout << ",\n"
+                  << "      \"true_peak_dbtp\": ";
+        if (truePeak.available()) std::cout << truePeak.true_peak_dbtp;
+        else std::cout << "null";
+        std::cout << ",\n"
+                  << "      \"true_peak_oversampling_factor\": 4,\n"
+                  << "      \"true_peak_oversampled_sample_rate_hz\": "
+                  << static_cast<std::uint64_t>(audio.sample_rate_hz) * 4U << ",\n"
                   << "      \"rms_linear\": " << metrics.rms_linear << ",\n"
                   << "      \"rms_dbfs\": " << metrics.rms_dbfs << "\n"
                   << "    }" << (index + 1U == audio.channels.size() ? "\n" : ",\n");
@@ -271,7 +289,8 @@ int main(int argc, char** argv) {
               << "    \"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\",\n"
               << "    \"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\",\n"
               << "    \"Integrated LUFS uses ITU-R BS.1770-6 Annex 1 for mono/stereo WAV up to 48 kHz; incomplete blocks, non-finite audio, ambiguous multichannel layouts and higher sample rates are reported unavailable.\",\n"
-              << "    \"No true-peak, momentary/short-term loudness, loudness range or mastering-readiness result.\",\n"
+              << "    \"True Peak is estimated with the ITU-R BS.1770-6 Annex 2 4x, 48-tap four-phase FIR; the actual oversampled rate is reported for each channel.\",\n"
+              << "    \"No momentary/short-term loudness, loudness range, live-VST3 true peak or mastering-readiness result.\",\n"
               << "    \"No automatic downmixing; channel measurements are kept separate.\"\n"
               << "  ]\n"
               << "}\n";

@@ -457,6 +457,41 @@ test("review dashboard shows live progress and waiting status for pending roles"
 
 
 // Real stereo metrics are displayed, while the Vectorscope remains explicitly unavailable.
+test("WAV channel readouts display 4x oversampled true peak in dBTP", async () => {
+  const audioReport = {
+    schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
+    source: { file_name: "true-peak-fixture.wav", encoding: "pcm_integer",
+      bits_per_sample: 16, valid_bits_per_sample: 16, channel_mask: 3,
+      sample_rate_hz: 48000, channel_count: 2, frame_count: 48000, duration_seconds: 1 },
+    channels: [
+      { channel: 1, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.7071, sample_peak_dbfs: -3.01,
+        true_peak_status: "available", true_peak_reason: null, true_peak_linear: 1.01,
+        true_peak_dbtp: 20 * Math.log10(1.01), true_peak_oversampling_factor: 4,
+        true_peak_oversampled_sample_rate_hz: 192000, rms_linear: 0.5, rms_dbfs: -6.02 },
+      { channel: 2, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.5, sample_peak_dbfs: -6.02,
+        true_peak_status: "unavailable", true_peak_reason: "non_finite_samples",
+        true_peak_linear: null, true_peak_dbtp: null, true_peak_oversampling_factor: 4,
+        true_peak_oversampled_sample_rate_hz: 192000, rms_linear: 0.35, rms_dbfs: -9.12 },
+    ],
+    stereo_metrics: null,
+    spectrum: null,
+    waveform: null,
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+  const cards = harness.elements.get("peak-readouts").children;
+  const leftRows = cards[0].children.filter((child) => child.className === "channel-metric");
+  const rightRows = cards[1].children.filter((child) => child.className === "channel-metric");
+  assert.equal(leftRows[2].children[0].textContent, "True Peak");
+  assert.equal(leftRows[2].children[1].textContent, "0.09 dBTP");
+  assert.equal(rightRows[2].children[1].textContent, "Nicht verfügbar");
+  assert.match(harness.elements.get("peak-footnote").textContent, /4× True-Peak-Schätzung/);
+});
+
 test("WAV import displays zero-lag correlation and measured mid-side values", async () => {
   const audioReport = {
     schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",

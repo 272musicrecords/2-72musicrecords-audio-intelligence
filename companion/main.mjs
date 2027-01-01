@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion } from "./local-ai.mjs";
 import { checkAndInstallPluginUpdate, installBundledAudioUnitIfMissing } from "./updater.mjs";
-import { buildEvidencePackage, validateLoudnessResult } from "./evidence-package.mjs";
+import { buildEvidencePackage, validateLoudnessResult, validateTruePeakResult } from "./evidence-package.mjs";
 import { summarizePluginCapture } from "./plugin-capture.mjs";
 import { validateWavMetadata } from "./wav-metadata.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -693,6 +693,7 @@ function validateAudioReport(report) {
         channel.rms_linear < 0 || !Number.isFinite(channel.rms_dbfs)) {
       throw new Error("Ein Kanal enthält ungültige Messwerte.");
     }
+    validateTruePeakResult(channel, source);
   }
 
   if (report.loudness !== undefined) validateLoudnessResult(report.loudness, source);

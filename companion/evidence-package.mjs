@@ -6,6 +6,51 @@ function finite(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/**
+ * Validate the per-channel true-peak estimate, its 4x FIR metadata and dBTP
+ * conversion. Older report versions without true-peak fields remain valid.
+ */
+export function validateTruePeakResult(channel, source) {
+  const keys = [
+    "true_peak_status",
+    "true_peak_reason",
+    "true_peak_linear",
+    "true_peak_dbtp",
+    "true_peak_oversampling_factor",
+    "true_peak_oversampled_sample_rate_hz",
+  ];
+  const present = keys.some((key) => channel[key] !== undefined);
+  if (!present) return undefined;
+
+  if (!["available", "unavailable"].includes(channel.true_peak_status) ||
+      channel.true_peak_oversampling_factor !== 4 ||
+      !Number.isSafeInteger(channel.true_peak_oversampled_sample_rate_hz) ||
+      channel.true_peak_oversampled_sample_rate_hz !== source.sample_rate_hz * 4) {
+    throw new TypeError("True-peak metadata or oversampling rate is invalid.");
+  }
+
+  if (channel.true_peak_status === "available") {
+    if (channel.true_peak_reason !== null ||
+        !finite(channel.true_peak_linear) || channel.true_peak_linear < 0 ||
+        !finite(channel.true_peak_dbtp) ||
+        channel.true_peak_linear + 1e-9 < channel.sample_peak_linear) {
+      throw new TypeError("An available true-peak result requires a finite value at least as high as sample peak.");
+    }
+    const expectedDbtp = channel.true_peak_linear > 0
+      ? 20 * Math.log10(channel.true_peak_linear)
+      : -120;
+    if (Math.abs(channel.true_peak_dbtp - expectedDbtp) > 1e-6) {
+      throw new TypeError("True-peak linear and dBTP values are inconsistent.");
+    }
+  } else if (typeof channel.true_peak_reason !== "string" ||
+             channel.true_peak_reason.length === 0 ||
+             channel.true_peak_linear !== null ||
+             channel.true_peak_dbtp !== null) {
+    throw new TypeError("Unavailable true peak must include a reason and no numeric result.");
+  }
+  return channel;
+}
+
 /** Validate a BS.1770-6 result against its source and gating-block counts. */
 export function validateLoudnessResult(loudness, source) {
   if (loudness === undefined) return undefined;
@@ -154,6 +199,7 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
         !finite(channel.sample_peak_dbfs) || !finite(channel.rms_dbfs)) {
       throw new TypeError("Channel measurements are incomplete or invalid.");
     }
+    validateTruePeakResult(channel, source);
     return sum + channel.non_finite_sample_count;
   }, 0);
 
@@ -260,6 +306,24 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
         ...(channel.non_finite_sample_count > 0 ? ["Non-finite samples were excluded from the measurement."] : []),
       ],
     });
+    if (channel.true_peak_status !== undefined) {
+      const truePeakValid = channel.true_peak_status === "available";
+      addMeasurement(items, {
+        evidenceId: `E-CH${channel.channel}-TRUE-PEAK`,
+        domain: "true_peak",
+        metric: "true_peak_dbtp",
+        value: channel.true_peak_dbtp,
+        unit: "dBTP",
+        inputId,
+        method: "ITU-R BS.1770-6 Annex 2; 4x oversampling; 48-tap, four-phase FIR interpolation",
+        limitations: [
+          "The reported sample peak is retained as a lower bound; the 4x FIR estimates inter-sample peaks.",
+          "The actual oversampled sample rate is reported in the source channel record.",
+          ...(truePeakValid ? [] : ["True-peak measurement unavailable: " + channel.true_peak_reason + "."]),
+        ],
+        valid: truePeakValid,
+      });
+    }
     addMeasurement(items, {
       evidenceId: `E-CH${channel.channel}-RMS`,
       domain: "rms",
