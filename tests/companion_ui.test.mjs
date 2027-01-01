@@ -361,10 +361,10 @@ test("WAV import renders a real third-octave spectrum on the logarithmic frequen
           valid_window_count: 4, invalid_window_count: 0, reason: null },
         { center_hz: 1000, low_hz: 890.9, high_hz: 1122.5, valid: true,
           rms_linear: 0.4, rms_dbfs: -7.96, valid_channel_count: 2,
-          valid_window_count: 16, invalid_window_count: 0, reason: null },
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
         { center_hz: 20000, low_hz: 17817, high_hz: 22450, valid: true,
           rms_linear: 0.0001, rms_dbfs: -80, valid_channel_count: 2,
-          valid_window_count: 16, invalid_window_count: 0, reason: null },
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
       ],
     },
     limitations: [],
@@ -379,7 +379,58 @@ test("WAV import renders a real third-octave spectrum on the logarithmic frequen
   assert.equal(harness.elements.get("spectrum-empty").hidden, true);
   assert.equal(harness.elements.get("spectrum-status").textContent, "1/3-Oktav · 3 valide Bänder");
   assert.equal(harness.elements.get("spectrum-footnote").textContent,
-    "Gemittelte Bandenergie · bis zu 2 Fenster je Kanal · kein zeitaufgelöstes Spektrogramm");
+    "Gemittelte Bandenergie · bis zu 2 Fenster je Kanal · Datenlücken bleiben getrennt · kein zeitaufgelöstes Spektrogramm");
+});
+
+test("spectrum plot keeps invalid third-octave bands as visible gaps", async () => {
+  const audioReport = {
+    schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
+    source: { file_name: "spectrum-gaps.wav", encoding: "pcm_integer", bits_per_sample: 24,
+      sample_rate_hz: 48000, channel_count: 2, frame_count: 48000, duration_seconds: 1 },
+    channels: [
+      { channel: 1, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.9, sample_peak_dbfs: -0.92,
+        rms_linear: 0.63, rms_dbfs: -4.01 },
+      { channel: 2, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.45, sample_peak_dbfs: -6.94,
+        rms_linear: 0.31, rms_dbfs: -10.17 },
+    ],
+    stereo_metrics: null,
+    spectrum: {
+      status: "available", method: "third_octave_mean_power", frame_size: 16384,
+      windows_analyzed_per_channel: 2, channel_aggregation: "mean_power_across_channels",
+      contains_non_finite_samples: false, error: null,
+      bands: [
+        { center_hz: 25, low_hz: 22.27, high_hz: 28.06, valid: true,
+          rms_linear: 0.001, rms_dbfs: -60, valid_channel_count: 2,
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
+        { center_hz: 100, low_hz: 89.09, high_hz: 112.25, valid: true,
+          rms_linear: 0.01, rms_dbfs: -40, valid_channel_count: 2,
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
+        { center_hz: 1000, low_hz: 890.9, high_hz: 1122.5, valid: false,
+          rms_linear: null, rms_dbfs: null, valid_channel_count: 0,
+          valid_window_count: 0, invalid_window_count: 4, reason: "insufficient_samples" },
+        { center_hz: 5000, low_hz: 4454.5, high_hz: 5612.5, valid: true,
+          rms_linear: 0.004, rms_dbfs: -48, valid_channel_count: 2,
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
+        { center_hz: 10000, low_hz: 8909, high_hz: 11225, valid: true,
+          rms_linear: 0.0003, rms_dbfs: -70, valid_channel_count: 2,
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
+      ],
+    },
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+
+  const trace = harness.elements.get("spectrum-trace");
+  const pathData = trace.attributes.d;
+  assert.equal(trace.hidden, false);
+  assert.equal((pathData.match(/M /g) ?? []).length, 2);
+  assert.equal((pathData.match(/L /g) ?? []).length, 2);
+  assert.match(harness.elements.get("spectrum-status").textContent, /4 valide Bänder/);
+  assert.match(harness.elements.get("spectrum-footnote").textContent, /Datenlücken bleiben getrennt/);
 });
 
 test("mono WAV import never fabricates stereo metrics", async () => {
