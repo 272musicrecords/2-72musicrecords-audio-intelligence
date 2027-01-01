@@ -19,14 +19,15 @@ test("release workflow closes every Python heredoc on its own line", async () =>
   }
 });
 
-test("CI cross-builds macOS ARM64 artifacts on the Intel hosted pool", async () => {
+test("CI builds Universal2 macOS bundles on the Intel hosted pool", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(workflow, /os:\\s*\\[ubuntu-latest,\\s*macos-26-intel\\]/);
-  assert.match(workflow, /-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64/);
-  assert.match(workflow, /-DAIA_PLUGIN_ARCHITECTURE=arm64/);
-  assert.match(workflow, /--target-architecture arm64/);
-  assert.match(workflow, /lipo "\\$PLUGIN_BINARY" -verify_arch arm64/);
-  assert.match(workflow, /lipo "\\$REVIEW_RUNTIME" -verify_arch arm64/);
-  assert.doesNotMatch(workflow, /Verify native Apple Silicon runner/);
+  assert.ok(workflow.includes("os: [ubuntu-latest, macos-26-intel]"));
+  assert.ok(workflow.includes("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"));
+  assert.ok(!workflow.includes("-DAIA_PLUGIN_ARCHITECTURE=arm64"));
+  assert.ok(workflow.includes("--target-architecture arm64"));
+  assert.ok(workflow.includes('lipo "$PLUGIN_BINARY" -verify_arch x86_64 arm64'));
+  assert.ok(workflow.includes('lipo "$AU_BINARY" -verify_arch x86_64 arm64'));
+  assert.ok(workflow.includes('lipo "$REVIEW_RUNTIME" -verify_arch arm64'));
+  assert.ok(workflow.includes("macos-26-intel"));
 });

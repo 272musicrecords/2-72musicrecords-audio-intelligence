@@ -2,7 +2,7 @@
 
 ## Product target
 
-The primary native target is a **VST3 effect for Studio One on macOS Apple Silicon**. The macOS release workflow builds an `arm64` package for the M2 Mac. An x86-64 compatibility package is built separately. A separate **AUv2 meter-only component** is also built for Logic Pro; it is deliberately not presented as having the VST3 review feature set.
+The primary target is a **VST3 effect for Studio One on macOS Apple Silicon**. The macOS CI builds a **Universal 2 VST3 bundle** containing both `x86_64` and `arm64` slices; Studio One on the M2 uses its native ARM64 slice. The Companion DMG and bundled Python review runtime are packaged for `arm64`. A separate **Universal 2 AUv2 meter-only component** is also built for Logic Pro; it is deliberately not presented as having the VST3 review feature set.
 
 ## Build and test
 
@@ -25,7 +25,7 @@ node companion/scripts/stage-audio-assets.mjs
 
 The build produces `272MusicRecordsAudioIntelligence.vst3` below the build tree. The Companion build also creates a private Python virtual environment, installs PyInstaller and the schema-validation dependency, and produces a standalone `aia_review_bridge` runtime. The staging script copies the VST3, WAV analyzer and complete Python runtime into `build/companion-audio`. The packaged app therefore does not depend on a system Python installation.
 
-The CI workflow uses the GitHub-hosted `macos-26-intel` runner to cross-build the Apple Silicon deliverables. The Steinberg SDK/helper targets are built as Universal 2 so SDK tools such as `moduleinfotool` can execute on the Intel host; the shipped VST3, analyzer executable, AUv2 bundle and PyInstaller review runtime are explicitly targeted and verified as `arm64`. This avoids dependence on the currently capacity-constrained standard macOS ARM64 hosted pool. The resulting binaries still require a real M2 host test.
+The CI workflow uses the GitHub-hosted `macos-26-intel` runner to build the Universal 2 VST3, AUv2 and analyzer binaries. This is necessary because Steinberg's `moduleinfotool` loads the VST3 inside its own process: a thin ARM64-only bundle cannot be inspected by the Intel-hosted tool. The VST3 and AUv2 binaries are therefore checked for both `x86_64` and `arm64` slices. The Companion DMG and PyInstaller review runtime remain ARM64-only and are checked for `arm64`. This avoids the capacity-constrained standard macOS ARM64 hosted pool. The resulting package still requires a real M2 Studio One host test.
 
 The macOS build signs the VST3 bundle ad hoc and verifies the signature. This is not a Developer ID signature and does not provide Apple notarization. A publicly distributed, notarized macOS application would require a separate Apple signing/distribution setup.
 

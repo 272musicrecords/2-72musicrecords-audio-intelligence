@@ -21,8 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         # The standard macOS ARM64 hosted pool is capacity-constrained.
-        # Build the shipped ARM64 bundles on the macos-26 Intel pool instead:
-        # SDK helper tools are universal2, while product targets are explicitly arm64.
+        # Build Universal 2 macOS bundles on the macos-26 Intel pool. This is
+        # required because moduleinfotool loads the VST3 in-process on the build host.
         os: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
@@ -75,9 +75,10 @@ jobs:
           AIA_BUILD_TESTS=ON
           AIA_BUILD_AU_PLUGIN=OFF
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            # Build Universal2 SDK/helper binaries so moduleinfotool runs natively
-            # on this Intel host, while shipped products explicitly target Apple Silicon.
-            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" "-DAIA_PLUGIN_ARCHITECTURE=arm64")
+            # Build SDK, VST3, AU and analyzer as Universal 2. moduleinfotool
+            # loads the VST3 in-process, so a thin arm64 bundle cannot be inspected
+            # by this x86_64 runner. The Companion and review runtime remain arm64.
+            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64")
             AIA_BUILD_TESTS=OFF
             AIA_BUILD_AU_PLUGIN=ON
           fi
@@ -180,7 +181,7 @@ jobs:
             echo "VST3 binary missing."
             exit 1
           fi
-          lipo "$PLUGIN_BINARY" -verify_arch arm64
+          lipo "$PLUGIN_BINARY" -verify_arch x86_64 arm64
           AU_BUNDLE="build/272MusicRecordsAudioIntelligence.component"
           test -d "$AU_BUNDLE"
           plutil -lint "$AU_BUNDLE/Contents/Info.plist"
@@ -201,21 +202,21 @@ jobs:
           codesign --verify --deep --strict "$AU_BUNDLE"
           AU_BINARY="$AU_BUNDLE/Contents/MacOS/AIAudioUnit"
           test -s "$AU_BINARY"
-          lipo "$AU_BINARY" -verify_arch arm64
+          lipo "$AU_BINARY" -verify_arch x86_64 arm64
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch arm64
-          lipo build/aia_audio_analyze -verify_arch arm64
+          lipo build/aia_audio_analyze -verify_arch x86_64 arm64
           file "$PLUGIN_BINARY" "$AU_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
       - name: Package Logic Pro AUv2 archive
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
+        run: ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component build/272MusicRecordsAudioIntelligence-auv2-macos-universal2.zip
       - name: Upload Logic Pro AUv2 package
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v7
         with:
-          name: 272musicrecords-audio-intelligence-auv2-macos-arm64
-          path: build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
+          name: 272musicrecords-audio-intelligence-auv2-macos-universal2
+          path: build/272MusicRecordsAudioIntelligence-auv2-macos-universal2.zip
           if-no-files-found: error
           retention-days: 7
       - name: Validate JSON configuration and schemas
