@@ -172,7 +172,11 @@ async function checkPluginUpdates() {
       audioUnitMessage: audioUnit.message ?? null,
     };
     const installedMessages = [];
-    if (vst3.status === "updated" || vst3.bundledInstalled === true) {
+    if (vst3.status === "updated") {
+      installedMessages.push("VST3 aktualisiert – Studio One neu starten.");
+    } else if (vst3.bundledUpdated === true) {
+      installedMessages.push("VST3 aus der Companion-App aktualisiert – Studio One neu starten.");
+    } else if (vst3.bundledInstalled === true) {
       installedMessages.push("VST3 installiert – Studio One neu starten.");
     }
     if (audioUnit.status === "installed_bundled") {
@@ -190,6 +194,7 @@ async function checkPluginUpdates() {
       audioUnitInstalled: audioUnit.status === "installed_bundled",
       audioUnitUpdated: audioUnit.status === "updated_bundled",
       audioUnitMessage: audioUnit.message ?? null,
+      bundledUpdated: false,
     };
     if (audioUnit.status === "installed_bundled") {
       currentState.notice = "AUv2 installiert – Logic Pro neu starten.";
