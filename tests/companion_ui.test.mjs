@@ -460,7 +460,8 @@ test("review dashboard shows live progress and waiting status for pending roles"
 test("WAV import displays zero-lag correlation and measured mid-side values", async () => {
   const audioReport = {
     schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
-    source: { file_name: "stereo-fixture.wav", encoding: "pcm_integer", bits_per_sample: 24,
+    source: { file_name: "stereo-fixture.wav", encoding: "pcm_integer", bits_per_sample: 32,
+      valid_bits_per_sample: 24, channel_mask: 3,
       sample_rate_hz: 48000, channel_count: 2, frame_count: 4, duration_seconds: 4 / 48000 },
     channels: [
       { channel: 1, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0,
@@ -480,6 +481,10 @@ test("WAV import displays zero-lag correlation and measured mid-side values", as
   await Promise.resolve();
   await harness.elements.get("import-wav").listeners.get("click")();
   assert.ok(harness.calls.includes("importAudio"));
+  assert.match(harness.elements.get("audio-source-details").textContent,
+    /32-Bit-Container \/ 24 gültige Bits/);
+  assert.match(harness.elements.get("audio-source-details").textContent,
+    /Lautsprecher-Maske 0x00000003/);
   assert.equal(harness.elements.get("phase-status").textContent, "Stereo-Messung vorhanden");
   assert.equal(harness.elements.get("stereo-correlation").textContent, "0.875");
   assert.equal(harness.elements.get("stereo-mid-rms").textContent, "-6.90 dBFS");

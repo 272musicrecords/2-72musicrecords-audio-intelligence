@@ -3,6 +3,7 @@ import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLoca
 import { checkAndInstallPluginUpdate, installBundledAudioUnitIfMissing } from "./updater.mjs";
 import { buildEvidencePackage, validateLoudnessResult } from "./evidence-package.mjs";
 import { summarizePluginCapture } from "./plugin-capture.mjs";
+import { validateWavMetadata } from "./wav-metadata.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -675,6 +676,7 @@ function validateAudioReport(report) {
       !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
       !Number.isFinite(source.duration_seconds) || source.duration_seconds <= 0 ||
       !Number.isSafeInteger(source.bits_per_sample)) throw new Error("Ungültige Audio-Metadaten.");
+  validateWavMetadata(source);
   if (!Array.isArray(report.channels) || report.channels.length !== source.channel_count ||
       !Array.isArray(report.limitations) || !report.limitations.every((item) => typeof item === "string")) {
     throw new Error("Kanal-Messwerte fehlen.");

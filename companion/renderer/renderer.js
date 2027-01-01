@@ -268,11 +268,20 @@ function renderAudioReport(report) {
     ? source.duration_seconds.toFixed(2) + " s"
     : Math.floor(source.duration_seconds / 60) + " min " + Math.round(source.duration_seconds % 60) + " s";
   const encoding = source.encoding === "ieee_float" ? "Float" : "PCM";
+  const validBits = source.valid_bits_per_sample ?? source.bits_per_sample;
+  const bitDepth = validBits === source.bits_per_sample
+    ? source.bits_per_sample + "-Bit"
+    : source.bits_per_sample + "-Bit-Container / " + validBits + " gültige Bits";
+  const channelMask = source.channel_mask ?? 0;
+  const channelLayout = channelMask === 0
+    ? "Lautsprecherzuordnung nicht angegeben"
+    : "Lautsprecher-Maske 0x" + channelMask.toString(16).padStart(8, "0").toUpperCase();
   byId("audio-source-name").textContent = source.file_name;
   byId("audio-source-details").textContent =
-    encoding + " " + source.bits_per_sample + "-Bit · " +
+    encoding + " " + bitDepth + " · " +
     source.sample_rate_hz.toLocaleString("de-DE") + " Hz · " +
-    source.channel_count + " Kanal/Kanäle · " + duration + " · lokal gemessen";
+    source.channel_count + " Kanal/Kanäle · " + channelLayout + " · " +
+    duration + " · lokal gemessen";
   byId("audio-import-status").textContent = report.channels.some((channel) => channel.non_finite_sample_count > 0)
     ? "Messung · Samples prüfen"
     : "Analyse abgeschlossen";
