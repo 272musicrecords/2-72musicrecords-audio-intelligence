@@ -161,11 +161,14 @@ LoudnessMetrics measure_integrated_loudness(
         return result;
     }
 
-    // Prefix sums let every overlapping 400 ms block be measured in O(1)
-    // after a single pass through the K-weighted audio.
-    std::vector<double> cumulativePower(frameCount + 1U, 0.0);
+    // A fixed 400 ms ring buffer bounds memory independently of file length.
+    // The overlap is applied by measuring a completed window every 100 ms.
+    std::vector<double> rollingSamples(blockSamples, 0.0);
+    std::vector<double> blockPowers;
+    blockPowers.reserve(1U + (frameCount - blockSamples) / hopSamples);
     std::array<KWeightingFilter, 2> filters{
         KWeightingFilter(sampleRateHz), KWeightingFilter(sampleRateHz)};
+    double rollingPower = 0.0;
     for (std::size_t frame = 0U; frame < frameCount; ++frame) {
         double framePower = 0.0;
         for (std::size_t channel = 0U; channel < channels.size(); ++channel) {
@@ -177,26 +180,33 @@ LoudnessMetrics measure_integrated_loudness(
             const double weighted = filters[channel].process(input);
             framePower += weighted * weighted;
         }
-        cumulativePower[frame + 1U] = cumulativePower[frame] + framePower;
-        if (!std::isfinite(cumulativePower[frame + 1U])) {
+        if (!std::isfinite(framePower) || framePower < 0.0) {
             result.error = LoudnessError::invalid_measurement;
             return result;
         }
-    }
 
-    std::vector<double> blockPowers;
-    blockPowers.reserve(1U + (frameCount - blockSamples) / hopSamples);
-    for (std::size_t start = 0U;
-         start <= frameCount - blockSamples;
-         start += hopSamples) {
-        const double sumPower =
-            cumulativePower[start + blockSamples] - cumulativePower[start];
-        const double blockPower = sumPower / static_cast<double>(blockSamples);
-        if (!std::isfinite(blockPower) || blockPower < 0.0) {
+        const std::size_t ringIndex = frame % blockSamples;
+        if (frame >= blockSamples) {
+            rollingPower -= rollingSamples[ringIndex];
+        }
+        rollingSamples[ringIndex] = framePower;
+        rollingPower += framePower;
+        if (!std::isfinite(rollingPower) || rollingPower < 0.0) {
             result.error = LoudnessError::invalid_measurement;
             return result;
         }
-        blockPowers.push_back(blockPower);
+
+        const std::size_t samplesSeen = frame + 1U;
+        if (samplesSeen >= blockSamples &&
+            (samplesSeen - blockSamples) % hopSamples == 0U) {
+            const double blockPower =
+                rollingPower / static_cast<double>(blockSamples);
+            if (!std::isfinite(blockPower) || blockPower < 0.0) {
+                result.error = LoudnessError::invalid_measurement;
+                return result;
+            }
+            blockPowers.push_back(blockPower);
+        }
     }
     result.total_gating_blocks = blockPowers.size();
 

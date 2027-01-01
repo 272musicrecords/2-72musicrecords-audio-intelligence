@@ -57,13 +57,19 @@ document.querySelectorAll("[data-view-target]").forEach((item) => {
 function renderLoudness(loudness, unavailableLabel = "Keine integrierte Loudness-Messung") {
   const primary = byId("loudness-primary-value");
   const integrated = byId("loudness-integrated");
+  const shortTerm = byId("loudness-short-term");
+  const momentary = byId("loudness-momentary");
+  const range = byId("loudness-range");
   const status = byId("loudness-status");
   const footnote = byId("loudness-footnote");
-  const unavailable = () => {
+  const unavailable = (message = unavailableLabel) => {
     primary.textContent = "—";
     integrated.textContent = "—";
+    shortTerm.textContent = "—";
+    momentary.textContent = "—";
+    range.textContent = "—";
     status.textContent = "Nicht verfügbar";
-    footnote.textContent = unavailableLabel;
+    footnote.textContent = message;
   };
 
   if (!loudness || loudness.status !== "available" ||
@@ -83,6 +89,9 @@ function renderLoudness(loudness, unavailableLabel = "Keine integrierte Loudness
   const value = loudness.integrated_lufs.toFixed(1);
   primary.textContent = value;
   integrated.textContent = value;
+  shortTerm.textContent = "—";
+  momentary.textContent = "—";
+  range.textContent = "—";
   status.textContent = "Integrated · BS.1770-6";
   const blocks = Number.isSafeInteger(loudness.relative_gated_blocks)
     ? loudness.relative_gated_blocks

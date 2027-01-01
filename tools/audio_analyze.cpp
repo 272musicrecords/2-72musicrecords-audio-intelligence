@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -264,7 +265,7 @@ int main(int argc, char** argv) {
     write_waveform_envelope(std::cout, audio.channels, audio.frame_count);
     std::cout << ",\n"
               << "  \"limitations\": [\n"
-              << "    \"Sample peak, unweighted sample RMS, basic stereo statistics and a mean-power third-octave spectrum only.\",\n"
+              << "    \"Sample peak, unweighted sample RMS, basic stereo statistics, integrated mono/stereo LUFS where supported, and a mean-power third-octave spectrum only.\",\n"
               << "    \"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\",\n"
               << "    \"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\",\n"
               << "    \"Integrated LUFS uses ITU-R BS.1770-6 Annex 1 for mono/stereo WAV up to 48 kHz; incomplete blocks, non-finite audio, ambiguous multichannel layouts and higher sample rates are reported unavailable.\",\n"
