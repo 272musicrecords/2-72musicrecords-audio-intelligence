@@ -108,7 +108,7 @@ export function summarizePluginCapture(evidencePackage) {
   let spectrum = null;
   if (spectrumWindows !== null && spectrumFrameSize !== null && spectrumFrameSize > 0) {
     const bands = [];
-    const bandPattern = /^third_octave_band_(\\d+(?:_\\d+)?)_hz_rms_dbfs$/;
+    const bandPattern = /^third_octave_band_(\d+(?:_\d+)?)_hz_rms_dbfs$/;
     for (const item of evidencePackage.evidence_items) {
       if (item.domain !== "spectrum" || typeof item.metric !== "string") continue;
       const match = bandPattern.exec(item.metric);

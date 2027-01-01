@@ -36,6 +36,7 @@ public:
     void reset() noexcept {
         fill_count_ = 0;
         candidate_window_count_ = 0;
+        published_candidate_window_count_.store(0, std::memory_order_relaxed);
         stored_window_count_.store(0, std::memory_order_relaxed);
         channel_count_.store(0, std::memory_order_relaxed);
     }
@@ -71,7 +72,8 @@ public:
     void copyTo(SpectrumWindowSnapshot& destination) const noexcept {
         destination.window_count = stored_window_count_.load(std::memory_order_relaxed);
         destination.channel_count = channel_count_.load(std::memory_order_relaxed);
-        destination.candidate_window_count = candidate_window_count_;
+        destination.candidate_window_count =
+            published_candidate_window_count_.load(std::memory_order_relaxed);
         for (std::size_t window = 0; window < destination.window_count; ++window) {
             for (std::size_t channel = 0; channel < destination.channel_count; ++channel) {
                 for (std::size_t sample = 0; sample < kSpectrumCaptureFrameSize; ++sample) {
@@ -97,6 +99,7 @@ private:
     void retainCompletedWindow() noexcept {
         if (candidate_window_count_ == UINT64_MAX) return;
         const std::uint64_t candidate = ++candidate_window_count_;
+        published_candidate_window_count_.store(candidate, std::memory_order_relaxed);
         std::size_t slot = kSpectrumCaptureMaxWindows;
 
         if (candidate <= kSpectrumCaptureMaxWindows) {
@@ -129,6 +132,7 @@ private:
                kSpectrumCaptureMaxWindows> windows_{};
     std::atomic<std::size_t> stored_window_count_{0};
     std::atomic<std::size_t> channel_count_{0};
+    std::atomic<std::uint64_t> published_candidate_window_count_{0};
     std::size_t active_channel_count_{0};
     std::size_t fill_count_{0};
     std::uint64_t candidate_window_count_{0};

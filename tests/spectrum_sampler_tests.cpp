@@ -1,5 +1,6 @@
 #include "aia/analysis/spectrum_sampler.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
