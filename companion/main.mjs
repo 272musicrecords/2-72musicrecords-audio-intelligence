@@ -418,6 +418,27 @@ function validateAudioReport(report) {
       throw new Error("Ein Kanal enthält ungültige Messwerte.");
     }
   }
+
+  if (source.channel_count === 2) {
+    const stereo = report.stereo_metrics;
+    if (!stereo ||
+        !Number.isSafeInteger(stereo.finite_pair_count) ||
+        !Number.isSafeInteger(stereo.non_finite_pair_count) ||
+        stereo.finite_pair_count < 0 || stereo.non_finite_pair_count < 0 ||
+        stereo.finite_pair_count + stereo.non_finite_pair_count !== source.frame_count ||
+        !["left_rms_dbfs", "right_rms_dbfs", "mid_rms_dbfs", "side_rms_dbfs",
+          "side_to_mid_db", "correlation"].every((key) => Number.isFinite(stereo[key])) ||
+        typeof stereo.side_to_mid_valid !== "boolean" ||
+        typeof stereo.correlation_valid !== "boolean" ||
+        (stereo.correlation_valid &&
+          (stereo.finite_pair_count < 2 || stereo.correlation < -1 || stereo.correlation > 1)) ||
+        (stereo.side_to_mid_valid && stereo.finite_pair_count < 2)) {
+      throw new Error("Ungültige Stereo-Messwerte.");
+    }
+  } else if (report.stereo_metrics !== null) {
+    throw new Error("Unerwartete Stereo-Messwerte für Mono- oder Mehrkanal-Audio.");
+  }
+
   return report;
 }
 
