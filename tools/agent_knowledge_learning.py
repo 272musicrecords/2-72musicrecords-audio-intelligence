@@ -426,6 +426,48 @@ def validate_specialist_bundle(payload: dict[str, Any], department: dict[str, An
     }
 
 
+def empty_specialist_bundle(department: dict[str, Any]) -> dict[str, Any]:
+    """Fail closed when the local model cannot produce a parseable specialist bundle."""
+    role_ids = [role["role_id"] for role in department["specialists"]]
+    return {
+        "department_id": department["department_id"],
+        "specialists": [{"role_id": role_id, "notes": []} for role_id in role_ids],
+        "omitted_role_ids": role_ids,
+        "malformed_role_entry_count": 0,
+    }
+
+
+def rejected_lead_audit(
+    department: dict[str, Any],
+    note_ids: set[str],
+    reason: str,
+) -> dict[str, Any]:
+    """Reject every proposal when a department lead cannot return a valid audit."""
+    return {
+        "department_id": department["department_id"],
+        "lead_role_id": department["lead"]["role_id"],
+        "summary": "The department-lead audit was invalid; no specialist knowledge was approved.",
+        "approved_note_ids": [],
+        "rejected_note_ids": sorted(note_ids),
+        "rejection_reasons": [reason[:300]],
+    }
+
+
+def rejected_chief_audit(
+    chief: dict[str, Any],
+    note_ids: set[str],
+    reason: str,
+) -> dict[str, Any]:
+    """Reject every lead-approved note when the Chief audit is invalid."""
+    return {
+        "role_id": chief["role_id"],
+        "summary": "The Chief audit was invalid; no knowledge was published.",
+        "approved_note_ids": [],
+        "rejected_note_ids": sorted(note_ids),
+        "conflicts": [reason[:300]],
+    }
+
+
 def validate_lead_audit(payload: dict[str, Any], department: dict[str, Any], all_note_ids: set[str]) -> dict[str, Any]:
     if payload.get("department_id") != department["department_id"]:
         raise ValueError("Department lead audit references the wrong department.")
@@ -483,8 +525,8 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
         raise ValueError("The learning engine requires exactly 90 specialist roles.")
 
     print(
-        "[learning] All 90 specialist roles are kept in the cycle; malformed non-object rows are ignored, "
-        "missing model rows remain empty, and unknown or duplicate role IDs are rejected.",
+        "[learning] All 90 specialist roles are kept in the cycle; malformed rows are ignored, "
+        "invalid JSON/contract responses fail closed as empty/rejected, and unknown or duplicate role IDs are never approved.",
         flush=True,
     )
     print(f"[learning] Starting 101-role cycle with {len(catalog)} curated sources.", flush=True)
@@ -566,6 +608,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "specialists": [{"role_id": role["role_id"], "notes": []} for role in department["specialists"]],
                 "omitted_role_ids": [],
                 "malformed_role_entry_count": 0,
+                "model_output_status": "not_run_no_sources",
                 "source_ids": [],
             })
             lead_audits.append({
@@ -608,11 +651,24 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "Return JSON only."
             ]
         }
-        specialist_result = validate_specialist_bundle(
-            model_json(model, system, json.dumps(specialist_brief, ensure_ascii=False), max_tokens=2600),
-            department,
-            source_ids,
-        )
+        specialist_output_status = "valid"
+        try:
+            specialist_result = validate_specialist_bundle(
+                model_json(model, system, json.dumps(specialist_brief, ensure_ascii=False), max_tokens=2600),
+                department,
+                source_ids,
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            # Small local models can truncate or malformedly serialize a long
+            # nine-role response. Keep the cycle alive, but publish no claims
+            # from that department unless a valid bundle can be audited.
+            specialist_result = empty_specialist_bundle(department)
+            specialist_output_status = "invalid"
+            print(
+                f"[learning] Department {department['department_id']}: invalid specialist JSON/contract "
+                f"({type(error).__name__}); all specialist rows recorded empty.",
+                flush=True,
+            )
         note_ids = [
             note["note_id"]
             for row in specialist_result["specialists"]
@@ -653,9 +709,23 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             ]
         }
         if note_ids:
-            lead_result = model_json(model, system, json.dumps(lead_brief, ensure_ascii=False), max_tokens=1300)
-            lead_audit = validate_lead_audit(lead_result, department, set(note_ids))
+            try:
+                lead_result = model_json(model, system, json.dumps(lead_brief, ensure_ascii=False), max_tokens=1000)
+                lead_audit = validate_lead_audit(lead_result, department, set(note_ids))
+            except (ValueError, KeyError, TypeError) as error:
+                # A truncated/invalid lead reply must never approve notes.
+                lead_result = {"approved_note_ids": []}
+                lead_audit = rejected_lead_audit(
+                    department, set(note_ids),
+                    f"Invalid department-lead model output: {type(error).__name__}.",
+                )
+                print(
+                    f"[learning] Department {department['department_id']}: lead audit invalid "
+                    f"({type(error).__name__}); rejected all {len(note_ids)} proposals.",
+                    flush=True,
+                )
         else:
+            lead_result = {"approved_note_ids": []}
             lead_audit = {
                 "department_id": department["department_id"],
                 "lead_role_id": department["lead"]["role_id"],
@@ -678,6 +748,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "specialists": specialist_result["specialists"],
             "omitted_role_ids": specialist_result["omitted_role_ids"],
             "malformed_role_entry_count": specialist_result["malformed_role_entry_count"],
+            "model_output_status": specialist_output_status,
             "source_ids": [s["source_id"] for s in context],
         })
 
@@ -729,11 +800,24 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "Return JSON only."
             ]
         }
-        chief_audit = validate_chief_audit(
-            model_json(model, system, json.dumps(chief_brief, ensure_ascii=False), max_tokens=1800),
-            set(all_notes),
-            lead_approved_ids,
-        )
+        try:
+            chief_audit = validate_chief_audit(
+                model_json(model, system, json.dumps(chief_brief, ensure_ascii=False), max_tokens=1400),
+                set(all_notes),
+                lead_approved_ids,
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            # Fail closed: none of the lead-approved notes reaches the runtime
+            # knowledge base without a valid final Chief decision.
+            chief_audit = rejected_chief_audit(
+                manifest["chief"], lead_approved_ids,
+                f"Invalid Chief model output: {type(error).__name__}.",
+            )
+            print(
+                f"[learning] Chief audit invalid ({type(error).__name__}); "
+                f"rejected all {len(lead_approved_ids)} lead-approved proposals.",
+                flush=True,
+            )
     else:
         chief_audit = {
             "role_id": manifest["chief"]["role_id"],
