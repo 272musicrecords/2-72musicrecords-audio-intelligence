@@ -252,6 +252,7 @@ jobs:
           node --check companion/preview/mock-preload.js
           node --check companion/updater.mjs
           node --check companion/scripts/stage-audio-assets.mjs
+          node --check companion/scripts/verify-macos-app.cjs
           node --test tests/*.test.mjs
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
