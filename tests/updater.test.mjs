@@ -37,7 +37,7 @@ test("accepts only VST3 bundle metadata the updater can install", () => {
     <key>CFBundleVersion</key><string>0.1.0</string>
   `;
   assert.deepEqual(validateVst3BundleMetadata(validPlist, "0.1.0"), {
-    identifier: "com.272musicrecords.audio-intelligence",
+    identifier: "com.272musicrecords.audio-intelligence.vst3",
     executableName: "272MusicRecordsAudioIntelligence",
     version: "0.1.0",
   });
