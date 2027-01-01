@@ -7,6 +7,7 @@
  * Only measured numeric evidence and opaque input IDs leave the plugin.
  */
 #include "aia/analysis/metrics.hpp"
+#include "aia/analysis/stereo.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #include "public.sdk/source/vst/vstparameters.h"
@@ -92,6 +93,8 @@ struct CaptureSnapshot {
     std::array<double, 2> sumSquares{};
     std::array<std::uint64_t, 2> finiteSamples{};
     std::array<std::uint64_t, 2> nonFiniteSamples{};
+    aia::analysis::StereoSufficientStatistics stereo{};
+    bool stereoStatisticsValid{true};
 };
 
 struct BridgeDescriptor {
@@ -513,7 +516,10 @@ public:
                 if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample32{0});
             }
-            recordCapture(meters, channelsToProcess, data.numSamples);
+            recordCapture(
+                meters, channelsToProcess, data.numSamples,
+                channelsToProcess > 1 ? input[0] : nullptr,
+                channelsToProcess > 1 ? input[1] : nullptr);
         } else if (data.symbolicSampleSize == kSample64) {
             auto** input = data.inputs[0].channelBuffers64;
             auto** output = data.outputs[0].channelBuffers64;
@@ -530,7 +536,10 @@ public:
                 if (output[channel] == nullptr) return kResultFalse;
                 std::fill_n(output[channel], data.numSamples, Sample64{0.0});
             }
-            recordCapture(meters, channelsToProcess, data.numSamples);
+            recordCapture(
+                meters, channelsToProcess, data.numSamples,
+                channelsToProcess > 1 ? input[0] : nullptr,
+                channelsToProcess > 1 ? input[1] : nullptr);
         } else {
             return kResultFalse;
         }
@@ -580,10 +589,13 @@ private:
         }
     }
 
+    template <typename Sample>
     void recordCapture(
         const std::array<ChannelMeter, 2>& meters,
         int32 channelCount,
-        int32 numSamples) noexcept {
+        int32 numSamples,
+        const Sample* stereoLeft,
+        const Sample* stereoRight) noexcept {
         if (channelCount <= 0 || numSamples <= 0) return;
         captureSequence_.fetch_add(1, std::memory_order_acq_rel);
 
@@ -596,6 +608,17 @@ private:
                 finiteSamples_[channel].store(0, std::memory_order_relaxed);
                 nonFiniteSamples_[channel].store(0, std::memory_order_relaxed);
             }
+            stereoSampleCount_.store(0, std::memory_order_relaxed);
+            stereoFinitePairs_.store(0, std::memory_order_relaxed);
+            stereoNonFinitePairs_.store(0, std::memory_order_relaxed);
+            stereoSumLeft_.store(0.0, std::memory_order_relaxed);
+            stereoSumRight_.store(0.0, std::memory_order_relaxed);
+            stereoSumLeftSquared_.store(0.0, std::memory_order_relaxed);
+            stereoSumRightSquared_.store(0.0, std::memory_order_relaxed);
+            stereoSumLeftRight_.store(0.0, std::memory_order_relaxed);
+            stereoSumMidSquared_.store(0.0, std::memory_order_relaxed);
+            stereoSumSideSquared_.store(0.0, std::memory_order_relaxed);
+            stereoStatisticsValid_.store(true, std::memory_order_relaxed);
         }
 
         const int32 boundedChannels = std::min<int32>(channelCount, 2);
@@ -635,6 +658,42 @@ private:
             finiteSamples_[index].fetch_add(meter.finiteSamples, std::memory_order_relaxed);
             nonFiniteSamples_[index].fetch_add(meter.nonFiniteSamples, std::memory_order_relaxed);
         }
+
+        if (boundedChannels >= 2 && stereoLeft != nullptr && stereoRight != nullptr) {
+            aia::analysis::StereoSufficientStatistics blockStereo{};
+            aia::analysis::accumulate_stereo(
+                blockStereo,
+                std::span<const Sample>(stereoLeft, static_cast<std::size_t>(numSamples)),
+                std::span<const Sample>(stereoRight, static_cast<std::size_t>(numSamples)));
+            if (blockStereo.error != aia::analysis::StereoAnalysisError::none) {
+                stereoStatisticsValid_.store(false, std::memory_order_relaxed);
+            } else {
+                const auto addStereoSum = [this](std::atomic<double>& target, long double amount) {
+                    const double delta = static_cast<double>(amount);
+                    if (!std::isfinite(delta)) {
+                        stereoStatisticsValid_.store(false, std::memory_order_relaxed);
+                        return;
+                    }
+                    const double previous = target.fetch_add(delta, std::memory_order_relaxed);
+                    if (!std::isfinite(previous + delta)) {
+                        stereoStatisticsValid_.store(false, std::memory_order_relaxed);
+                    }
+                };
+                stereoSampleCount_.fetch_add(
+                    static_cast<std::uint64_t>(blockStereo.sample_count), std::memory_order_relaxed);
+                stereoFinitePairs_.fetch_add(
+                    static_cast<std::uint64_t>(blockStereo.finite_pair_count), std::memory_order_relaxed);
+                stereoNonFinitePairs_.fetch_add(
+                    static_cast<std::uint64_t>(blockStereo.non_finite_pair_count), std::memory_order_relaxed);
+                addStereoSum(stereoSumLeft_, blockStereo.sum_left);
+                addStereoSum(stereoSumRight_, blockStereo.sum_right);
+                addStereoSum(stereoSumLeftSquared_, blockStereo.sum_left_squared);
+                addStereoSum(stereoSumRightSquared_, blockStereo.sum_right_squared);
+                addStereoSum(stereoSumLeftRight_, blockStereo.sum_left_right);
+                addStereoSum(stereoSumMidSquared_, blockStereo.sum_mid_squared);
+                addStereoSum(stereoSumSideSquared_, blockStereo.sum_side_squared);
+            }
+        }
         captureSequence_.fetch_add(1, std::memory_order_release);
     }
 
@@ -652,6 +711,21 @@ private:
                 snapshot.finiteSamples[channel] = finiteSamples_[channel].load(std::memory_order_relaxed);
                 snapshot.nonFiniteSamples[channel] = nonFiniteSamples_[channel].load(std::memory_order_relaxed);
             }
+            snapshot.stereo.sample_count = static_cast<std::size_t>(
+                stereoSampleCount_.load(std::memory_order_relaxed));
+            snapshot.stereo.finite_pair_count = static_cast<std::size_t>(
+                stereoFinitePairs_.load(std::memory_order_relaxed));
+            snapshot.stereo.non_finite_pair_count = static_cast<std::size_t>(
+                stereoNonFinitePairs_.load(std::memory_order_relaxed));
+            snapshot.stereo.sum_left = stereoSumLeft_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_right = stereoSumRight_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_left_squared = stereoSumLeftSquared_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_right_squared = stereoSumRightSquared_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_left_right = stereoSumLeftRight_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_mid_squared = stereoSumMidSquared_.load(std::memory_order_relaxed);
+            snapshot.stereo.sum_side_squared = stereoSumSideSquared_.load(std::memory_order_relaxed);
+            snapshot.stereoStatisticsValid =
+                stereoStatisticsValid_.load(std::memory_order_relaxed);
             const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
             if (before == after && (after & 1U) == 0U) return snapshot;
         }
@@ -672,7 +746,7 @@ private:
         constexpr std::array<const char*, 4> roles{
             "full_mix", "vocal_stem", "beat_stem", "instrument_stem"};
         const std::string inputId = "vst3-input-001";
-        const std::string method = "272MusicRecords VST3 live capture; finite samples; sample_peak_rms";
+        const std::string method = "272MusicRecords VST3 live capture; finite samples; sample_peak_rms_stereo_sufficient_statistics";
         const std::string limitations = "[\"Live VST3 capture; no offline stem alignment was supplied.\"]";
 
         std::ostringstream json;
@@ -734,6 +808,29 @@ private:
             appendMetric("E-CH" + suffix + "-NON-FINITE", "input_integrity", "non_finite_sample_count",
                 static_cast<double>(snapshot.nonFiniteSamples[index]), "samples", true,
                 "Non-finite floating-point samples are counted and excluded from RMS.");
+        }
+        if (snapshot.channels > 1 && snapshot.stereo.sample_count > 0) {
+            const auto stereo = aia::analysis::finalize_stereo(snapshot.stereo);
+            const bool validSummary = snapshot.stereoStatisticsValid &&
+                stereo.error == aia::analysis::StereoAnalysisError::none;
+            appendMetric("E-STEREO-MID-RMS", "stereo_image", "mid_rms_dbfs",
+                stereo.mid_rms_dbfs, "dBFS", validSummary,
+                "Mid is the arithmetic mean of L and R; this is a measured level, not a mono-compatibility verdict.");
+            appendMetric("E-STEREO-SIDE-RMS", "stereo_image", "side_rms_dbfs",
+                stereo.side_rms_dbfs, "dBFS", validSummary,
+                "Side is half the L-minus-R difference; this is not a perceptual stereo-width score.");
+            appendMetric("E-STEREO-SIDE-TO-MID", "stereo_image", "side_to_mid_db",
+                stereo.side_to_mid_db, "dB", validSummary && stereo.side_to_mid_valid,
+                "RMS side-to-mid ratio; invalid when the mid signal is silent.");
+            appendMetric("E-STEREO-CORRELATION", "stereo_image", "left_right_pearson_correlation",
+                stereo.correlation, "coefficient", validSummary && stereo.correlation_valid,
+                "Mean-centred Pearson correlation; not a frequency-dependent phase analysis or a substitute for listening.");
+            appendMetric("E-STEREO-FINITE-PAIRS", "stereo_image", "finite_sample_pair_count",
+                static_cast<double>(stereo.finite_pair_count), "sample_pairs", true,
+                "Number of stereo sample pairs used by the accumulated statistics.");
+            appendMetric("E-STEREO-NON-FINITE-PAIRS", "stereo_image", "non_finite_sample_pair_count",
+                static_cast<double>(stereo.non_finite_pair_count), "sample_pairs", true,
+                "Pairs containing NaN or Inf are counted and excluded from stereo statistics.");
         }
         json << "]}";
         return json.str();
@@ -868,6 +965,17 @@ private:
     std::array<std::atomic<double>, 2> sumSquares_{};
     std::array<std::atomic<std::uint64_t>, 2> finiteSamples_{};
     std::array<std::atomic<std::uint64_t>, 2> nonFiniteSamples_{};
+    std::atomic<std::uint64_t> stereoSampleCount_{0};
+    std::atomic<std::uint64_t> stereoFinitePairs_{0};
+    std::atomic<std::uint64_t> stereoNonFinitePairs_{0};
+    std::atomic<double> stereoSumLeft_{0.0};
+    std::atomic<double> stereoSumRight_{0.0};
+    std::atomic<double> stereoSumLeftSquared_{0.0};
+    std::atomic<double> stereoSumRightSquared_{0.0};
+    std::atomic<double> stereoSumLeftRight_{0.0};
+    std::atomic<double> stereoSumMidSquared_{0.0};
+    std::atomic<double> stereoSumSideSquared_{0.0};
+    std::atomic<bool> stereoStatisticsValid_{true};
     std::atomic<int32> roleIndex_{0};
     std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
     std::atomic<std::uint32_t> reviewCompleted_{0};

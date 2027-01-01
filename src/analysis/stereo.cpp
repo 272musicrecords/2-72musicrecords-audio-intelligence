@@ -13,78 +13,115 @@ constexpr double kDbFloor = -120.0;
 }
 } // namespace
 
-StereoMetrics measure_stereo(std::span<const float> left,
-                             std::span<const float> right) noexcept {
-    StereoMetrics result{};
+
+namespace {
+template <typename Sample>
+void accumulate_stereo_impl(StereoSufficientStatistics& statistics,
+                             std::span<const Sample> left,
+                             std::span<const Sample> right) noexcept {
+    if (statistics.error != StereoAnalysisError::none) return;
     if (left.size() != right.size()) {
-        result.error = StereoAnalysisError::mismatched_channel_lengths;
-        return result;
+        statistics.error = StereoAnalysisError::mismatched_channel_lengths;
+        return;
     }
 
-    result.sample_count = left.size();
-    long double sum_left = 0.0L;
-    long double sum_right = 0.0L;
-    long double sum_mid = 0.0L;
-    long double sum_side = 0.0L;
-    long double sum_l = 0.0L;
-    long double sum_r = 0.0L;
-    long double sum_ll = 0.0L;
-    long double sum_rr = 0.0L;
-    long double sum_lr = 0.0L;
+    if (left.size() > std::numeric_limits<std::size_t>::max() - statistics.sample_count) {
+        statistics.sample_count = std::numeric_limits<std::size_t>::max();
+    } else {
+        statistics.sample_count += left.size();
+    }
 
     for (std::size_t i = 0; i < left.size(); ++i) {
-        const double l = static_cast<double>(left[i]);
-        const double r = static_cast<double>(right[i]);
+        const long double l = static_cast<long double>(left[i]);
+        const long double r = static_cast<long double>(right[i]);
         if (!std::isfinite(l) || !std::isfinite(r)) {
-            ++result.non_finite_pair_count;
+            ++statistics.non_finite_pair_count;
             continue;
         }
-        ++result.finite_pair_count;
-        const double mid = 0.5 * (l + r);
-        const double side = 0.5 * (l - r);
-        sum_left += static_cast<long double>(l) * l;
-        sum_right += static_cast<long double>(r) * r;
-        sum_mid += static_cast<long double>(mid) * mid;
-        sum_side += static_cast<long double>(side) * side;
-        sum_l += l;
-        sum_r += r;
-        sum_ll += static_cast<long double>(l) * l;
-        sum_rr += static_cast<long double>(r) * r;
-        sum_lr += static_cast<long double>(l) * r;
-    }
 
-    if (result.finite_pair_count < 2) {
+        ++statistics.finite_pair_count;
+        const long double mid = 0.5L * (l + r);
+        const long double side = 0.5L * (l - r);
+        statistics.sum_left += l;
+        statistics.sum_right += r;
+        statistics.sum_left_squared += l * l;
+        statistics.sum_right_squared += r * r;
+        statistics.sum_left_right += l * r;
+        statistics.sum_mid_squared += mid * mid;
+        statistics.sum_side_squared += side * side;
+    }
+}
+
+[[nodiscard]] double to_dbfs(long double linear) noexcept {
+    if (!(linear > 0.0L) || !std::isfinite(linear)) return -120.0;
+    return std::max(-120.0, static_cast<double>(20.0L * std::log10(linear)));
+}
+} // namespace
+
+void accumulate_stereo(StereoSufficientStatistics& statistics,
+                       std::span<const float> left,
+                       std::span<const float> right) noexcept {
+    accumulate_stereo_impl(statistics, left, right);
+}
+
+void accumulate_stereo(StereoSufficientStatistics& statistics,
+                       std::span<const double> left,
+                       std::span<const double> right) noexcept {
+    accumulate_stereo_impl(statistics, left, right);
+}
+
+StereoMetrics finalize_stereo(
+    const StereoSufficientStatistics& statistics) noexcept {
+    StereoMetrics result{};
+    result.sample_count = statistics.sample_count;
+    result.finite_pair_count = statistics.finite_pair_count;
+    result.non_finite_pair_count = statistics.non_finite_pair_count;
+    if (statistics.error != StereoAnalysisError::none) {
+        result.error = statistics.error;
+        return result;
+    }
+    if (statistics.finite_pair_count < 2) {
         result.error = StereoAnalysisError::insufficient_finite_samples;
         return result;
     }
 
-    const long double count = static_cast<long double>(result.finite_pair_count);
-    const double left_rms = std::sqrt(static_cast<double>(sum_left / count));
-    const double right_rms = std::sqrt(static_cast<double>(sum_right / count));
-    const double mid_rms = std::sqrt(static_cast<double>(sum_mid / count));
-    const double side_rms = std::sqrt(static_cast<double>(sum_side / count));
+    const long double count = static_cast<long double>(statistics.finite_pair_count);
+    const long double left_rms = std::sqrt(statistics.sum_left_squared / count);
+    const long double right_rms = std::sqrt(statistics.sum_right_squared / count);
+    const long double mid_rms = std::sqrt(statistics.sum_mid_squared / count);
+    const long double side_rms = std::sqrt(statistics.sum_side_squared / count);
     result.left_rms_dbfs = to_dbfs(left_rms);
     result.right_rms_dbfs = to_dbfs(right_rms);
     result.mid_rms_dbfs = to_dbfs(mid_rms);
     result.side_rms_dbfs = to_dbfs(side_rms);
 
-    if (mid_rms > 0.0) {
-        result.side_to_mid_db = to_dbfs(side_rms) - to_dbfs(mid_rms);
+    if (mid_rms > 0.0L) {
+        result.side_to_mid_db = result.side_rms_dbfs - result.mid_rms_dbfs;
         result.side_to_mid_valid = true;
     }
 
-    const long double covariance = sum_lr - (sum_l * sum_r / count);
-    const long double variance_l = sum_ll - (sum_l * sum_l / count);
-    const long double variance_r = sum_rr - (sum_r * sum_r / count);
-    if (variance_l > 0.0L && variance_r > 0.0L) {
-        const long double denominator = std::sqrt(variance_l * variance_r);
-        const long double value = covariance / denominator;
-        if (std::isfinite(static_cast<double>(value))) {
+    const long double covariance =
+        statistics.sum_left_right - (statistics.sum_left * statistics.sum_right / count);
+    const long double variance_left =
+        statistics.sum_left_squared - (statistics.sum_left * statistics.sum_left / count);
+    const long double variance_right =
+        statistics.sum_right_squared - (statistics.sum_right * statistics.sum_right / count);
+    if (variance_left > 0.0L && variance_right > 0.0L) {
+        const long double value =
+            (covariance / std::sqrt(variance_left)) / std::sqrt(variance_right);
+        if (std::isfinite(value)) {
             result.correlation = std::clamp(static_cast<double>(value), -1.0, 1.0);
             result.correlation_valid = true;
         }
     }
     return result;
+}
+
+StereoMetrics measure_stereo(std::span<const float> left,
+                             std::span<const float> right) noexcept {
+    StereoSufficientStatistics statistics{};
+    accumulate_stereo(statistics, left, right);
+    return finalize_stereo(statistics);
 }
 
 } // namespace aia::analysis
