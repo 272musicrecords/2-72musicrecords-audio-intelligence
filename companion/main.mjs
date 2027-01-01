@@ -151,9 +151,9 @@ async function checkPluginUpdates() {
       bundlePath: join(AUDIO_RESOURCES_DIR, VST3_BUNDLE_NAME),
       arch: process.arch,
     });
-    if (currentState.updates.status === "updated") {
+    if (currentState.updates.status === "updated" || currentState.updates.bundledInstalled === true) {
       currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
-        " wurde installiert. Studio One neu starten, damit die geladene VST3 die neue Version verwendet.";
+        " wurde installiert. Studio One neu starten, damit die VST3 geladen wird.";
     }
   } catch (error) {
     currentState.updates = {
