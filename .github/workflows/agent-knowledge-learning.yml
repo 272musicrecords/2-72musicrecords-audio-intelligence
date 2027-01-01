@@ -4,8 +4,11 @@ on:
   schedule:
     - cron: "23 3 * * 1,4"
   workflow_dispatch:
+  # Push automation is enabled on main. Feature branches use the manual
+  # workflow_dispatch trigger so every code commit does not queue another
+  # expensive CPU model-learning cycle.
   push:
-    branches: [main, "codex/agent-free-learning-2027-01-01"]
+    branches: [main]
     paths:
       - "tools/agent_knowledge_learning.py"
       - "config/learning-sources.json"
@@ -29,6 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Set up Python
@@ -77,4 +81,9 @@ jobs:
             exit 0
           fi
           git commit -m "knowledge: refresh agent research base"
-          git push
+          # The research run can take a while. Rebase its generated knowledge
+          # onto the current branch tip so unrelated code commits made while
+          # inference was running do not cause a non-fast-forward push failure.
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase FETCH_HEAD
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
