@@ -25,7 +25,7 @@ function assertSymlinksResolve(root) {
   }
 
   if (broken.length > 0) {
-    throw new Error(`Packaged PyInstaller runtime contains broken symlinks:\\n${broken.join("\\n")}`);
+    throw new Error(`Packaged PyInstaller runtime contains broken symlinks:\n${broken.join("\n")}`);
   }
 }
 
@@ -44,8 +44,7 @@ module.exports = async function verifyMacOSApp(context) {
   const reviewRuntimeDir = path.join(
     appPath,
     "Contents",
-    "Resources",
-    "review",
+    "Frameworks",
     "aia_review_bridge"
   );
   const reviewExecutable = path.join(reviewRuntimeDir, "aia_review_bridge");
