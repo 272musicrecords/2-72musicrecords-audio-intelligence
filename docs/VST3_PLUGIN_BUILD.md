@@ -2,7 +2,7 @@
 
 ## Product target
 
-The current native target is a **VST3 effect for Studio One on macOS Apple Silicon**. The macOS release workflow builds an `arm64` package for the M2 Mac. An x86-64 compatibility package is built separately.
+The primary native target is a **VST3 effect for Studio One on macOS Apple Silicon**. The macOS release workflow builds an `arm64` package for the M2 Mac. An x86-64 compatibility package is built separately. A separate **AUv2 meter-only component** is also built for Logic Pro; it is deliberately not presented as having the VST3 review feature set.
 
 ## Build and test
 
@@ -15,7 +15,7 @@ cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DAIA_BUILD_TESTS=ON \
   -DAIA_BUILD_VST3_PLUGIN=ON \
-  -DAIA_BUILD_AU_PLUGIN=OFF \
+  -DAIA_BUILD_AU_PLUGIN=ON \
   -DCMAKE_OSX_ARCHITECTURES=arm64
 
 cmake --build build --parallel
@@ -39,9 +39,19 @@ npm run dist:mac
 
 The build script compiles the VST3 and WAV analyzer, bundles the Python 101-role review runtime with PyInstaller, and stages all resources before Electron packaging.
 
-The generated DMG contains the Companion resources and the matching VST3 seed bundle. When the Companion starts, it installs the plugin to:
+The generated DMG contains the Companion resources, the matching VST3 seed bundle and the separate AUv2 component. On first startup, the Companion installs the VST3 to:
 
 `~/Library/Audio/Plug-Ins/VST3/272MusicRecordsAudioIntelligence.vst3`
+
+It also installs the AUv2 component to:
+
+`~/Library/Audio/Plug-Ins/Components/272MusicRecordsAudioIntelligence.component`
+
+Restart Studio One after VST3 installation and restart Logic Pro after AUv2 installation so each host rescans its plugin format.
+
+### Logic Pro AUv2 scope
+
+The AUv2 component is an early, transparent pass-through meter for Logic Pro. It exposes per-channel sample peak and unweighted RMS values. It does **not** yet connect to the Companion's authenticated review bridge and does not provide the 101-role review, 1/3-octave spectrum or the VST3's live review controls. Those features remain in the VST3/Companion path. The AUv2 bundle is currently installed from the Companion seed; in-app release updates currently update the VST3 only, so a newer AUv2 component requires a newer Companion DMG.
 
 The updater checks the latest stable GitHub Release, selects the package matching the running Mac architecture, verifies the GitHub SHA-256 digest and code signature, and stages the update with rollback to the previous bundle if replacement fails. Studio One must be restarted before it loads an updated plugin.
 
