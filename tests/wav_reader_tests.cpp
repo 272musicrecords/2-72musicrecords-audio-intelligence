@@ -45,6 +45,30 @@ std::vector<std::uint8_t> make_wav(std::uint16_t format, std::uint16_t channels,
     file.insert(file.end(), body.begin(), body.end());
     return file;
 }
+std::vector<std::uint8_t> make_extensible_wav(
+    std::uint16_t channels, std::uint32_t rate, std::uint16_t bits,
+    std::uint16_t valid_bits, std::uint32_t channel_mask,
+    std::uint32_t subtype, const std::vector<std::uint8_t>& data) {
+    const auto align = static_cast<std::uint16_t>(channels * (bits / 8U));
+    std::vector<std::uint8_t> body;
+    append_id(body, "WAVE");
+    append_id(body, "fmt "); append_u32(body, 40U);
+    append_u16(body, 0xfffeU); append_u16(body, channels);
+    append_u32(body, rate); append_u32(body, rate * align);
+    append_u16(body, align); append_u16(body, bits);
+    append_u16(body, 22U); append_u16(body, valid_bits);
+    append_u32(body, channel_mask);
+    append_u32(body, subtype); append_u16(body, 0U); append_u16(body, 0x0010U);
+    const std::uint8_t guid_tail[8]{0x80U, 0x00U, 0x00U, 0xaaU, 0x00U, 0x38U, 0x9bU, 0x71U};
+    body.insert(body.end(), std::begin(guid_tail), std::end(guid_tail));
+    append_id(body, "data"); append_u32(body, static_cast<std::uint32_t>(data.size()));
+    body.insert(body.end(), data.begin(), data.end());
+    if ((data.size() & 1U) != 0U) body.push_back(0U);
+    std::vector<std::uint8_t> file;
+    append_id(file, "RIFF"); append_u32(file, static_cast<std::uint32_t>(body.size()));
+    file.insert(file.end(), body.begin(), body.end());
+    return file;
+}
 std::filesystem::path write_temp(const std::vector<std::uint8_t>& bytes) {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto path = std::filesystem::temp_directory_path() /
@@ -118,6 +142,16 @@ int main() {
     require(float_metrics.contains_non_finite_samples, "non-finite float remains visible");
     require(float_metrics.non_finite_sample_count == 1U, "non-finite count explicit");
 
+    const auto extensible_float_path = write_temp(
+        make_extensible_wav(1U, 48000U, 32U, 32U, 0U, 3U, float_data));
+    const auto extensible_float = read_wav_file(extensible_float_path);
+    require(static_cast<bool>(extensible_float),
+            "WAVE_FORMAT_EXTENSIBLE IEEE-float WAV imports");
+    require(extensible_float.audio.encoding == aia::audio::WavEncoding::ieee_float,
+            "extensible IEEE-float subtype is identified");
+    require(near(extensible_float.audio.channels[0][0], 0.25),
+            "extensible IEEE-float samples are decoded without PCM conversion");
+
     std::vector<std::uint8_t> pcm32_data;
     append_u32(pcm32_data, 0x7fffffffU);
     append_u32(pcm32_data, 0x80000000U);
@@ -127,6 +161,40 @@ int main() {
     require(near(pcm32.audio.channels[0][0], 2147483647.0 / 2147483648.0),
             "PCM32 positive maximum");
     require(near(pcm32.audio.channels[0][1], -1.0), "PCM32 negative minimum");
+
+    const auto extensible24_path = write_temp(
+        make_extensible_wav(2U, 48000U, 24U, 24U, 0x3U, 1U, pcm24_data()));
+    const auto extensible24 = read_wav_file(extensible24_path);
+    require(static_cast<bool>(extensible24), "WAVE_FORMAT_EXTENSIBLE 24-bit stereo PCM imports");
+    require(extensible24.audio.valid_bits_per_sample == 24U,
+            "extensible valid bit depth is retained");
+    require(extensible24.audio.channel_mask == 0x3U,
+            "extensible stereo speaker mask is retained");
+    require(near(extensible24.audio.channels[0][0], 8388607.0 / 8388608.0),
+            "extensible PCM24 positive maximum");
+    require(near(extensible24.audio.channels[1][0], -1.0),
+            "extensible PCM24 negative minimum");
+
+    std::vector<std::uint8_t> padded24_data;
+    append_u32(padded24_data, 0x7fffff00U);
+    append_u32(padded24_data, 0x80000000U);
+    const auto padded24_path = write_temp(
+        make_extensible_wav(1U, 48000U, 32U, 24U, 0U, 1U, padded24_data));
+    const auto padded24 = read_wav_file(padded24_path);
+    require(static_cast<bool>(padded24), "24 valid bits in a 32-bit PCM container imports");
+    require(near(padded24.audio.channels[0][0], 8388607.0 / 8388608.0),
+            "left-aligned extensible 24-in-32 positive value is normalized correctly");
+    require(near(padded24.audio.channels[0][1], -1.0),
+            "left-aligned extensible 24-in-32 negative value is sign-extended correctly");
+
+    const auto bad_mask_path = write_temp(
+        make_extensible_wav(2U, 48000U, 16U, 16U, 0x1U, 1U, pcm16_data()));
+    require(read_wav_file(bad_mask_path).error == WavReadError::invalid_channel_mask,
+            "extensible speaker mask must match the declared channel count");
+    const auto unsupported_extensible_path = write_temp(
+        make_extensible_wav(1U, 48000U, 16U, 16U, 0U, 6U, {0U, 0U}));
+    require(read_wav_file(unsupported_extensible_path).error == WavReadError::unsupported_encoding,
+            "unknown extensible subtype GUID is rejected");
 
     const auto empty_path = write_temp(make_wav(1U, 1U, 48000U, 16U, {}));
     require(read_wav_file(empty_path).error == WavReadError::empty_audio,
@@ -157,7 +225,12 @@ int main() {
             "partial sample frame rejected");
 
     std::filesystem::remove(stereo_path);
+    std::filesystem::remove(extensible24_path);
+    std::filesystem::remove(padded24_path);
+    std::filesystem::remove(bad_mask_path);
+    std::filesystem::remove(unsupported_extensible_path);
     std::filesystem::remove(pcm32_path);
+    std::filesystem::remove(extensible_float_path);
     std::filesystem::remove(empty_path);
     std::filesystem::remove(pcm24_path);
     std::filesystem::remove(pcm8_path);

@@ -28,23 +28,36 @@ WavReadResult fail(WavReadError error, const char* detail) {
     result.detail = detail;
     return result;
 }
-float decode_pcm(const std::vector<std::uint8_t>& b, std::size_t o, std::uint16_t bits) noexcept {
-    if (bits == 8U) return (static_cast<float>(b[o]) - 128.0F) / 128.0F;
+float decode_pcm(const std::vector<std::uint8_t>& b, std::size_t o,
+                 std::uint16_t bits, std::uint16_t valid_bits) noexcept {
+    const unsigned int shift = static_cast<unsigned int>(bits - valid_bits);
+    if (bits == 8U) {
+        // 8-bit PCM is unsigned; WAVE_FORMAT_EXTENSIBLE stores valid bits left-aligned.
+        const std::uint64_t midpoint = std::uint64_t{1} << (valid_bits - 1U);
+        const auto raw = static_cast<std::uint64_t>(b[o] >> shift);
+        const auto value = static_cast<std::int64_t>(raw) -
+            static_cast<std::int64_t>(midpoint);
+        return static_cast<float>(static_cast<double>(value) /
+                                  static_cast<double>(midpoint));
+    }
+
+    std::uint64_t raw = 0U;
     if (bits == 16U) {
-        const auto value = std::bit_cast<std::int16_t>(u16(b, o));
-        return static_cast<float>(static_cast<double>(value) / 32768.0);
+        raw = u16(b, o);
+    } else if (bits == 24U) {
+        raw = static_cast<std::uint64_t>(b[o]) |
+            (static_cast<std::uint64_t>(b[o + 1U]) << 8U) |
+            (static_cast<std::uint64_t>(b[o + 2U]) << 16U);
+    } else {
+        raw = u32(b, o);
     }
-    if (bits == 24U) {
-        const std::uint32_t raw = static_cast<std::uint32_t>(b[o]) |
-            (static_cast<std::uint32_t>(b[o + 1]) << 8U) |
-            (static_cast<std::uint32_t>(b[o + 2]) << 16U);
-        const std::int32_t value = (raw & 0x800000U) != 0U
-            ? static_cast<std::int32_t>(raw) - 0x1000000
-            : static_cast<std::int32_t>(raw);
-        return static_cast<float>(static_cast<double>(value) / 8388608.0);
-    }
-    const auto value = std::bit_cast<std::int32_t>(u32(b, o));
-    return static_cast<float>(static_cast<double>(value) / 2147483648.0);
+    raw >>= shift;
+    const std::uint64_t sign_bit = std::uint64_t{1} << (valid_bits - 1U);
+    const std::int64_t value = (raw & sign_bit) != 0U
+        ? static_cast<std::int64_t>(raw) - static_cast<std::int64_t>(sign_bit * 2U)
+        : static_cast<std::int64_t>(raw);
+    return static_cast<float>(static_cast<double>(value) /
+                              static_cast<double>(sign_bit));
 }
 } // namespace
 const char* to_string(WavReadError error) noexcept {
@@ -60,6 +73,7 @@ const char* to_string(WavReadError error) noexcept {
     case WavReadError::unsupported_encoding: return "unsupported_encoding";
     case WavReadError::unsupported_bit_depth: return "unsupported_bit_depth";
     case WavReadError::invalid_channel_count: return "invalid_channel_count";
+    case WavReadError::invalid_channel_mask: return "invalid_channel_mask";
     case WavReadError::invalid_sample_rate: return "invalid_sample_rate";
     case WavReadError::invalid_block_alignment: return "invalid_block_alignment";
     case WavReadError::incomplete_frame: return "incomplete_frame";
@@ -99,8 +113,8 @@ WavReadResult read_wav_file(const std::filesystem::path& path,
     const auto riff_end = static_cast<std::size_t>(riff_end_64);
 
     bool format_found = false, data_found = false;
-    std::uint16_t format_tag = 0, channels = 0, bits = 0, block_align = 0;
-    std::uint32_t sample_rate = 0;
+    std::uint16_t format_tag = 0, channels = 0, bits = 0, block_align = 0, valid_bits = 0;
+    std::uint32_t sample_rate = 0, channel_mask = 0;
     std::size_t data_offset = 0, data_size = 0, cursor = 12;
     while (cursor < riff_end) {
         if (riff_end - cursor < 8U)
@@ -120,6 +134,47 @@ WavReadResult read_wav_file(const std::filesystem::path& path,
             block_align = u16(bytes, payload + 12U);
             bits = u16(bytes, payload + 14U);
             format_found = true;
+            valid_bits = bits;
+            if (format_tag == 0xfffeU) {
+                if (chunk_size < 40U) {
+                    return fail(WavReadError::malformed_chunk,
+                                "WAVE_FORMAT_EXTENSIBLE format chunk is truncated.");
+                }
+                const auto extension_size = u16(bytes, payload + 16U);
+                if (extension_size < 22U ||
+                    18U + static_cast<std::size_t>(extension_size) > chunk_size) {
+                    return fail(WavReadError::malformed_chunk,
+                                "WAVE_FORMAT_EXTENSIBLE extension is incomplete.");
+                }
+                valid_bits = u16(bytes, payload + 18U);
+                channel_mask = u32(bytes, payload + 20U);
+                const auto sub_format = u32(bytes, payload + 24U);
+                constexpr std::uint8_t kGuidTail[8]{
+                    0x80U, 0x00U, 0x00U, 0xaaU, 0x00U, 0x38U, 0x9bU, 0x71U};
+                bool guid_tail_matches = true;
+                for (std::size_t index = 0U; index < 8U; ++index) {
+                    if (bytes[payload + 32U + index] != kGuidTail[index]) {
+                        guid_tail_matches = false;
+                        break;
+                    }
+                }
+                if (!guid_tail_matches || u16(bytes, payload + 28U) != 0U ||
+                    u16(bytes, payload + 30U) != 0x0010U ||
+                    (sub_format != 1U && sub_format != 3U)) {
+                    return fail(WavReadError::unsupported_encoding,
+                                "Unsupported WAVE_FORMAT_EXTENSIBLE subtype GUID.");
+                }
+                format_tag = static_cast<std::uint16_t>(sub_format);
+                if (valid_bits == 0U || valid_bits > bits) {
+                    return fail(WavReadError::unsupported_bit_depth,
+                                "WAVE valid bits must be between 1 and the container bit depth.");
+                }
+                if (channel_mask != 0U &&
+                    std::popcount(channel_mask) != static_cast<int>(channels)) {
+                    return fail(WavReadError::invalid_channel_mask,
+                                "WAVE speaker mask does not match the channel count.");
+                }
+            }
             if (channels == 0U || channels > 8U)
                 return fail(WavReadError::invalid_channel_count, "WAVE channel count must be between 1 and 8.");
             if (sample_rate == 0U || sample_rate > 768000U)
@@ -127,7 +182,7 @@ WavReadResult read_wav_file(const std::filesystem::path& path,
             if (format_tag != 1U && format_tag != 3U)
                 return fail(WavReadError::unsupported_encoding, "Only PCM integer and IEEE-float WAVE encodings are supported.");
             if ((format_tag == 1U && bits != 8U && bits != 16U && bits != 24U && bits != 32U) ||
-                (format_tag == 3U && bits != 32U))
+                (format_tag == 3U && (bits != 32U || valid_bits != bits)))
                 return fail(WavReadError::unsupported_bit_depth, "Unsupported WAVE bit depth.");
             const auto bytes_per_sample = static_cast<std::uint32_t>(bits / 8U);
             const auto expected_align = static_cast<std::uint32_t>(channels) * bytes_per_sample;
@@ -162,6 +217,8 @@ WavReadResult read_wav_file(const std::filesystem::path& path,
     audio.sample_rate_hz = sample_rate;
     audio.channel_count = channels;
     audio.bits_per_sample = bits;
+    audio.valid_bits_per_sample = valid_bits;
+    audio.channel_mask = channel_mask;
     audio.encoding = format_tag == 1U ? WavEncoding::pcm_integer : WavEncoding::ieee_float;
     audio.frame_count = frame_count;
     audio.duration_seconds = static_cast<double>(frame_count) / static_cast<double>(sample_rate);
@@ -172,7 +229,8 @@ WavReadResult read_wav_file(const std::filesystem::path& path,
     for (std::size_t frame = 0; frame < frame_count; ++frame) {
         for (std::size_t channel = 0; channel < channels; ++channel) {
             const auto offset = data_offset + frame * frame_bytes + channel * bytes_per_sample;
-            const float sample = format_tag == 1U ? decode_pcm(bytes, offset, bits)
+            const float sample = format_tag == 1U
+                ? decode_pcm(bytes, offset, bits, valid_bits)
                 : std::bit_cast<float>(u32(bytes, offset));
             audio.channels[channel].push_back(sample);
         }

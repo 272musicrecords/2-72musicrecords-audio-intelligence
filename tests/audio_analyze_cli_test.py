@@ -50,6 +50,8 @@ def main() -> int:
         assert report["analysis_type"] == "sample_peak_rms"
         assert report["source"]["file_name"] == source.name
         assert report["source"]["sample_rate_hz"] == 48000
+        assert report["source"]["valid_bits_per_sample"] == 16
+        assert report["source"]["channel_mask"] == 0
         assert report["source"]["channel_count"] == 2
         assert report["source"]["frame_count"] == 48000
         assert len(report["channels"]) == 2
