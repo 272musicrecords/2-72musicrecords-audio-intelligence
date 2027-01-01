@@ -138,7 +138,7 @@ jobs:
           with open(sys.argv[1], "rb") as handle:
               info = plistlib.load(handle)
           expected = {
-              "CFBundleIdentifier": "com.272musicrecords.audio-intelligence",
+              "CFBundleIdentifier": "com.272musicrecords.audio-intelligence.vst3",
               "CFBundleExecutable": "272MusicRecordsAudioIntelligence",
           }
           for key, value in expected.items():
