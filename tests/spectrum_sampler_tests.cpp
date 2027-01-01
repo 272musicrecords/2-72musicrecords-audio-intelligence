@@ -2,7 +2,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>\n#include <algorithm>
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
