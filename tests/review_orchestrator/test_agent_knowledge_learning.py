@@ -4,9 +4,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import agent_knowledge_learning as learning
 from agent_knowledge_learning import (
+    discover_links,
     load_sources,
+    robots_allowed,
     validate_chief_audit,
     validate_lead_audit,
     validate_specialist_bundle,
@@ -31,6 +35,57 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
             parsed = urlsplit(source["url"])
             self.assertEqual(parsed.scheme, "https")
             self.assertIn(parsed.hostname, allowlisted)
+
+    def test_discovery_follows_relevant_links_only_on_allowlisted_same_host(self):
+        policy = {
+            "allowed_hosts": ["tech.ebu.ch"],
+            "follow_relevant_links": True,
+            "max_discovered_links_per_source": 4,
+        }
+        parent = {
+            "url": "https://tech.ebu.ch/publications/r128",
+            "status": "retrieved",
+            "links": [
+                {"href": "/publications/tech3341", "text": "Loudness meter measurement"},
+                {"href": "https://evil.example/audio-mixing", "text": "Mixing guide"},
+                {"href": "mailto:hello@example.com", "text": "Audio engineering contact"},
+                {"href": "/privacy", "text": "Privacy policy"},
+            ],
+        }
+        discovered = discover_links(parent, policy, ["loudness", "metering"], "EBU-R128")
+        self.assertEqual(len(discovered), 1)
+        self.assertEqual(discovered[0]["url"], "https://tech.ebu.ch/publications/tech3341")
+        self.assertEqual(discovered[0]["discovered_from"], "EBU-R128")
+
+    def test_robots_txt_rules_are_respected_and_cached(self):
+        class FakeResponse:
+            def __init__(self, url, body):
+                self.url = url
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def geturl(self):
+                return self.url
+
+            def read(self, _limit):
+                return self.body
+
+        policy = {"allowed_hosts": ["tech.ebu.ch"]}
+        robots_url = "https://tech.ebu.ch/robots.txt"
+        response = FakeResponse(robots_url, b"User-agent: *\\nDisallow: /private\\n")
+        learning._ROBOTS_CACHE.clear()
+        try:
+            with patch("agent_knowledge_learning.urlopen", return_value=response) as mocked:
+                self.assertTrue(robots_allowed("https://tech.ebu.ch/publications/r128", policy))
+                self.assertFalse(robots_allowed("https://tech.ebu.ch/private/draft", policy))
+                mocked.assert_called_once()
+        finally:
+            learning._ROBOTS_CACHE.clear()
 
     def test_specialist_bundle_requires_all_nine_roles(self):
         department = self.manifest["departments"][0]
