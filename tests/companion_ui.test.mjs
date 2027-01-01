@@ -102,7 +102,7 @@ function makeElement(id, classes = [], dataset = {}) {
   return element;
 }
 
-function makeRendererHarness({ signInError = null } = {}) {
+function makeRendererHarness({ signInError = null, audioReport = null } = {}) {
   const elements = new Map();
   for (const [, id] of html.matchAll(/id="([^"]+)"/g)) elements.set(id, makeElement(id));
   const targets = [...html.matchAll(/<button class="([^"]+)"[^>]*data-view-target="([^"]+)"/g)]
@@ -121,6 +121,11 @@ function makeRendererHarness({ signInError = null } = {}) {
     refreshModels: () => { calls.push("refreshModels"); },
     selectModel: (slug) => { calls.push("selectModel:" + slug); },
     openUsage: () => { calls.push("openUsage"); },
+    importAudio: async () => {
+      calls.push("importAudio");
+      if (!audioReport) throw new Error("No audio report configured for this test.");
+      return audioReport;
+    },
     runReview: async (role) => {
       calls.push("runReview:" + role);
       return {
@@ -188,6 +193,90 @@ test("renderer reports rejected actions and local socket failures", async () => 
   assert.equal(harness.elements.get("bridge-dot").classList.contains("is-error"), true);
 });
 
+
+test("WAV import displays real zero-lag correlation and mid-side measurements", async () => {
+  const audioReport = {
+    schema_version: "1.0",
+    status: "ok",
+    analysis_type: "sample_peak_rms",
+    source: {
+      file_name: "stereo-fixture.wav",
+      encoding: "pcm_integer",
+      bits_per_sample: 24,
+      sample_rate_hz: 48000,
+      channel_count: 2,
+      frame_count: 4,
+      duration_seconds: 4 / 48000,
+    },
+    channels: [
+      { channel: 1, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.9, sample_peak_dbfs: -0.92,
+        rms_linear: 0.5, rms_dbfs: -6.02 },
+      { channel: 2, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.8, sample_peak_dbfs: -1.94,
+        rms_linear: 0.4, rms_dbfs: -7.96 },
+    ],
+    stereo_metrics: {
+      finite_pair_count: 4,
+      non_finite_pair_count: 0,
+      left_rms_dbfs: -6.02,
+      right_rms_dbfs: -7.96,
+      mid_rms_dbfs: -6.90,
+      side_rms_dbfs: -18.00,
+      side_to_mid_db: -11.10,
+      side_to_mid_valid: true,
+      correlation: 0.875,
+      correlation_valid: true,
+    },
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+
+  await harness.elements.get("import-wav").listeners.get("click")();
+
+  assert.ok(harness.calls.includes("importAudio"));
+  assert.equal(harness.elements.get("phase-status").textContent, "Stereo-Messung vorhanden");
+  assert.equal(harness.elements.get("stereo-correlation").textContent, "0.875");
+  assert.equal(harness.elements.get("stereo-mid-rms").textContent, "-6.90 dBFS");
+  assert.equal(harness.elements.get("stereo-side-rms").textContent, "-18.00 dBFS");
+  assert.equal(harness.elements.get("stereo-width-ratio").textContent, "-11.10 dB");
+  assert.match(harness.elements.get("phase-footnote").textContent, /Mono-Kompatibilität/);
+  assert.equal(harness.elements.get("vectorscope-empty").textContent, "Vectorscope nicht berechnet");
+});
+
+test("mono imports do not invent stereo or phase measurements", async () => {
+  const audioReport = {
+    schema_version: "1.0",
+    status: "ok",
+    analysis_type: "sample_peak_rms",
+    source: {
+      file_name: "mono-fixture.wav",
+      encoding: "pcm_integer",
+      bits_per_sample: 16,
+      sample_rate_hz: 44100,
+      channel_count: 1,
+      frame_count: 4,
+      duration_seconds: 4 / 44100,
+    },
+    channels: [
+      { channel: 1, sample_count: 4, finite_sample_count: 4, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.5, sample_peak_dbfs: -6.02,
+        rms_linear: 0.3, rms_dbfs: -10.46 },
+    ],
+    stereo_metrics: null,
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+
+  await harness.elements.get("import-wav").listeners.get("click")();
+
+  assert.equal(harness.elements.get("phase-status").textContent, "Mono · keine Stereomessung");
+  assert.equal(harness.elements.get("stereo-correlation").textContent, "Nicht verfügbar");
+  assert.equal(harness.elements.get("stereo-width-ratio").textContent, "Nicht verfügbar");
+  assert.match(harness.elements.get("phase-footnote").textContent, /nur für genau zwei Kanäle/);
+});
 
 test("WAV import enables the real 101-role review only with a permitted model and displays its returned ledger", async () => {
   const harness = makeRendererHarness();
