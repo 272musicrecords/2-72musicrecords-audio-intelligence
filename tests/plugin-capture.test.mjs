@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { summarizePluginCapture } from "../companion/plugin-capture.mjs";
+
+function metric(evidence_id, value, unit, valid = true) {
+  const item = { evidence_id, domain: "test", metric: evidence_id, evidence_type: "measured", valid, limitations: [] };
+  if (valid) {
+    item.value = value;
+    item.unit = unit;
+  }
+  return item;
+}
+
+function packageForStereo() {
+  return {
+    schema_version: "1.0.0",
+    analysis_id: "vst3-42",
+    engine: { name: "272MusicRecords Audio Intelligence DSP Core", version: "0.1.0" },
+    audio_inputs: [{
+      input_id: "vst3-input-001",
+      role: "full_mix",
+      sample_rate_hz: 48000,
+      channels: 2,
+      duration_seconds: 2,
+      sample_count: 96000,
+    }],
+    available_inputs: ["full_mix"],
+    alignment: { status: "not_applicable", limitations: [] },
+    evidence_items: [
+      metric("E-CH1-SAMPLE-PEAK", -1.2, "dBFS"),
+      metric("E-CH1-RMS", -12.4, "dBFS"),
+      metric("E-CH1-NON-FINITE", 0, "samples"),
+      metric("E-CH2-SAMPLE-PEAK", -1.8, "dBFS"),
+      metric("E-CH2-RMS", -13.1, "dBFS"),
+      metric("E-CH2-NON-FINITE", 2, "samples"),
+      metric("E-STEREO-MID-RMS", -11.9, "dBFS"),
+      metric("E-STEREO-SIDE-RMS", -20.1, "dBFS"),
+      metric("E-STEREO-SIDE-TO-MID", -8.2, "dB"),
+      metric("E-STEREO-CORRELATION", 0.73, "coefficient"),
+      metric("E-STEREO-FINITE-PAIRS", 95998, "sample_pairs"),
+      metric("E-STEREO-NON-FINITE-PAIRS", 2, "sample_pairs"),
+    ],
+  };
+}
+
+test("maps validated VST3 channel and stereo evidence to the Companion Analyzer", () => {
+  const summary = summarizePluginCapture(packageForStereo());
+  assert.equal(summary.source, "vst3_live_capture");
+  assert.equal(summary.analysisId, "vst3-42");
+  assert.equal(summary.sampleRateHz, 48000);
+  assert.equal(summary.durationSeconds, 2);
+  assert.equal(summary.channels.length, 2);
+  assert.equal(summary.channels[0].peakDbfs, -1.2);
+  assert.equal(summary.channels[1].nonFiniteSampleCount, 2);
+  assert.equal(summary.stereo.midRmsDbfs, -11.9);
+  assert.equal(summary.stereo.sideRmsDbfs, -20.1);
+  assert.equal(summary.stereo.sideToMidDb, -8.2);
+  assert.equal(summary.stereo.correlation, 0.73);
+  assert.equal(summary.stereo.finiteSamplePairCount, 95998);
+});
+
+test("does not invent values for evidence marked invalid or missing", () => {
+  const evidence = packageForStereo();
+  evidence.evidence_items = evidence.evidence_items.map((item) =>
+    item.evidence_id === "E-CH1-SAMPLE-PEAK" ||
+    item.evidence_id === "E-STEREO-CORRELATION"
+      ? { evidence_id: item.evidence_id, valid: false }
+      : item);
+  const summary = summarizePluginCapture(evidence);
+  assert.equal(summary.channels[0].peakDbfs, null);
+  assert.equal(summary.stereo.correlation, null);
+  assert.equal(summary.stereo.midRmsDbfs, -11.9);
+});
+
+test("supports a mono live capture without fabricating stereo measurements", () => {
+  const evidence = packageForStereo();
+  evidence.audio_inputs[0].channels = 1;
+  evidence.evidence_items = evidence.evidence_items.filter((item) =>
+    item.evidence_id.startsWith("E-CH1-"));
+  const summary = summarizePluginCapture(evidence);
+  assert.equal(summary.channels.length, 1);
+  assert.equal(summary.stereo, null);
+});
+
+test("rejects malformed, duplicate or out-of-range evidence", () => {
+  const malformed = packageForStereo();
+  malformed.audio_inputs[0].sample_rate_hz = 0;
+  assert.throws(() => summarizePluginCapture(malformed), /Audio-Metadaten/);
+
+  const duplicate = packageForStereo();
+  duplicate.evidence_items.push({ ...duplicate.evidence_items[0] });
+  assert.throws(() => summarizePluginCapture(duplicate), /doppelte/);
+
+  const invalidCorrelation = packageForStereo();
+  invalidCorrelation.evidence_items.find((item) =>
+    item.evidence_id === "E-STEREO-CORRELATION").value = 1.5;
+  assert.equal(summarizePluginCapture(invalidCorrelation).stereo.correlation, null);
+});
+
+test("includes every local main-process import in the packaged Companion", async () => {
+  const packageJson = JSON.parse(await readFile(
+    new URL("../companion/package.json", import.meta.url), "utf8"));
+  const mainSource = await readFile(
+    new URL("../companion/main.mjs", import.meta.url), "utf8");
+  const importedFiles = Array.from(mainSource.matchAll(/from\s+["'](\.[^"']+)["']/g),
+    (match) => match[1].replace(/^\.\//, ""));
+  for (const importedFile of importedFiles) {
+    assert.ok(packageJson.build.files.includes(importedFile),
+      `Missing packaged main-process module: ${importedFile}`);
+  }
+});

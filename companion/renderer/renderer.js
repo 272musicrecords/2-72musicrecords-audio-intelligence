@@ -210,6 +210,113 @@ function renderAudioReport(report) {
     "Zero-lag-Korrelation allein belegt keine Phasenkohärenz oder Mono-Kompatibilität. Side/Mid ist ein RMS-Verhältnis, keine psychoakustische Stereo-Breitenbewertung. Vectorscope nicht berechnet.";
 }
 
+
+function renderPluginCapture(capture) {
+  const roleLabels = {
+    full_mix: "Full Mix",
+    vocal_stem: "Vocal Stem",
+    beat_stem: "Beat Stem",
+    instrument_stem: "Instrument Stem",
+  };
+  const duration = capture.durationSeconds < 60
+    ? capture.durationSeconds.toFixed(2) + " s"
+    : Math.floor(capture.durationSeconds / 60) + " min " +
+      Math.round(capture.durationSeconds % 60) + " s";
+  const nonFinite = capture.channels.reduce(
+    (sum, channel) => sum + (channel.nonFiniteSampleCount ?? 0), 0);
+
+  byId("audio-source-name").textContent =
+    "Studio-One-VST3 · " + (roleLabels[capture.role] ?? "Audio");
+  byId("audio-source-details").textContent =
+    capture.sampleRateHz.toLocaleString("de-DE") + " Hz · " +
+    capture.channelCount + " Kanal/Kanäle · " + duration + " · " +
+    capture.sampleCount.toLocaleString("de-DE") + " Frames · Live-Capture";
+  byId("audio-import-status").textContent = nonFinite > 0
+    ? "Live-Messung · Samples prüfen"
+    : "Live-VST3-Messung";
+  byId("peak-status").textContent = "Live · Sample Peak / RMS";
+  byId("peak-footnote").textContent =
+    "Host-Live-Capture · " + capture.sampleCount.toLocaleString("de-DE") +
+    " Frames · Sample Peak und ungewichteter RMS · kein True-Peak- oder LUFS-Ergebnis";
+  byId("meter-channel-label").textContent = "Live-VST3 · Messwerte je Kanal rechts";
+  byId("sample-peak-summary").textContent = "Live je Kanal";
+  byId("rms-summary").textContent = "Live je Kanal";
+
+  const trace = byId("spectrum-trace");
+  trace.setAttribute("d", "");
+  trace.hidden = true;
+  byId("spectrum-empty").hidden = false;
+  byId("spectrum-empty").textContent = "Live-Spektrum noch nicht berechnet";
+  byId("spectrum-status").textContent = "Keine Live-Spektraldaten";
+  byId("spectrum-source-legend").textContent = "Quelle: keine";
+  byId("spectrum-footnote").textContent =
+    "Der aktuelle VST3-Live-Capture überträgt noch keine 1/3-Oktav-Bänder.";
+
+  const list = byId("peak-readouts");
+  list.replaceChildren();
+  for (const channel of capture.channels) {
+    const card = document.createElement("div");
+    card.className = "channel-readout";
+    const title = document.createElement("strong");
+    title.className = "channel-readout-title";
+    title.textContent = "KANAL " + channel.label;
+    card.append(title);
+
+    for (const [label, value] of [
+      ["Peak", channel.peakDbfs],
+      ["RMS", channel.rmsDbfs],
+    ]) {
+      const row = document.createElement("div");
+      row.className = "channel-metric";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const reading = document.createElement("strong");
+      reading.textContent = value === null
+        ? "Nicht verfügbar"
+        : value.toFixed(2) + " dBFS";
+      row.append(name, reading);
+      card.append(row);
+    }
+    if (channel.nonFiniteSampleCount > 0) {
+      const warning = document.createElement("small");
+      warning.className = "channel-readout-note";
+      warning.textContent = channel.nonFiniteSampleCount.toLocaleString("de-DE") +
+        " nicht-endliche Samples ausgeschlossen";
+      card.append(warning);
+    }
+    list.append(card);
+  }
+
+  const stereo = capture.stereo;
+  const phaseStatus = byId("phase-status");
+  byId("vectorscope-empty").textContent = "Vectorscope nicht berechnet · keine Rohdaten gespeichert";
+  if (!stereo) {
+    phaseStatus.textContent = "Keine 2-Kanal-Stereomessung";
+    byId("stereo-correlation").textContent = "Nicht verfügbar";
+    byId("stereo-mid-rms").textContent = "Nicht verfügbar";
+    byId("stereo-side-rms").textContent = "Nicht verfügbar";
+    byId("stereo-width-ratio").textContent = "Nicht verfügbar";
+    byId("phase-footnote").textContent =
+      "Der aktuelle VST3-Bus liefert keine zwei getrennten Audiokanäle.";
+    return;
+  }
+
+  const enoughPairs = (stereo.finiteSamplePairCount ?? 0) >= 2;
+  phaseStatus.textContent = enoughPairs
+    ? "Live-Stereomessung vorhanden"
+    : "Zu wenige gültige Sample-Paare";
+  byId("stereo-correlation").textContent =
+    stereo.correlation === null ? "Nicht verfügbar" : stereo.correlation.toFixed(3);
+  byId("stereo-mid-rms").textContent =
+    stereo.midRmsDbfs === null ? "Nicht verfügbar" : stereo.midRmsDbfs.toFixed(2) + " dBFS";
+  byId("stereo-side-rms").textContent =
+    stereo.sideRmsDbfs === null ? "Nicht verfügbar" : stereo.sideRmsDbfs.toFixed(2) + " dBFS";
+  byId("stereo-width-ratio").textContent =
+    stereo.sideToMidDb === null ? "Nicht verfügbar" : stereo.sideToMidDb.toFixed(2) + " dB";
+  byId("phase-footnote").textContent =
+    "Live gemessene Gesamtaufnahme · Korrelation ist zero-lag und belegt weder Frequenz-Phasenkohärenz noch Mono-Kompatibilität. Side/Mid ist ein RMS-Verhältnis; Vectorscope nicht berechnet.";
+}
+
 function renderReviewSummary(review) {
   const empty = byId("review-team-empty");
   const result = byId("review-team-result");
@@ -308,6 +415,7 @@ function render(next) {
   runReviewButton.textContent = next.reviewBusy ? "Review läuft …" : "101-Rollen-Review starten";
   audioRoleSelect.disabled = !next.importedAudio || busy;
   renderReviewSummary(next.lastReview);
+  if (next.livePluginCapture) renderPluginCapture(next.livePluginCapture);
 
   if (localAIUrl && document.activeElement !== localAIUrl) {
     localAIUrl.value = localAI.baseUrl ?? "http://127.0.0.1:1234/v1";

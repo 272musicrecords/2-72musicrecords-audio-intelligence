@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion } from "./local-ai.mjs";
 import { checkAndInstallPluginUpdate, installBundledAudioUnitIfMissing } from "./updater.mjs";
 import { buildEvidencePackage } from "./evidence-package.mjs";
+import { summarizePluginCapture } from "./plugin-capture.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -46,6 +47,7 @@ let currentState = {
   notice: "",
   updates: { status: "not_checked" },
   importedAudio: null,
+  livePluginCapture: null,
   lastReview: null,
 };
 
@@ -601,8 +603,12 @@ async function startPluginReview(evidencePackage) {
   if (pluginReviewStarting || reviewBusy || audioImportBusy || currentState.accountBusy) {
     throw new Error("Es läuft bereits ein Vorgang im Companion.");
   }
+  const liveCapture = summarizePluginCapture(evidencePackage);
   pluginReviewStarting = true;
   currentState.reviewBusy = true;
+  currentState.livePluginCapture = liveCapture;
+  currentState.importedAudio = null;
+  lastAudioReport = undefined;
   currentState.notice = "VST3 hat eine 101-Rollen-Review angefordert.";
   try {
     currentState.lastReview = await createPendingReviewSummary(evidencePackage);
@@ -846,6 +852,7 @@ function installIpc() {
         channelCount: report.source.channel_count,
         durationSeconds: report.source.duration_seconds,
       };
+      currentState.livePluginCapture = null;
       currentState.lastReview = null;
       publish();
       return report;
