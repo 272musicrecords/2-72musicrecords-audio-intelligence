@@ -87,6 +87,28 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
         finally:
             learning._ROBOTS_CACHE.clear()
 
+    def test_robots_txt_cross_host_redirect_fails_closed(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def geturl(self):
+                return "https://fabfilter.com/robots.txt"
+
+            def read(self, _limit):
+                return b"User-agent: *\\n"
+
+        policy = {"allowed_hosts": ["tech.ebu.ch", "fabfilter.com"]}
+        learning._ROBOTS_CACHE.clear()
+        try:
+            with patch("agent_knowledge_learning.urlopen", return_value=FakeResponse()):
+                self.assertFalse(robots_allowed("https://tech.ebu.ch/publications/r128", policy))
+        finally:
+            learning._ROBOTS_CACHE.clear()
+
     def test_specialist_bundle_requires_all_nine_roles(self):
         department = self.manifest["departments"][0]
         source_ids = {source["id"] for source in self.catalog}
