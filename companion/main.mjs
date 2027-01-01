@@ -168,6 +168,7 @@ async function checkPluginUpdates() {
       audioUnitStatus: audioUnit.status,
       audioUnitVersion: audioUnit.installedVersion ?? null,
       audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitUpdated: audioUnit.status === "updated_bundled",
       audioUnitMessage: audioUnit.message ?? null,
     };
     const installedMessages = [];
@@ -176,6 +177,8 @@ async function checkPluginUpdates() {
     }
     if (audioUnit.status === "installed_bundled") {
       installedMessages.push("AUv2 installiert – Logic Pro neu starten.");
+    } else if (audioUnit.status === "updated_bundled") {
+      installedMessages.push("AUv2 aktualisiert – Logic Pro neu starten.");
     }
     if (installedMessages.length) currentState.notice = installedMessages.join(" ");
   } catch (error) {
@@ -185,6 +188,7 @@ async function checkPluginUpdates() {
       audioUnitStatus: audioUnit.status,
       audioUnitVersion: audioUnit.installedVersion ?? null,
       audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitUpdated: audioUnit.status === "updated_bundled",
       audioUnitMessage: audioUnit.message ?? null,
     };
     if (audioUnit.status === "installed_bundled") {
