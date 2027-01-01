@@ -59,11 +59,13 @@ jobs:
         run: |
           ARCH_FLAGS=()
           AIA_BUILD_TESTS=ON
+          AIA_BUILD_AU_PLUGIN=OFF
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
             AIA_BUILD_TESTS=OFF
+            AIA_BUILD_AU_PLUGIN=ON
           fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN="$AIA_BUILD_AU_PLUGIN" "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
       - name: Sign the macOS VST3 bundle
@@ -133,11 +135,29 @@ jobs:
             exit 1
           fi
           lipo "$PLUGIN_BINARY" -verify_arch arm64
+          AU_BUNDLE="build/272MusicRecordsAudioIntelligence.component"
+          test -d "$AU_BUNDLE"
+          plutil -lint "$AU_BUNDLE/Contents/Info.plist"
+          codesign --verify --deep --strict "$AU_BUNDLE"
+          AU_BINARY="$AU_BUNDLE/Contents/MacOS/AIAudioUnit"
+          test -s "$AU_BINARY"
+          lipo "$AU_BINARY" -verify_arch arm64
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch arm64
           lipo build/aia_audio_analyze -verify_arch arm64
-          file "$PLUGIN_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
+          file "$PLUGIN_BINARY" "$AU_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
+      - name: Package Logic Pro AUv2 archive
+        if: runner.os == 'macOS'
+        run: ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
+      - name: Upload Logic Pro AUv2 package
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 272musicrecords-audio-intelligence-auv2-macos-arm64
+          path: build/272MusicRecordsAudioIntelligence-auv2-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate JSON configuration and schemas
         run: |
           build/review-venv/bin/python -m json.tool config/review-team.json > /dev/null
