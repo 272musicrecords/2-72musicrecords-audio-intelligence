@@ -475,9 +475,15 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
     if sum(len(dept.get("specialists", [])) for dept in manifest["departments"]) != 90:
         raise ValueError("The learning engine requires exactly 90 specialist roles.")
 
+    print(f"[learning] Starting 101-role cycle with {len(catalog)} curated sources.", flush=True)
     source_records: dict[str, dict[str, Any]] = {}
-    for source in catalog:
-        source_records[source["id"]] = fetch_page(source["url"], policy)
+    for index, source in enumerate(catalog, start=1):
+        record = fetch_page(source["url"], policy)
+        source_records[source["id"]] = record
+        print(
+            f"[learning] Source {index}/{len(catalog)} {source['id']}: {record['status']}.",
+            flush=True,
+        )
 
     # Explore relevant same-host pages from each curated reference. Unknown hosts,
     # arbitrary URLs and cross-host redirects are rejected before content is fetched.
@@ -495,9 +501,15 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 break
         if len(discovered) >= 30:
             break
-    for source in discovered:
+    print(f"[learning] Discovered {len(discovered)} additional same-host references.", flush=True)
+    for index, source in enumerate(discovered, start=1):
+        record = fetch_page(source["url"], policy)
         catalog.append(source)
-        source_records[source["id"]] = fetch_page(source["url"], policy)
+        source_records[source["id"]] = record
+        print(
+            f"[learning] Additional source {index}/{len(discovered)} {source['id']}: {record['status']}.",
+            flush=True,
+        )
 
     successful_sources = {
         source_id: record for source_id, record in source_records.items()
@@ -526,8 +538,12 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
     lead_audits: list[dict[str, Any]] = []
     role_note_map: dict[str, list[str]] = {}
 
-    for original_department in manifest["departments"]:
+    for department_index, original_department in enumerate(manifest["departments"], start=1):
         department = dict(original_department)
+        print(
+            f"[learning] Department {department_index}/10 {department['department_id']}: preparing specialist knowledge.",
+            flush=True,
+        )
         department["_learning_source_catalog"] = catalog
         context = source_context_for_department(department, source_records)
         if not context:
@@ -636,6 +652,12 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "rejection_reasons": [],
             }
         lead_audits.append(lead_audit)
+        print(
+            f"[learning] Department {department['department_id']}: "
+            f"{len(note_ids)} proposals, {len(specialist_result['omitted_role_ids'])} omitted role rows, "
+            f"{len(lead_result['approved_note_ids']) if note_ids else 0} lead-approved notes.",
+            flush=True,
+        )
         all_department_payloads.append({
             "department_id": department["department_id"],
             "department_name": department["name"],
@@ -706,6 +728,10 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "conflicts": [],
         }
 
+    print(
+        f"[learning] Chief audit complete: {len(chief_audit['approved_note_ids'])} approved notes.",
+        flush=True,
+    )
     chief_approved = set(chief_audit["approved_note_ids"])
     published_notes: dict[str, list[dict[str, Any]]] = {}
     for note_id in chief_approved:
