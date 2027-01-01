@@ -235,8 +235,10 @@ export async function checkAndInstallPluginUpdate({
 
   const assetName = pluginAssetName(arch);
   const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
+  let bundledInstalled = false;
   if (!(await pathExists(installedPath)) && bundlePath) {
-    await installBundledPluginIfMissing({ bundlePath, appDataPath });
+    const bundled = await installBundledPluginIfMissing({ bundlePath, appDataPath });
+    bundledInstalled = bundled.status === "installed_bundled";
   }
   let installedVersion = "0.0.0";
   if (await pathExists(installedPath)) {
@@ -246,10 +248,10 @@ export async function checkAndInstallPluginUpdate({
   }
 
   const release = await fetchLatestRelease(fetchImpl);
-  if (!release) return { status: "no_release", installedVersion };
+  if (!release) return { status: "no_release", installedVersion, bundledInstalled };
   const latestVersion = release.tag_name.replace(/^v/, "");
   if (compareReleaseVersions(latestVersion, installedVersion) <= 0) {
-    return { status: "current", installedVersion, latestVersion };
+    return { status: "current", installedVersion, latestVersion, bundledInstalled };
   }
 
   const asset = release.assets?.find((item) => item.name === assetName);
