@@ -11,8 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: core-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # v2 avoids stale pending runs created before the macOS runner change.
+  group: core-ci-v2-${{ github.workflow }}-${{ github.ref }}
+  # New commits supersede older CI attempts for the same PR/branch.
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
