@@ -10,12 +10,14 @@ enum class WavReadError {
     none, cannot_open, file_too_large, invalid_riff_header, truncated_riff,
     malformed_chunk, missing_format_chunk, missing_data_chunk, unsupported_encoding,
     unsupported_bit_depth, invalid_channel_count, invalid_sample_rate,
-    invalid_block_alignment, incomplete_frame, empty_audio, too_many_samples
+    invalid_block_alignment, invalid_channel_mask, incomplete_frame, empty_audio, too_many_samples
 };
 struct WavAudio {
     std::uint32_t sample_rate_hz{0};
     std::uint16_t channel_count{0};
     std::uint16_t bits_per_sample{0};
+    std::uint16_t valid_bits_per_sample{0};
+    std::uint32_t channel_mask{0};
     WavEncoding encoding{WavEncoding::pcm_integer};
     std::size_t frame_count{0};
     double duration_seconds{0.0};

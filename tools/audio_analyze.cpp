@@ -56,6 +56,8 @@ int main(int argc, char** argv) {
               << "    \"container\": \"RIFF/WAVE\",\n"
               << "    \"encoding\": \"" << aia::audio::to_string(audio.encoding) << "\",\n"
               << "    \"bits_per_sample\": " << audio.bits_per_sample << ",\n"
+              << "    \"valid_bits_per_sample\": " << audio.valid_bits_per_sample << ",\n"
+              << "    \"channel_mask\": " << audio.channel_mask << ",\n"
               << "    \"sample_rate_hz\": " << audio.sample_rate_hz << ",\n"
               << "    \"channel_count\": " << audio.channel_count << ",\n"
               << "    \"frame_count\": " << audio.frame_count << ",\n"
