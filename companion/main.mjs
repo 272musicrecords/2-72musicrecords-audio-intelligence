@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion } from "./local-ai.mjs";
-import { checkAndInstallPluginUpdate } from "./updater.mjs";
+import { checkAndInstallPluginUpdate, installBundledAudioUnitIfMissing } from "./updater.mjs";
 import { buildEvidencePackage } from "./evidence-package.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -17,6 +17,7 @@ const ROOT = app.isPackaged ? process.resourcesPath : resolve(APP_ENTRY_DIR, "..
 const COMPANION_DIR = app.isPackaged ? APP_ENTRY_DIR : join(ROOT, "companion");
 const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build", "companion-audio");
 const VST3_BUNDLE_NAME = "272MusicRecordsAudioIntelligence.vst3";
+const AU_BUNDLE_NAME = "272MusicRecordsAudioIntelligence.component";
 const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
 
@@ -145,21 +146,50 @@ async function checkPluginUpdates() {
   if (currentState.updates?.status === "checking") return structuredClone(currentState.updates);
   currentState.updates = { status: "checking" };
   publish();
+
+  // Install the optional Logic Pro AUv2 seed independently from VST3 updates.
+  // An AU installation failure must not block a working Studio One VST3 install.
+  const audioUnit = await installBundledAudioUnitIfMissing({
+    bundlePath: join(AUDIO_RESOURCES_DIR, AU_BUNDLE_NAME),
+    appDataPath: userData,
+  }).catch((error) => ({
+    status: "error",
+    message: error instanceof Error ? error.message : "AUv2-Installation fehlgeschlagen.",
+  }));
+
   try {
-    currentState.updates = await checkAndInstallPluginUpdate({
+    const vst3 = await checkAndInstallPluginUpdate({
       appDataPath: userData,
       bundlePath: join(AUDIO_RESOURCES_DIR, VST3_BUNDLE_NAME),
       arch: process.arch,
     });
-    if (currentState.updates.status === "updated" || currentState.updates.bundledInstalled === true) {
-      currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
-        " wurde installiert. Studio One neu starten, damit die VST3 geladen wird.";
+    currentState.updates = {
+      ...vst3,
+      audioUnitStatus: audioUnit.status,
+      audioUnitVersion: audioUnit.installedVersion ?? null,
+      audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitMessage: audioUnit.message ?? null,
+    };
+    const installedMessages = [];
+    if (vst3.status === "updated" || vst3.bundledInstalled === true) {
+      installedMessages.push("VST3 installiert – Studio One neu starten.");
     }
+    if (audioUnit.status === "installed_bundled") {
+      installedMessages.push("AUv2 installiert – Logic Pro neu starten.");
+    }
+    if (installedMessages.length) currentState.notice = installedMessages.join(" ");
   } catch (error) {
     currentState.updates = {
       status: "error",
       message: error instanceof Error ? error.message : "Plugin-Update-Prüfung fehlgeschlagen.",
+      audioUnitStatus: audioUnit.status,
+      audioUnitVersion: audioUnit.installedVersion ?? null,
+      audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitMessage: audioUnit.message ?? null,
     };
+    if (audioUnit.status === "installed_bundled") {
+      currentState.notice = "AUv2 installiert – Logic Pro neu starten.";
+    }
   }
   publish();
   return structuredClone(currentState.updates);
