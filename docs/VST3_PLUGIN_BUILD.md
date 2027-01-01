@@ -51,7 +51,7 @@ Restart Studio One after VST3 installation and restart Logic Pro after AUv2 inst
 
 ### Logic Pro AUv2 scope
 
-The AUv2 component is an early, transparent pass-through meter for Logic Pro. It exposes per-channel sample peak and unweighted RMS values. It does **not** yet connect to the Companion's authenticated review bridge and does not provide the 101-role review, 1/3-octave spectrum or the VST3's live review controls. Those features remain in the VST3/Companion path. The AUv2 bundle is currently installed from the Companion seed; in-app release updates currently update the VST3 only, so a newer AUv2 component requires a newer Companion DMG.
+The AUv2 component is an early, transparent pass-through meter for Logic Pro. It exposes per-channel sample peak and unweighted RMS values. It does **not** yet connect to the Companion's authenticated review bridge and does not provide the 101-role review, 1/3-octave spectrum or the VST3's live review controls. Those features remain in the VST3/Companion path. The AUv2 bundle is installed and version-checked from the Companion seed. A newer Companion DMG can replace an older AUv2 component atomically; the previous component is retained in the local plugin-backups folder for rollback. The standalone GitHub VST3 updater still updates only the VST3 bundle.
 
 The updater checks the latest stable GitHub Release, selects the package matching the running Mac architecture, verifies the GitHub SHA-256 digest and code signature, and stages the update with rollback to the previous bundle if replacement fails. Studio One must be restarted before it loads an updated plugin.
 
