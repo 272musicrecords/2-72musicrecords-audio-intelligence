@@ -55,7 +55,11 @@ test("VST3 bridge validates the private Companion descriptor and 0700 socket dir
   assert.match(plugin, /std::atomic<double>::is_always_lock_free/);
   assert.match(plugin, /std::atomic<std::uint64_t>::is_always_lock_free/);
   assert.match(plugin, /std::atomic<int32>::is_always_lock_free/);
-  assert.match(plugin, /std::atomic<std::size_t>::is_always_lock_free/);
+  const samplerHeader = readFileSync(
+    resolve(root, "include/aia/analysis/spectrum_sampler.hpp"), "utf8");
+  assert.match(samplerHeader, /std::atomic<float>::is_always_lock_free/);
+  assert.match(samplerHeader, /std::atomic<std::uint64_t>::is_always_lock_free/);
+  assert.match(samplerHeader, /std::atomic<std::size_t>::is_always_lock_free/);
   assert.match(plugin, /::fstat\(descriptorFd, &descriptorStatus\)/);
   assert.match(plugin, /descriptorStatus\.st_uid != ::getuid\(\)/);
   assert.match(plugin, /descriptorStatus\.st_mode & 077U/);
