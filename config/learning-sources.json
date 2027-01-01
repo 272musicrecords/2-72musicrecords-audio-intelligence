@@ -5,7 +5,9 @@
       "itu.int",
       "tech.ebu.ch",
       "fabfilter.com",
-      "steinbergmedia.github.io"
+      "steinbergmedia.github.io",
+      "soundonsound.com",
+      "izotope.com"
     ],
     "language": "en",
     "max_source_bytes": 1500000,
@@ -143,6 +145,104 @@
         "host",
         "latency",
         "dsp"
+      ],
+      "authority": "manufacturer"
+    },
+    {
+      "id": "SOS-MIXING-ESSENTIALS",
+      "title": "Sound On Sound — Mixing essentials and practical engineering advice",
+      "url": "https://www.soundonsound.com/techniques/mixing-essentials",
+      "source_type": "reference",
+      "tags": [
+        "mixing",
+        "vocal",
+        "beat_vocal",
+        "reverb",
+        "delay",
+        "automation",
+        "arrangement_density",
+        "gain_staging"
+      ],
+      "authority": "reference"
+    },
+    {
+      "id": "SOS-RECORDING-LEAD-VOCALS",
+      "title": "Sound On Sound — Recording lead vocals",
+      "url": "https://www.soundonsound.com/sound-advice/recording-lead-vocals",
+      "source_type": "reference",
+      "tags": [
+        "recording_noise",
+        "vocal_capture",
+        "vocal_performance",
+        "vocal_eq",
+        "compression",
+        "headroom",
+        "plosive"
+      ],
+      "authority": "reference"
+    },
+    {
+      "id": "SOS-VOCAL-PRODUCTION",
+      "title": "Sound On Sound — Vocal production",
+      "url": "https://www.soundonsound.com/techniques/vocal-production",
+      "source_type": "reference",
+      "tags": [
+        "vocal_edit",
+        "vocal_timing",
+        "vocal_eq",
+        "compression",
+        "parallel_compression",
+        "sibilance",
+        "reverb",
+        "delay",
+        "vocal_automation"
+      ],
+      "authority": "reference"
+    },
+    {
+      "id": "SOS-COMPRESSION-LIMITING",
+      "title": "Sound On Sound — Compression and limiting",
+      "url": "https://www.soundonsound.com/techniques/compression-limiting",
+      "source_type": "reference",
+      "tags": [
+        "compression",
+        "gain_reduction",
+        "dynamic_range",
+        "limiting",
+        "transient",
+        "vocal_performance"
+      ],
+      "authority": "reference"
+    },
+    {
+      "id": "SOS-VOCAL-FX",
+      "title": "Sound On Sound — Vocal effects",
+      "url": "https://www.soundonsound.com/techniques/vocal-fx",
+      "source_type": "reference",
+      "tags": [
+        "vocal_eq",
+        "compression",
+        "reverb",
+        "delay",
+        "saturation",
+        "distortion",
+        "wet_dry"
+      ],
+      "authority": "reference"
+    },
+    {
+      "id": "IZOTOPE-MIX-TRACK",
+      "title": "iZotope — How to mix a song from start to finish",
+      "url": "https://izotope.com/community/blog/how-to-mix-a-track-from-start-to-finish",
+      "source_type": "manufacturer",
+      "tags": [
+        "mixing",
+        "mastering",
+        "gain_staging",
+        "beat_vocal",
+        "masking",
+        "arrangement",
+        "reference_track"
       ],
       "authority": "manufacturer"
     }
