@@ -146,7 +146,7 @@ jobs:
                   raise SystemExit(f"Invalid VST3 metadata: {key}")
           short = info.get("CFBundleShortVersionString")
           bundle = info.get("CFBundleVersion")
-          if not isinstance(short, str) or not re.fullmatch(r"0|[1-9]\\d*\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)", short):
+          if not isinstance(short, str) or not re.fullmatch(r"0|[1-9]\d*\.(0|[1-9]\d*)\.(0|[1-9]\d*)", short):
               raise SystemExit("VST3 short version is not semantic MAJOR.MINOR.PATCH")
           if bundle != short:
               raise SystemExit("VST3 bundle version differs from short version")
