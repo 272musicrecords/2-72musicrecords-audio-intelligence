@@ -27,7 +27,7 @@ MAX_FETCH_ATTEMPTS = 2
 MAX_SOURCE_CHARS = 9000
 MAX_DEPARTMENT_SOURCES = 5
 MAX_NOTES_PER_SPECIALIST = 1
-MAX_CLAIM_CHARS = 1200
+MAX_CLAIM_CHARS = 600
 
 
 def utc_now() -> str:
@@ -250,7 +250,7 @@ def load_model(model_path: str):
     threads = max(1, min(4, os.cpu_count() or 1))
     return Llama(
         model_path=model_path,
-        n_ctx=8192,
+        n_ctx=16384,
         n_threads=threads,
         n_batch=512,
         verbose=False,
@@ -584,7 +584,18 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "role": manifest["chief"],
             "department_audits": lead_audits,
             "department_knowledge": [
-                {"note_id": note_id, **all_notes[note_id]}
+                {
+                    "note_id": note_id,
+                    "role_id": all_notes[note_id]["role_id"],
+                    "department_id": all_notes[note_id]["department_id"],
+                    "title": all_notes[note_id]["title"],
+                    "claim": all_notes[note_id]["claim"][:600],
+                    "domain": all_notes[note_id]["domain"],
+                    "source_refs": [
+                        {"source_id": ref["source_id"], "title": ref["title"], "url": ref["url"]}
+                        for ref in all_notes[note_id]["source_refs"][:2]
+                    ],
+                }
                 for note_id in sorted(lead_approved_ids)
             ],
             "source_catalog": source_summaries,
