@@ -142,7 +142,8 @@
                 </div>
                 <div class="instrument-tools">
                   <span class="unit-chip">dBFS</span>
-                  <span class="source-legend"><i aria-hidden="true"></i> Quelle: keine</span>
+                  <span class="instrument-status" id="spectrum-status">Keine Daten</span>
+                  <span class="source-legend" id="spectrum-source-legend"><i aria-hidden="true"></i> Quelle: keine</span>
                 </div>
               </header>
               <div class="spectrum-frame">
@@ -171,6 +172,7 @@
                     <line x1="671" y1="12" x2="671" y2="222"></line>
                     <line x1="740" y1="12" x2="740" y2="222"></line>
                   </g>
+                  <path id="spectrum-trace" class="spectrum-trace" d="" hidden aria-hidden="true"></path>
                   <g class="axis-labels">
                     <text x="40" y="16" text-anchor="end">0</text>
                     <text x="40" y="42" text-anchor="end">−12</text>
@@ -200,7 +202,7 @@
                   <small>Eine FFT-Kurve erscheint nur mit validierter DSP-Evidenz.</small>
                 </div>
               </div>
-              <div class="instrument-footer"><span>Frequenz · logarithmische Achse</span><span>Keine Analysequelle</span></div>
+              <div class="instrument-footer"><span>Frequenz · logarithmische Achse</span><span id="spectrum-footnote">Keine Analysequelle</span></div>
             </section>
 
             <section class="instrument peak-instrument" aria-labelledby="peak-title">
