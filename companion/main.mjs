@@ -655,6 +655,58 @@ function validateAudioReport(report) {
     throw new Error("Unerwartete Stereo-Messwerte für Mono- oder Mehrkanal-Audio.");
   }
 
+  if (report.spectrum !== undefined) {
+    const spectrum = report.spectrum;
+    if (!spectrum || typeof spectrum !== "object" || Array.isArray(spectrum) ||
+        !["available", "unavailable"].includes(spectrum.status) ||
+        spectrum.method !== "third_octave_mean_power" ||
+        !Number.isSafeInteger(spectrum.frame_size) || spectrum.frame_size < 0 ||
+        !Number.isSafeInteger(spectrum.windows_analyzed_per_channel) ||
+        spectrum.windows_analyzed_per_channel < 0 || spectrum.windows_analyzed_per_channel > 8 ||
+        spectrum.channel_aggregation !== "mean_power_across_channels" ||
+        typeof spectrum.contains_non_finite_samples !== "boolean" ||
+        !(spectrum.error === null || (typeof spectrum.error === "string" && spectrum.error.length <= 80)) ||
+        !Array.isArray(spectrum.bands) || spectrum.bands.length > 30) {
+      throw new Error("Ungültige Spektral-Metadaten.");
+    }
+    const seenCenters = new Set();
+    let validBandCount = 0;
+    for (const band of spectrum.bands) {
+      if (!band || typeof band !== "object" || Array.isArray(band) ||
+          !Number.isFinite(band.center_hz) || band.center_hz <= 0 ||
+          !Number.isFinite(band.low_hz) || band.low_hz < 0 ||
+          !Number.isFinite(band.high_hz) || band.high_hz <= band.low_hz ||
+          band.center_hz < band.low_hz || band.center_hz > band.high_hz ||
+          seenCenters.has(band.center_hz) ||
+          typeof band.valid !== "boolean" ||
+          !Number.isSafeInteger(band.valid_channel_count) || band.valid_channel_count < 0 ||
+          band.valid_channel_count > source.channel_count ||
+          !Number.isSafeInteger(band.valid_window_count) || band.valid_window_count < 0 ||
+          band.valid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel ||
+          !Number.isSafeInteger(band.invalid_window_count) || band.invalid_window_count < 0 ||
+          band.invalid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel) {
+        throw new Error("Ungültiges Frequenzband im Spektrum.");
+      }
+      seenCenters.add(band.center_hz);
+      if (band.valid) {
+        if (!Number.isFinite(band.rms_linear) || band.rms_linear < 0 ||
+            !Number.isFinite(band.rms_dbfs) || band.reason !== null ||
+            band.valid_channel_count < 1 || band.valid_window_count < 1) {
+          throw new Error("Ein gültiges Spektralband enthält keine gültige Messung.");
+        }
+        validBandCount += 1;
+      } else if (band.rms_linear !== null || band.rms_dbfs !== null ||
+                 typeof band.reason !== "string" || band.reason.length > 80) {
+        throw new Error("Ein ungültiges Spektralband darf keinen Messwert enthalten.");
+      }
+    }
+    if ((spectrum.status === "available") !== (validBandCount > 0) ||
+        (spectrum.status === "unavailable" && spectrum.error === null && spectrum.bands.length === 0 &&
+          spectrum.frame_size !== 0)) {
+      throw new Error("Spektralstatus stimmt nicht mit den Bandmessungen überein.");
+    }
+  }
+
   return report;
 }
 
