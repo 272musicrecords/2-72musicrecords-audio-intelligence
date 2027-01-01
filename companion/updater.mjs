@@ -18,8 +18,11 @@ const execFile = promisify(execFileCallback);
 const OWNER = "272musicrecords";
 const REPOSITORY = "2-72musicrecords-audio-intelligence";
 const VST3_BUNDLE = "272MusicRecordsAudioIntelligence.vst3";
+const AU_BUNDLE = "272MusicRecordsAudioIntelligence.component";
 const BUNDLE_ID = "com.272musicrecords.audio-intelligence";
+const AU_BUNDLE_ID = "com.272musicrecords.audio-intelligence.au";
 const VST3_DIRECTORY = join(homedir(), "Library", "Audio", "Plug-Ins", "VST3");
+const AU_DIRECTORY = join(homedir(), "Library", "Audio", "Plug-Ins", "Components");
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
 
 export function parseReleaseVersion(value) {
@@ -158,6 +161,94 @@ async function verifyBundle(bundlePath, releaseVersion) {
     timeout: 30000,
     maxBuffer: 1024 * 1024,
   });
+}
+
+export function validateAudioUnitBundleMetadata(plist) {
+  if (typeof plist !== "string" || plist.length > 1024 * 1024) {
+    throw new Error("Die AUv2-Metadaten sind ungültig.");
+  }
+  const identifier = readPlistString(plist, "CFBundleIdentifier");
+  const executableName = readPlistString(plist, "CFBundleExecutable");
+  const version = readBundleVersion(plist);
+  if (identifier !== AU_BUNDLE_ID ||
+      !parseReleaseVersion(version) ||
+      !executableName ||
+      executableName.includes("/") ||
+      executableName === "." ||
+      executableName === "..") {
+    throw new Error("Die AUv2-Metadaten passen nicht zur erwarteten Komponente.");
+  }
+  return { identifier, executableName, version };
+}
+
+async function verifyAudioUnitBundle(bundlePath) {
+  const plist = await readFile(join(bundlePath, "Contents", "Info.plist"), "utf8");
+  const metadata = validateAudioUnitBundleMetadata(plist);
+  const executablePath = join(bundlePath, "Contents", "MacOS", metadata.executableName);
+  if (!(await pathExists(executablePath))) throw new Error("Die AUv2-Plugin-Binärdatei fehlt.");
+  const executableStat = await stat(executablePath);
+  if (!executableStat.isFile() || executableStat.size === 0) {
+    throw new Error("Die AUv2-Plugin-Binärdatei ist ungültig.");
+  }
+  await execFile("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundlePath], {
+    timeout: 30000,
+    maxBuffer: 1024 * 1024,
+  });
+  return metadata;
+}
+
+export async function installBundledAudioUnitIfMissing({
+  bundlePath,
+  appDataPath,
+} = {}) {
+  if (process.platform !== "darwin") {
+    throw new Error("Die AUv2-Installation ist derzeit nur für macOS verfügbar.");
+  }
+  if (typeof appDataPath !== "string" || !appDataPath) {
+    throw new Error("Lokaler Anwendungsordner fehlt.");
+  }
+
+  const installedPath = join(AU_DIRECTORY, AU_BUNDLE);
+  if (await pathExists(installedPath)) {
+    const metadata = await verifyAudioUnitBundle(installedPath);
+    return { status: "already_installed", installedVersion: metadata.version };
+  }
+  if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
+    return { status: "seed_missing" };
+  }
+
+  const sourceMetadata = await verifyAudioUnitBundle(bundlePath);
+  await mkdir(AU_DIRECTORY, { recursive: true, mode: 0o755 });
+  const backupDirectory = join(appDataPath, "plugin-backups");
+  await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
+  const stagingRoot = await mkdtemp(join(AU_DIRECTORY, ".272musicrecords-au-seed-"));
+  const stagedBundle = join(stagingRoot, AU_BUNDLE);
+  const backupPath = join(backupDirectory, "previous-" + sourceMetadata.version + "-" + Date.now() + ".component");
+  const hadPrevious = await pathExists(installedPath);
+  try {
+    await cp(bundlePath, stagedBundle, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      dereference: false,
+    });
+    await verifyAudioUnitBundle(stagedBundle);
+    if (hadPrevious) await rename(installedPath, backupPath);
+    try {
+      await rename(stagedBundle, installedPath);
+    } catch (error) {
+      if (hadPrevious) await rename(backupPath, installedPath).catch(() => {});
+      throw error;
+    }
+    return {
+      status: "installed_bundled",
+      installedVersion: sourceMetadata.version,
+      installedPath,
+      previousVersionRetained: hadPrevious,
+    };
+  } finally {
+    await rm(stagingRoot, { recursive: true, force: true });
+  }
 }
 
 async function installBundle(stagedBundle, appDataPath, releaseVersion) {
