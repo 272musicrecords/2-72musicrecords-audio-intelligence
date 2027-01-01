@@ -149,6 +149,45 @@ function makeRendererHarness({ localAIError = null, audioReport = null } = {}) {
   return { elements, targets, views, body, calls, stateListener };
 }
 
+test("plugin status distinguishes successful VST3 and Logic Pro AUv2 installation", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    updates: {
+      status: "no_release",
+      installedVersion: "0.1.0",
+      bundledInstalled: true,
+      audioUnitStatus: "installed_bundled",
+      audioUnitVersion: "0.1.0",
+      audioUnitInstalled: true,
+    },
+  });
+  assert.equal(
+    harness.elements.get("update-status").textContent,
+    "VST3 installiert · Studio One neu starten · AUv2 installiert · Logic Pro neu starten"
+  );
+});
+
+test("AUv2 seed failure remains visible without hiding VST3 release status", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    updates: {
+      status: "no_release",
+      audioUnitStatus: "error",
+      audioUnitMessage: "AUv2 bundle missing",
+    },
+  });
+  assert.match(harness.elements.get("update-status").textContent, /Noch kein stabiles GitHub-Release/);
+  assert.match(harness.elements.get("update-status").textContent, /AUv2: AUv2 bundle missing/);
+});
+
 test("navigation switches views and local AI settings call the preload bridge", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
