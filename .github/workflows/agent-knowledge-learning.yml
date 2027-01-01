@@ -7,7 +7,9 @@ on:
   # Push automation is enabled on main. Feature branches use the manual
   # workflow_dispatch trigger to avoid expensive duplicate CPU learning runs.
   push:
-    branches: [main]
+    # Also validate deliberate changes on the learning feature branch without
+    # waiting for a merge into main.
+    branches: [main, "codex/agent-free-learning-2027-01-01"]
     paths:
       - "tools/agent_knowledge_learning.py"
       - "config/learning-sources.json"
