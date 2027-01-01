@@ -1,5 +1,6 @@
 #include "aia/analysis/spectral.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <numbers>
@@ -127,6 +128,112 @@ BandEnergyResult measure_band_energy(std::span<const float> samples, double samp
     std::size_t frame_size, std::size_t hop_size, FrequencyBand band) {
     return analyze(samples, sample_rate, frame_size, hop_size, band);
 }
+
+const char* to_string(BandAnalysisError error) noexcept {
+    switch (error) {
+    case BandAnalysisError::none: return "none";
+    case BandAnalysisError::invalid_sample_rate: return "invalid_sample_rate";
+    case BandAnalysisError::invalid_frame_size: return "invalid_frame_size";
+    case BandAnalysisError::invalid_hop_size: return "invalid_hop_size";
+    case BandAnalysisError::invalid_frequency_band: return "invalid_frequency_band";
+    case BandAnalysisError::frequency_resolution_too_low: return "frequency_resolution_too_low";
+    case BandAnalysisError::insufficient_samples: return "insufficient_samples";
+    case BandAnalysisError::mismatched_input_lengths: return "mismatched_input_lengths";
+    }
+    return "unknown";
+}
+
+SpectrumProfile measure_third_octave_spectrum(std::span<const float> samples,
+    double sample_rate, std::size_t preferred_frame_size, std::size_t max_windows) {
+    SpectrumProfile result{};
+    if (!std::isfinite(sample_rate) || sample_rate <= 0.0) {
+        result.error = BandAnalysisError::invalid_sample_rate;
+        return result;
+    }
+    if (!is_power_of_two(preferred_frame_size)) {
+        result.error = BandAnalysisError::invalid_frame_size;
+        return result;
+    }
+    if (max_windows == 0U) {
+        result.error = BandAnalysisError::invalid_hop_size;
+        return result;
+    }
+
+    const std::size_t available = std::min(preferred_frame_size, samples.size());
+    if (available < 64U) {
+        result.error = BandAnalysisError::insufficient_samples;
+        return result;
+    }
+    std::size_t frame_size = 64U;
+    while (frame_size <= available / 2U) frame_size *= 2U;
+    result.frame_size = frame_size;
+
+    const std::size_t available_windows = 1U + (samples.size() - frame_size) / frame_size;
+    const std::size_t window_count = std::min(available_windows, max_windows);
+    result.windows_analyzed = window_count;
+    const std::size_t max_start = samples.size() - frame_size;
+    std::vector<std::size_t> starts;
+    starts.reserve(window_count);
+    for (std::size_t index = 0; index < window_count; ++index) {
+        const std::size_t start = window_count <= 1U
+            ? 0U
+            : (index * max_start) / (window_count - 1U);
+        starts.push_back(start);
+    }
+
+    constexpr std::array<double, 31> centers_hz{
+        25.0, 31.5, 40.0, 50.0, 63.0, 80.0, 100.0, 125.0, 160.0, 200.0,
+        250.0, 315.0, 400.0, 500.0, 630.0, 800.0, 1000.0, 1250.0, 1600.0,
+        2000.0, 2500.0, 3150.0, 4000.0, 5000.0, 6300.0, 8000.0, 10000.0,
+        12500.0, 16000.0, 20000.0, 0.0
+    };
+    constexpr double sixth_octave_ratio = 1.122462048309373;
+    result.bands.reserve(centers_hz.size() - 1U);
+    for (std::size_t band_index = 0; band_index + 1U < centers_hz.size(); ++band_index) {
+        const double center = centers_hz[band_index];
+        SpectrumBandMeasurement band{};
+        band.center_hz = center;
+        band.low_hz = center / sixth_octave_ratio;
+        band.high_hz = center * sixth_octave_ratio;
+        long double power_sum = 0.0L;
+
+        for (const std::size_t start : starts) {
+            const auto window = samples.subspan(start, frame_size);
+            const auto measured = measure_band_energy(
+                window, sample_rate, frame_size, frame_size,
+                {band.low_hz, band.high_hz});
+            result.contains_non_finite_samples =
+                result.contains_non_finite_samples || measured.contains_non_finite_samples;
+            if (measured.error != BandAnalysisError::none) {
+                band.error = measured.error;
+                ++band.invalid_window_count;
+                continue;
+            }
+            if (measured.frames.empty() || !measured.frames.front().valid) {
+                ++band.invalid_window_count;
+                continue;
+            }
+            const double rms = measured.frames.front().rms_linear;
+            if (!std::isfinite(rms) || rms < 0.0) {
+                ++band.invalid_window_count;
+                continue;
+            }
+            power_sum += static_cast<long double>(rms) * static_cast<long double>(rms);
+            ++band.valid_window_count;
+        }
+
+        band.valid = band.valid_window_count > 0U;
+        if (band.valid) {
+            band.rms_linear = std::sqrt(static_cast<double>(
+                power_sum / static_cast<long double>(band.valid_window_count)));
+            band.rms_dbfs = to_dbfs(band.rms_linear);
+            band.error = BandAnalysisError::none;
+        }
+        result.bands.push_back(band);
+    }
+    return result;
+}
+
 BandCompetitionResult analyze_band_competition(std::span<const float> vocal,
     std::span<const float> beat, double sample_rate, std::size_t frame_size,
     std::size_t hop_size, FrequencyBand band) {
