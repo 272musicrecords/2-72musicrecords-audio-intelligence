@@ -125,6 +125,54 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
         )
         self.assertEqual(len(result["specialists"]), 9)
 
+    def test_missing_specialist_role_is_accounted_for_without_inventing_notes(self):
+        department = self.manifest["departments"][0]
+        source_ids = {source["id"] for source in self.catalog}
+        omitted_role = department["specialists"][4]["role_id"]
+        payload = {
+            "department_id": department["department_id"],
+            "specialists": [
+                {"role_id": role["role_id"], "notes": []}
+                for role in department["specialists"]
+                if role["role_id"] != omitted_role
+            ],
+        }
+
+        result = validate_specialist_bundle(payload, department, source_ids)
+
+        self.assertEqual(len(result["specialists"]), 9)
+        self.assertEqual(result["omitted_role_ids"], [omitted_role])
+        omitted = next(row for row in result["specialists"] if row["role_id"] == omitted_role)
+        self.assertEqual(omitted["notes"], [])
+
+    def test_specialist_bundle_rejects_unknown_and_duplicate_roles(self):
+        department = self.manifest["departments"][0]
+        source_ids = {source["id"] for source in self.catalog}
+        valid_rows = [
+            {"role_id": role["role_id"], "notes": []}
+            for role in department["specialists"]
+        ]
+
+        with self.assertRaises(ValueError):
+            validate_specialist_bundle(
+                {
+                    "department_id": department["department_id"],
+                    "specialists": valid_rows + [{"role_id": "SPEC-UNKNOWN", "notes": []}],
+                },
+                department,
+                source_ids,
+            )
+
+        with self.assertRaises(ValueError):
+            validate_specialist_bundle(
+                {
+                    "department_id": department["department_id"],
+                    "specialists": valid_rows + [valid_rows[0]],
+                },
+                department,
+                source_ids,
+            )
+
     def test_specialist_note_must_reference_a_known_source(self):
         department = self.manifest["departments"][0]
         first_role = department["specialists"][0]
