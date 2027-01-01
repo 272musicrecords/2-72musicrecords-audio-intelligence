@@ -20,9 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Build the Apple Silicon VST3 on a native ARM64 runner. The Steinberg
-        # moduleinfotool is executed during the build and cannot run as ARM64 on Intel.
-        os: [ubuntu-latest, macos-26]
+        # The standard macOS ARM64 hosted pool is capacity-constrained.
+        # Build the shipped ARM64 bundles on the macos-26 Intel pool instead:
+        # SDK helper tools are universal2, while product targets are explicitly arm64.
+        os: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -55,10 +56,17 @@ jobs:
           lipo "$PYTHON" -verify_arch x86_64 arm64
           "$PYTHON" --version
           echo "AIA_PYTHON=$PYTHON" >> "$GITHUB_ENV"
-      - name: Verify native Apple Silicon runner
+      - name: Verify macOS ARM64 cross-target toolchain
         if: runner.os == 'macOS'
+        shell: bash
         run: |
-          test "$(uname -m)" = "arm64"
+          set -euo pipefail
+          test "$(uname -s)" = "Darwin"
+          xcrun --sdk macosx --show-sdk-path
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          printf '%s\\n' 'int main() { return 0; }' | clang -arch arm64 -x c++ -c - -o "$TEMP_DIR/arm64-probe.o"
+          lipo "$TEMP_DIR/arm64-probe.o" -verify_arch arm64
 
       - name: Configure
         shell: bash
@@ -67,9 +75,8 @@ jobs:
           AIA_BUILD_TESTS=ON
           AIA_BUILD_AU_PLUGIN=OFF
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            # SDK post-build tools must run on the Intel host. Build SDK/helper
-            # dependencies Universal2, then explicitly target the shipped plugin
-            # and AU bundles for Apple Silicon only.
+            # Build Universal2 SDK/helper binaries so moduleinfotool runs natively
+            # on this Intel host, while shipped products explicitly target Apple Silicon.
             ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" "-DAIA_PLUGIN_ARCHITECTURE=arm64")
             AIA_BUILD_TESTS=OFF
             AIA_BUILD_AU_PLUGIN=ON
@@ -106,15 +113,26 @@ jobs:
       - name: Smoke-test the bundled 101-role runtime
         shell: bash
         run: |
+          set -euo pipefail
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
-          set +e
-          # Execute the frozen runtime itself; the job builds for its native architecture.
-          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
-          REVIEW_EXIT=$?
-          set -e
+          if [[ "$RUNNER_OS" == "macOS" && "$(uname -m)" == "x86_64" ]]; then
+            # The frozen deliverable is ARM64 and cannot execute on this Intel host.
+            # Exercise the identical bridge source on Intel and validate the frozen
+            # executable's target architecture; the M2 host test remains required.
+            lipo "$REVIEW_RUNTIME" -verify_arch arm64
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | build/review-venv/bin/python tools/review_bridge.py)"
+            REVIEW_EXIT=$?
+            set -e
+          else
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+            REVIEW_EXIT=$?
+            set -e
+          fi
           test "$REVIEW_EXIT" -eq 2
-          printf '%s\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
+          printf '%s\\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
       - name: Stage assets for the macOS Companion
         run: node companion/scripts/stage-audio-assets.mjs
       - name: Install Companion dependencies

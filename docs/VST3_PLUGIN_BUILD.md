@@ -25,6 +25,8 @@ node companion/scripts/stage-audio-assets.mjs
 
 The build produces `272MusicRecordsAudioIntelligence.vst3` below the build tree. The Companion build also creates a private Python virtual environment, installs PyInstaller and the schema-validation dependency, and produces a standalone `aia_review_bridge` runtime. The staging script copies the VST3, WAV analyzer and complete Python runtime into `build/companion-audio`. The packaged app therefore does not depend on a system Python installation.
 
+The CI workflow uses the GitHub-hosted `macos-26-intel` runner to cross-build the Apple Silicon deliverables. The Steinberg SDK/helper targets are built as Universal 2 so SDK tools such as `moduleinfotool` can execute on the Intel host; the shipped VST3, analyzer executable, AUv2 bundle and PyInstaller review runtime are explicitly targeted and verified as `arm64`. This avoids dependence on the currently capacity-constrained standard macOS ARM64 hosted pool. The resulting binaries still require a real M2 host test.
+
 The macOS build signs the VST3 bundle ad hoc and verifies the signature. This is not a Developer ID signature and does not provide Apple notarization. A publicly distributed, notarized macOS application would require a separate Apple signing/distribution setup.
 
 ## Companion application
