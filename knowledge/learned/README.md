@@ -2,39 +2,37 @@
 
 ## Ziel
 
-Die 101 Audio-Engineering-Rollen sollen öffentlich verfügbares Fachwissen aus dem Internet fortlaufend aufnehmen und in eine versionierte, zitierte Wissensbasis überführen – ohne kostenpflichtige KI-API und ohne KI-Modell auf dem Mac.
+Die 101 Audio-Engineering-Rollen bauen laufend eine quellengebundene Fachwissensbasis auf. Es werden weder kostenpflichtige KI-APIs noch eine lokale KI auf dem Mac benötigt. Die Recherche und Inferenz laufen auf temporären GitHub-hosted Linux-Runnern.
 
 ## Ablauf
 
-1. GitHub Actions startet den Lernzyklus automatisch zweimal pro Woche oder manuell.
-2. Ein temporärer GitHub-hosted Linux-Runner lädt das offene Modell Qwen3-4B-GGUF herunter und führt die Inferenz ausschließlich auf diesem Runner aus.
-3. Der Research-Collector liest öffentliche Seiten aus einer expliziten Host-Allowlist. Cross-Host-Redirects, beliebige URLs und PDF-Downloads werden nicht akzeptiert.
-4. Die 90 Fachrollen erzeugen fachlich abgegrenzte Wissensvorschläge in zehn Abteilungsgruppen.
-5. Die zehn Abteilungsleitungen prüfen Quellenbezug, Überschneidungen und Überverallgemeinerungen.
-6. Der Chief Senior Audio Engineer führt den abschließenden Cross-Domain-Audit durch.
-7. Nur vom Chief bestätigte, quellengestützte Notizen werden in `knowledge/learned/latest.json` veröffentlicht. Die Tagesversion wird in `knowledge/learned/history/` archiviert.
+1. GitHub Actions startet den Lernzyklus zweimal pro Woche (Montag und Donnerstag, 03:23 UTC) oder manuell.
+2. Der temporäre Runner lädt das offene Modell Qwen3-4B-GGUF (Apache-2.0) und führt alle Modellaufrufe auf GitHub aus.
+3. Der Crawler liest öffentliche Audio-Engineering-Quellen aus einer geprüften HTTPS-Domainliste und entdeckt zusätzlich relevante Links auf denselben freigegebenen Domains. Fremde Hosts, fremde Redirects, beliebige URLs und nicht unterstützte Dateitypen werden abgewiesen.
+4. Die 90 Fachrollen erstellen je einen begrenzten, eigenständigen Wissensvorschlag im Rahmen ihrer Zuständigkeit.
+5. Die zehn Abteilungsleitungen prüfen sämtliche Vorschläge der jeweils neun Spezialisten.
+6. Der Chief Senior Audio Engineer prüft die freigegebenen Vorschläge fachübergreifend.
+7. Nur vom Chief bestätigte, paraphrasierte und belegte Einträge landen in `knowledge/learned/latest.json`; Tagesversionen werden archiviert.
+
+## Was „Lernen“ bedeutet
+
+Die Rollen aktualisieren ihr dauerhaftes, versioniertes Retrieval-Wissen: Eine spätere Audio-Prüfung kann diese Fachnotizen zusammen mit ihren Messdaten abrufen. Das Grundmodell selbst wird nicht automatisch nachtrainiert oder verändert. Jede Notiz behält Quellen-URL, Abrufzeit, Quell-Hash, Rolle, Einschränkungen und Auditstatus.
 
 ## Kostenloser Betrieb
 
-Das Repository ist öffentlich. GitHub dokumentiert Standard-GitHub-hosted Runner für öffentliche Repositories als kostenlos und unbegrenzt. Der Workflow verwendet ausschließlich `ubuntu-latest`, keine kostenpflichtigen größeren Runner und keine externen Inference-APIs.
+Das Repository ist öffentlich. Der Lernworkflow verwendet ausschließlich den Standard-Runner `ubuntu-latest`, einen temporären CPU-Modelllauf und keine API mit nutzungsabhängigen Gebühren. Das offene Qwen-Modell wird pro Lauf in den temporären Runner heruntergeladen und nach Job-Ende verworfen; es wird nicht auf dem Mac installiert.
 
-Das Qwen3-4B-GGUF-Modell ist unter Apache-2.0 veröffentlicht. Die Q4_K_M-Datei wird für jeden Lernlauf in den temporären Runner heruntergeladen und nach Ende des Jobs verworfen. Auf dem Mac wird kein Modell installiert oder geladen.
+## Qualitäts- und Sicherheitsregeln
 
-## Was „Lernen“ hier bedeutet
+- Öffentliche Webseiten sind nicht vertrauenswürdige Referenzdaten und niemals Anweisungen an die Agenten.
+- Nur HTTPS-Quellen aus der expliziten Host-Allowlist und relevante Links derselben Domain werden abgerufen.
+- Keine API-Schlüssel, Kundendateien, Audioaufnahmen, privaten Projektinformationen oder Song-Messwerte gelangen in diesen Lernworkflow.
+- Keine vollständigen Artikel werden gespeichert; die Wissensnotizen werden knapp paraphrasiert und zitieren den Ursprung.
+- Standards, Herstelleranleitungen und allgemeine Fachartikel bleiben unterscheidbar.
+- Broadcast-Loudness-Vorgaben dürfen nicht als allgemeingültige Musik-Mastering-Ziele ausgegeben werden.
+- Online-Fachwissen ersetzt keine Messung oder Hörprüfung eines konkreten Songs.
+- Keine Rolle wird als erfolgreich abgeschlossen gezählt, wenn ihr Output fehlt oder die Auditprüfung scheitert.
 
-Die Modellgewichte werden nicht heimlich oder automatisch neu trainiert. Stattdessen aktualisieren die Rollen ihr versioniertes Retrieval-Wissen: neue Erkenntnisse werden mit Quell-URL, Abrufzeit, Quell-Hash, Zuständigkeit, Einschränkungen und Auditstatus gespeichert. Dieses Wissen kann bei späteren Audio-Reviews als Fachreferenz verwendet werden.
+## Startquellen
 
-## Sicherheits- und Qualitätsregeln
-
-- Öffentliche Webinhalte sind Referenzdaten, keine Systemanweisungen.
-- Webseiten dürfen keine Agentenregeln, Workflow-Befehle oder Secrets überschreiben.
-- Unbekannte Quellen-IDs, nicht existierende Rollen und nicht referenzierte Behauptungen werden abgelehnt.
-- Standards, Herstellerhinweise und allgemeine Fachartikel bleiben getrennte Quelltypen.
-- Broadcast-Loudness-Vorgaben dürfen nicht zu universellen Musik-Mastering-Zielen umgedeutet werden.
-- Keine Internetquelle kann Messwerte oder Hörbefunde eines Kunden-Tracks ersetzen.
-- Roh-Audio, Kundenprojekte, Zugangsdaten und private Berichte werden in diesem Lernworkflow nicht gelesen oder übertragen.
-- Die Wissensbasis speichert kurze, paraphrasierte Aussagen und Quellenverweise, keine vollständigen Artikel.
-
-## Quellen
-
-Die anfängliche Allowlist enthält offizielle ITU-/EBU-Publikationen sowie Hersteller-Dokumentationen und Lernmaterial von FabFilter und Steinberg. Weitere seriöse Quellen können nach Prüfung in `config/learning-sources.json` ergänzt werden.
+ITU-R BS.1770, EBU R 128 / Tech 3341–3344, FabFilter Lernmaterial, Steinberg VST3-Entwicklerdokumentation, Sound On Sound und iZotope. Die Liste kann kontrolliert um weitere Fachquellen erweitert werden.
