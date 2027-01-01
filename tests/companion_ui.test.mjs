@@ -353,12 +353,12 @@ test("WAV import renders a real third-octave spectrum on the logarithmic frequen
     stereo_metrics: null,
     spectrum: {
       status: "available", method: "third_octave_mean_power", frame_size: 16384,
-      windows_analyzed_per_channel: 8, channel_aggregation: "mean_power_across_channels",
+      windows_analyzed_per_channel: 2, channel_aggregation: "mean_power_across_channels",
       contains_non_finite_samples: false, error: null,
       bands: [
         { center_hz: 25, low_hz: 22.27, high_hz: 28.06, valid: true,
           rms_linear: 0.001, rms_dbfs: -60, valid_channel_count: 2,
-          valid_window_count: 16, invalid_window_count: 0, reason: null },
+          valid_window_count: 4, invalid_window_count: 0, reason: null },
         { center_hz: 1000, low_hz: 890.9, high_hz: 1122.5, valid: true,
           rms_linear: 0.4, rms_dbfs: -7.96, valid_channel_count: 2,
           valid_window_count: 16, invalid_window_count: 0, reason: null },
@@ -379,7 +379,7 @@ test("WAV import renders a real third-octave spectrum on the logarithmic frequen
   assert.equal(harness.elements.get("spectrum-empty").hidden, true);
   assert.equal(harness.elements.get("spectrum-status").textContent, "1/3-Oktav · 3 valide Bänder");
   assert.equal(harness.elements.get("spectrum-footnote").textContent,
-    "Gemittelte Bandenergie · bis zu 8 Fenster je Kanal · kein zeitaufgelöstes Spektrogramm");
+    "Gemittelte Bandenergie · bis zu 2 Fenster je Kanal · kein zeitaufgelöstes Spektrogramm");
 });
 
 test("mono WAV import never fabricates stereo metrics", async () => {
