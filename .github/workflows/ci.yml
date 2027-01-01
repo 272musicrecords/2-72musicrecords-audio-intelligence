@@ -222,6 +222,8 @@ jobs:
         run: |
           build/review-venv/bin/python - <<'PY'
           from pathlib import Path
+          import plistlib
+          import sys
           import tarfile
 
           bundles = [
@@ -231,6 +233,26 @@ jobs:
           if not bundles:
               raise SystemExit("VST3 bundle was not created")
           bundle = bundles[0]
+          module_info = bundle / "Contents" / "Resources" / "moduleinfo.json"
+          if not module_info.is_file() or module_info.stat().st_size == 0:
+              raise SystemExit("The Steinberg SDK moduleinfo.json is missing or empty")
+          if sys.platform == "darwin":
+              info_path = bundle / "Contents" / "Info.plist"
+              if not info_path.is_file():
+                  raise SystemExit("macOS VST3 Info.plist is missing")
+              with info_path.open("rb") as handle:
+                  info = plistlib.load(handle)
+              expected = {
+                  "CFBundleIdentifier": "com.272musicrecords.audio-intelligence.vst3",
+                  "CFBundleExecutable": "272MusicRecordsAudioIntelligence",
+                  "CFBundleName": "272MusicRecords Audio Intelligence",
+                  "CFBundlePackageType": "BNDL",
+                  "CFBundleShortVersionString": "0.1.0",
+                  "CFBundleVersion": "0.1.0",
+              }
+              for key, value in expected.items():
+                  if info.get(key) != value:
+                      raise SystemExit(f"VST3 Info.plist {key} mismatch: {info.get(key)!r}")
           binaries = [
               path for path in bundle.rglob("*")
               if path.is_file() and path.stat().st_size > 0
