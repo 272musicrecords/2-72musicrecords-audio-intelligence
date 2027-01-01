@@ -20,8 +20,10 @@ jobs:
         include:
           - cmake_arch: arm64
             asset_arch: arm64
+            run_native_tests: false
           - cmake_arch: x86_64
             asset_arch: x64
+            run_native_tests: true
     steps:
       - name: Checkout repository sources
         uses: actions/checkout@v4
@@ -66,8 +68,8 @@ jobs:
         working-directory: companion
         run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
 
-      - name: Configure native VST3 plugin
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+      - name: Configure target-architecture VST3 plugin
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
 
       - name: Build analyzer and VST3 plugin
         run: cmake --build build --parallel
@@ -85,7 +87,12 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          if [[ "${{ matrix.cmake_arch }}" == "arm64" ]]; then
+            # ARM64 executable cannot run on the Intel build host.
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$AIA_PYTHON" tools/review_bridge.py)"
+          else
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          fi
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
@@ -97,6 +104,7 @@ jobs:
         run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
 
       - name: Test C++ and WAV CLI
+        if: matrix.run_native_tests
         run: ctest --test-dir build --output-on-failure
 
       - name: Check JavaScript and updater
@@ -124,6 +132,7 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch ${{ matrix.cmake_arch }}
+          lipo build/aia_audio_analyze -verify_arch ${{ matrix.cmake_arch }}
           echo "PLUGIN_BUNDLE=$PLUGIN_BUNDLE" >> "$GITHUB_ENV"
 
       - name: Stage Companion audio resources
