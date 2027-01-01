@@ -346,14 +346,31 @@ def source_context_for_department(department: dict[str, Any], source_records: di
 def validate_specialist_bundle(payload: dict[str, Any], department: dict[str, Any], valid_sources: set[str]) -> dict[str, Any]:
     if payload.get("department_id") != department["department_id"]:
         raise ValueError("Specialist bundle references the wrong department.")
-    expected = {role["role_id"] for role in department["specialists"]}
+    expected_order = [role["role_id"] for role in department["specialists"]]
+    expected = set(expected_order)
     rows = payload.get("specialists")
-    if not isinstance(rows, list) or {row.get("role_id") for row in rows if isinstance(row, dict)} != expected or len(rows) != len(expected):
-        raise ValueError(f"Specialist bundle must contain exactly the nine roles in {department['department_id']}.")
+    if not isinstance(rows, list):
+        raise ValueError("Specialist bundle must contain a specialists array.")
+
+    # Small local models can occasionally omit a role from a long JSON bundle.
+    # Preserve complete team accounting by recording omitted roles as empty,
+    # rather than discarding the entire learning cycle or inventing a note.
+    rows_by_role: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Specialist bundle contains a non-object role entry.")
+        role_id = row.get("role_id")
+        if role_id not in expected:
+            raise ValueError(f"Specialist bundle contains an unknown role: {role_id!r}.")
+        if role_id in rows_by_role:
+            raise ValueError(f"Specialist bundle contains duplicate role: {role_id}.")
+        rows_by_role[role_id] = row
+
+    omitted_role_ids = [role_id for role_id in expected_order if role_id not in rows_by_role]
     normalized = []
     seen_notes: set[str] = set()
-    for row in rows:
-        role_id = row["role_id"]
+    for role_id in expected_order:
+        row = rows_by_role.get(role_id, {"role_id": role_id, "notes": []})
         notes = row.get("notes", [])
         if not isinstance(notes, list) or len(notes) > MAX_NOTES_PER_SPECIALIST:
             raise ValueError(f"Invalid note list for {role_id}.")
@@ -395,7 +412,11 @@ def validate_specialist_bundle(payload: dict[str, Any], department: dict[str, An
                 "validation_status": "awaiting_department_audit",
             })
         normalized.append({"role_id": role_id, "notes": clean_notes})
-    return {"department_id": department["department_id"], "specialists": normalized}
+    return {
+        "department_id": department["department_id"],
+        "specialists": normalized,
+        "omitted_role_ids": omitted_role_ids,
+    }
 
 
 def validate_lead_audit(payload: dict[str, Any], department: dict[str, Any], all_note_ids: set[str]) -> dict[str, Any]:
@@ -515,6 +536,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "department_id": department["department_id"],
                 "department_name": department["name"],
                 "specialists": [{"role_id": role["role_id"], "notes": []} for role in department["specialists"]],
+                "omitted_role_ids": [],
                 "source_ids": [],
             })
             lead_audits.append({
@@ -618,6 +640,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "department_id": department["department_id"],
             "department_name": department["name"],
             "specialists": specialist_result["specialists"],
+            "omitted_role_ids": specialist_result["omitted_role_ids"],
             "source_ids": [s["source_id"] for s in context],
         })
 
