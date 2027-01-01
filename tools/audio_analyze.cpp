@@ -1,4 +1,5 @@
 #include "aia/analysis/metrics.hpp"
+#include "aia/analysis/loudness.hpp"
 #include "aia/analysis/stereo.hpp"
 #include "aia/analysis/spectral.hpp"
 #include "aia/audio/wav_reader.hpp"
@@ -100,6 +101,8 @@ int main(int argc, char** argv) {
             channel, static_cast<double>(audio.sample_rate_hz)));
     }
     const auto& reference_spectrum = channel_spectra.front();
+    const auto loudness = aia::analysis::measure_integrated_loudness(
+        std::span<const std::vector<float>>(audio.channels), audio.sample_rate_hz);
     bool has_valid_spectrum = false;
     for (const auto& band : reference_spectrum.bands) {
         if (band.valid) { has_valid_spectrum = true; break; }
@@ -155,6 +158,32 @@ int main(int argc, char** argv) {
         std::cout << "null";
     }
     std::cout << ",\n"
+              << "  \"loudness\": {\n"
+              << "    \"method\": \"ITU-R BS.1770-6 Annex 1\",\n"
+              << "    \"status\": \"" << (loudness.available() ? "available" : "unavailable") << "\",\n"
+              << "    \"reason\": ";
+    if (loudness.available()) {
+        std::cout << "null";
+    } else {
+        std::cout << "\"" << aia::analysis::to_string(loudness.error) << "\"";
+    }
+    std::cout << ",\n"
+              << "    \"integrated_lufs\": ";
+    if (loudness.available()) std::cout << loudness.integrated_lufs;
+    else std::cout << "null";
+    std::cout << ",\n"
+              << "    \"absolute_gated_lufs\": ";
+    if (loudness.absolute_gated_blocks > 0U) std::cout << loudness.absolute_gated_lufs;
+    else std::cout << "null";
+    std::cout << ",\n"
+              << "    \"relative_gate_lufs\": ";
+    if (loudness.absolute_gated_blocks > 0U) std::cout << loudness.relative_gate_lufs;
+    else std::cout << "null";
+    std::cout << ",\n"
+              << "    \"total_gating_blocks\": " << loudness.total_gating_blocks << ",\n"
+              << "    \"absolute_gated_blocks\": " << loudness.absolute_gated_blocks << ",\n"
+              << "    \"relative_gated_blocks\": " << loudness.relative_gated_blocks << "\n"
+              << "  },\n"
               << "  \"spectrum\": {\n"
               << "    \"status\": \"" << (has_valid_spectrum ? "available" : "unavailable") << "\",\n"
               << "    \"method\": \"third_octave_mean_power\",\n"
@@ -238,7 +267,8 @@ int main(int argc, char** argv) {
               << "    \"Sample peak, unweighted sample RMS, basic stereo statistics and a mean-power third-octave spectrum only.\",\n"
               << "    \"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\",\n"
               << "    \"Stereo correlation is zero-lag and does not establish phase coherence or mono compatibility.\",\n"
-              << "    \"No true-peak, LUFS, loudness range or mastering-readiness result.\",\n"
+              << "    \"Integrated LUFS uses ITU-R BS.1770-6 Annex 1 for mono/stereo WAV up to 48 kHz; incomplete blocks, non-finite audio, ambiguous multichannel layouts and higher sample rates are reported unavailable.\",\n"
+              << "    \"No true-peak, momentary/short-term loudness, loudness range or mastering-readiness result.\",\n"
               << "    \"No automatic downmixing; channel measurements are kept separate.\"\n"
               << "  ]\n"
               << "}\n";

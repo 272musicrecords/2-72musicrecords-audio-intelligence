@@ -69,7 +69,15 @@ def main() -> int:
         assert stereo["side_to_mid_valid"] is True
         limitations = " ".join(report["limitations"]).lower()
         assert "true-peak" in limitations
-        assert "lufs" in limitations
+        assert "momentary/short-term" in limitations
+        loudness = report["loudness"]
+        assert loudness["method"] == "ITU-R BS.1770-6 Annex 1"
+        assert loudness["status"] == "available"
+        assert loudness["reason"] is None
+        assert isinstance(loudness["integrated_lufs"], float)
+        assert abs(loudness["integrated_lufs"] - (-2.96)) < 0.12
+        assert loudness["total_gating_blocks"] == 7
+        assert loudness["relative_gated_blocks"] > 0
 
         waveform = report["waveform"]
         assert waveform["method"] == "min_max_envelope"

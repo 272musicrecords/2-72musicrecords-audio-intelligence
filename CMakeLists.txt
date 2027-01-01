@@ -12,6 +12,7 @@ add_library(aia_core
     src/analysis/metrics.cpp
     src/analysis/spectral.cpp
     src/analysis/stereo.cpp
+    src/analysis/loudness.cpp
     src/audio/wav_reader.cpp
 )
 target_include_directories(aia_core PUBLIC include)
@@ -55,6 +56,11 @@ if(AIA_BUILD_TESTS)
     target_link_libraries(aia_spectral_tests PRIVATE aia_core)
     aia_enable_warnings(aia_spectral_tests)
     add_test(NAME spectral COMMAND aia_spectral_tests)
+
+    add_executable(aia_loudness_tests tests/loudness_tests.cpp)
+    target_link_libraries(aia_loudness_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_loudness_tests)
+    add_test(NAME loudness COMMAND aia_loudness_tests)
 
     find_package(Threads REQUIRED)
     add_executable(aia_spectrum_sampler_tests tests/spectrum_sampler_tests.cpp)

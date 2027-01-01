@@ -604,6 +604,63 @@ test("mono WAV import never fabricates stereo metrics", async () => {
 });
 
 
+test("integrated LUFS uses the real BS.1770-6 value and keeps unfinished descriptors unavailable", async () => {
+  const report = {
+    schema_version: "1.0",
+    status: "ok",
+    source: { file_name: "loudness.wav", encoding: "pcm_integer", bits_per_sample: 16,
+      sample_rate_hz: 48000, channel_count: 2, frame_count: 48000, duration_seconds: 1 },
+    channels: [], stereo_metrics: null, spectrum: null, waveform: null,
+    loudness: {
+      method: "ITU-R BS.1770-6 Annex 1", status: "available", reason: null,
+      integrated_lufs: -2.96, absolute_gated_lufs: -2.96, relative_gate_lufs: -12.96,
+      total_gating_blocks: 7, absolute_gated_blocks: 7, relative_gated_blocks: 7,
+    },
+  };
+  const harness = makeRendererHarness({ audioReport: report });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+  assert.equal(harness.elements.get("loudness-primary-value").textContent, "-3.0");
+  assert.equal(harness.elements.get("loudness-integrated").textContent, "-3.0");
+  assert.equal(harness.elements.get("loudness-status").textContent, "Integrated · BS.1770-6");
+  assert.match(harness.elements.get("loudness-footnote").textContent, /7 von 7 400-ms-Blöcken/);
+  assert.equal(harness.elements.get("loudness-short-term").textContent, "—");
+  assert.equal(harness.elements.get("loudness-momentary").textContent, "—");
+  assert.equal(harness.elements.get("loudness-range").textContent, "—");
+});
+
+test("loudness UI explains unsupported high sample rates and does not fabricate live LUFS", async () => {
+  const report = {
+    schema_version: "1.0",
+    status: "ok",
+    source: { file_name: "high-rate.wav", encoding: "ieee_float", bits_per_sample: 32,
+      sample_rate_hz: 96000, channel_count: 2, frame_count: 96000, duration_seconds: 1 },
+    channels: [], stereo_metrics: null, spectrum: null, waveform: null,
+    loudness: {
+      method: "ITU-R BS.1770-6 Annex 1", status: "unavailable",
+      reason: "unsupported_sample_rate", integrated_lufs: null,
+      total_gating_blocks: 0, absolute_gated_blocks: 0, relative_gated_blocks: 0,
+    },
+  };
+  const harness = makeRendererHarness({ audioReport: report });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+  assert.equal(harness.elements.get("loudness-primary-value").textContent, "—");
+  assert.match(harness.elements.get("loudness-footnote").textContent, /über 48 kHz/);
+  assert.equal(harness.elements.get("loudness-short-term").textContent, "—");
+
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [], localService: { status: "ready" },
+    livePluginCapture: {
+      role: "full_mix", durationSeconds: 1, sampleRateHz: 48000, channelCount: 2,
+      sampleCount: 48000, channels: [], stereo: null, spectrum: null, waveform: null,
+    },
+  });
+  assert.equal(harness.elements.get("loudness-primary-value").textContent, "—");
+  assert.match(harness.elements.get("loudness-footnote").textContent, /Live-VST3/);
+});
+
 test("waveform uses validated min/max envelopes and marks sampled live windows as non-continuous", () => {
   for (const id of ["waveform-status", "waveform-trace-left", "waveform-trace-right",
     "waveform-time-start", "waveform-time-end"]) {

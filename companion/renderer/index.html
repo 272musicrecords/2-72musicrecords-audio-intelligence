@@ -118,20 +118,20 @@
                   <p class="instrument-kicker">01 / LOUDNESS</p>
                   <h3 id="loudness-title">Loudness (LUFS)</h3>
                 </div>
-                <span class="instrument-status">Nicht implementiert</span>
+                <span class="instrument-status" id="loudness-status">Keine Messung</span>
               </header>
               <div class="loudness-primary">
-                <span class="large-placeholder" aria-label="Keine Messung">—</span>
-                <span class="large-unit">LUFS</span>
+                <span class="large-placeholder" id="loudness-primary-value" aria-label="Keine integrierte Loudness-Messung">—</span>
+                <span class="large-unit">LUFS-I</span>
               </div>
               <div class="loudness-readouts" aria-label="Loudness-Messwerte">
-                <div><span>Integrated</span><strong>—</strong><small>LUFS-I</small></div>
-                <div><span>Short-Term</span><strong>—</strong><small>LUFS-S</small></div>
-                <div><span>Momentary</span><strong>—</strong><small>LUFS-M</small></div>
-                <div><span>LRA</span><strong>—</strong><small>LU</small></div>
+                <div><span>Integrated</span><strong id="loudness-integrated">—</strong><small>LUFS-I</small></div>
+                <div><span>Short-Term</span><strong id="loudness-short-term">—</strong><small>LUFS-S · nicht gemessen</small></div>
+                <div><span>Momentary</span><strong id="loudness-momentary">—</strong><small>LUFS-M · nicht gemessen</small></div>
+                <div><span>LRA</span><strong id="loudness-range">—</strong><small>LU · nicht gemessen</small></div>
               </div>
               <div class="empty-meter-line" aria-hidden="true"><span></span></div>
-              <p class="instrument-footnote">Keine Loudness-Daten · Messung nicht verfügbar</p>
+              <p class="instrument-footnote" id="loudness-footnote">Integrated LUFS wird nach ITU-R BS.1770-6 für Mono/Stereo bis 48 kHz berechnet.</p>
             </section>
 
             <section class="instrument spectrum-instrument" aria-labelledby="spectrum-title">

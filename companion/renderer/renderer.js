@@ -54,6 +54,48 @@ document.querySelectorAll("[data-view-target]").forEach((item) => {
 });
 
 
+function renderLoudness(loudness, unavailableLabel = "Keine integrierte Loudness-Messung") {
+  const primary = byId("loudness-primary-value");
+  const integrated = byId("loudness-integrated");
+  const status = byId("loudness-status");
+  const footnote = byId("loudness-footnote");
+  const unavailable = () => {
+    primary.textContent = "—";
+    integrated.textContent = "—";
+    status.textContent = "Nicht verfügbar";
+    footnote.textContent = unavailableLabel;
+  };
+
+  if (!loudness || loudness.status !== "available" ||
+      !Number.isFinite(loudness.integrated_lufs)) {
+    const reasons = {
+      insufficient_duration: "Mindestens 400 ms Audio sind für einen vollständigen Loudness-Block erforderlich.",
+      unsupported_sample_rate: "ITU-R BS.1770-6: Sampleraten über 48 kHz benötigen eine zusätzliche Tiefpass-/Konvertierungsstufe.",
+      unsupported_channel_count: "Integrierte LUFS werden hier nur für Mono oder Stereo berechnet.",
+      non_finite_samples: "Nicht-endliche Audiosamples verhindern eine gültige integrierte Loudness-Messung.",
+      below_absolute_gate: "Alle Messblöcke liegen unter dem absoluten Gate von −70 LKFS.",
+      channel_length_mismatch: "Die Kanäle haben unterschiedliche Sample-Anzahlen.",
+    };
+    unavailable(reasons[loudness?.reason] ?? unavailableLabel);
+    return;
+  }
+
+  const value = loudness.integrated_lufs.toFixed(1);
+  primary.textContent = value;
+  integrated.textContent = value;
+  status.textContent = "Integrated · BS.1770-6";
+  const blocks = Number.isSafeInteger(loudness.relative_gated_blocks)
+    ? loudness.relative_gated_blocks
+    : 0;
+  const total = Number.isSafeInteger(loudness.total_gating_blocks)
+    ? loudness.total_gating_blocks
+    : 0;
+  footnote.textContent =
+    "Integrierte Loudness · " + blocks.toLocaleString("de-DE") + " von " +
+    total.toLocaleString("de-DE") + " 400-ms-Blöcken nach absolutem und relativem Gate · " +
+    "Short-Term, Momentary und LRA noch nicht implementiert.";
+}
+
 function renderSpectrum(report) {
   const spectrum = report.spectrum;
   const trace = byId("spectrum-trace");
@@ -225,6 +267,7 @@ function renderAudioReport(report) {
   byId("audio-import-status").textContent = report.channels.some((channel) => channel.non_finite_sample_count > 0)
     ? "Messung · Samples prüfen"
     : "Analyse abgeschlossen";
+  renderLoudness(report.loudness, "Für diese Datei wurde keine integrierte Loudness-Messung bereitgestellt.");
   byId("peak-status").textContent = "Sample Peak / RMS";
   byId("peak-footnote").textContent =
     "Sample Peak und ungewichteter RMS · " + source.frame_count.toLocaleString("de-DE") +
@@ -327,6 +370,7 @@ function renderPluginCapture(capture) {
   byId("audio-import-status").textContent = nonFinite > 0
     ? "Live-Messung · Samples prüfen"
     : "Live-VST3-Messung";
+  renderLoudness(null, "Live-VST3: Integrated LUFS ist in diesem Build noch nicht implementiert.");
   byId("peak-status").textContent = "Live · Sample Peak / RMS";
   byId("peak-footnote").textContent =
     "Host-Live-Capture · " + capture.sampleCount.toLocaleString("de-DE") +
