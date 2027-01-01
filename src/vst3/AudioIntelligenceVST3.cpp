@@ -100,6 +100,7 @@ struct CaptureSnapshot {
     aia::analysis::StereoSufficientStatistics stereo{};
     bool stereoStatisticsValid{true};
     aia::analysis::SpectrumWindowSnapshot spectrum{};
+    std::uint64_t resetGeneration{0};
 };
 
 struct BridgeDescriptor {
@@ -625,6 +626,7 @@ private:
             stereoSumSideSquared_.store(0.0, std::memory_order_relaxed);
             stereoStatisticsValid_.store(true, std::memory_order_relaxed);
             spectrumSampler_.reset();
+            captureResetGeneration_.fetch_add(1, std::memory_order_relaxed);
         }
 
         const int32 boundedChannels = std::min<int32>(channelCount, 2);
@@ -666,8 +668,10 @@ private:
         }
 
         if (stereoLeft != nullptr) {
-            spectrumSampler_.append(stereoLeft, stereoRight,
-                static_cast<std::size_t>(boundedChannels), static_cast<std::size_t>(numSamples));
+            if (spectrumSampler_.append(stereoLeft, stereoRight,
+                static_cast<std::size_t>(boundedChannels), static_cast<std::size_t>(numSamples))) {
+                captureResetGeneration_.fetch_add(1, std::memory_order_relaxed);
+            }
         }
 
         if (boundedChannels >= 2 && stereoLeft != nullptr && stereoRight != nullptr) {
@@ -736,9 +740,17 @@ private:
             snapshot.stereo.sum_side_squared = stereoSumSideSquared_.load(std::memory_order_relaxed);
             snapshot.stereoStatisticsValid =
                 stereoStatisticsValid_.load(std::memory_order_relaxed);
-            spectrumSampler_.copyTo(snapshot.spectrum);
+            snapshot.resetGeneration =
+                captureResetGeneration_.load(std::memory_order_relaxed);
             const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
-            if (before == after && (after & 1U) == 0U) return;
+            if (before == after && (after & 1U) == 0U) {
+                spectrumSampler_.copyTo(snapshot.spectrum);
+                if (snapshot.resetGeneration == snapshot.spectrum.reset_generation &&
+                    captureResetGeneration_.load(std::memory_order_acquire) ==
+                        snapshot.resetGeneration) {
+                    return;
+                }
+            }
         }
     }
 
@@ -793,8 +805,11 @@ private:
                     band.rms_dbfs = -120.0;
                     band.valid_window_count = 0U;
                     band.invalid_window_count = 0U;
+                    const auto originalError = band.error;
                     band.valid = false;
-                    band.error = aia::analysis::BandAnalysisError::insufficient_samples;
+                    band.error = originalError == aia::analysis::BandAnalysisError::none
+                        ? aia::analysis::BandAnalysisError::insufficient_samples
+                        : originalError;
                 }
                 haveTemplate = true;
             }
@@ -1112,6 +1127,7 @@ private:
     std::atomic<double> stereoSumSideSquared_{0.0};
     std::atomic<bool> stereoStatisticsValid_{true};
     aia::analysis::SpectrumWindowSampler spectrumSampler_{};
+    std::atomic<std::uint64_t> captureResetGeneration_{0};
     std::atomic<int32> roleIndex_{0};
     std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
     std::atomic<std::uint32_t> reviewCompleted_{0};
