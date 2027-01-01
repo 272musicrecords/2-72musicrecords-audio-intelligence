@@ -235,6 +235,18 @@ function renderReviewSummary(review) {
   };
   byId("review-readiness").textContent = readinessLabels[review.readiness] ?? "Keine Freigabe";
   byId("review-chief-summary").textContent = review.chiefSummary ?? "Keine Chief-Zusammenfassung vorhanden.";
+  const research = review.knowledgeRetrieval?.publicResearch;
+  const knowledgeStatus = byId("review-knowledge-status");
+  if (research?.status === "loaded" && research.approvedNoteCount > 0) {
+    const model = typeof research.modelName === "string" && research.modelName
+      ? " · Modell: " + research.modelName
+      : "";
+    knowledgeStatus.textContent =
+      "Öffentliche Lernbasis: " + research.approvedNoteCount + " freigegebene Wissensnotizen aus " +
+      research.sourceCount + " Quellen" + model + ".";
+  } else {
+    knowledgeStatus.textContent = "Öffentliche Lernbasis: keine freigegebenen Wissensnotizen geladen.";
+  }
   const list = byId("review-department-list");
   list.replaceChildren();
   for (const department of review.departments ?? []) {
