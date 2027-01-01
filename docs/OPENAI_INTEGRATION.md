@@ -153,4 +153,8 @@ Rejected, uncertain or unverified proposals remain outside the trusted knowledge
 
 ## Implementation status
 
-This is the selected design for the user's stated private, local, noncommercial use. The local sign-in client, OAuth flow, companion process, AU IPC, knowledge index, 101-reviewer orchestration and approval workflow are **not implemented yet**. They must be delivered and tested before the project is described as ChatGPT-connected.
+This remains the selected route for personal, local, noncommercial use only. In the current feature branch, the Companion contains the local Sign in with ChatGPT client, explicit plan-usage consent, model selection, a streaming Responses API provider callback, the 101-context orchestration runtime, evidence validation and a WAV-to-review UI action.
+
+The Audio Unit itself is **not yet connected to the Companion audio/review path**: it exposes read-only sample-peak/RMS parameters to the host but does not transmit the DAW audio buffer or start a review. The current Companion workflow imports a single WAV file locally and passes only measured evidence and limited technical metadata to the model. Multi-stem session ingestion, full DSP coverage, report persistence, AU-to-Companion IPC and the knowledge-approval UI remain incomplete.
+
+Do not describe the product as a finished Logic Pro analyzer or a complete 101-role sign-off until the macOS AU build, Companion runtime, all automated tests and real Logic Pro host validation have passed. The DevKit Noncommercial License must be respected: this route must not be used by or for a business, client service or commercial advantage.

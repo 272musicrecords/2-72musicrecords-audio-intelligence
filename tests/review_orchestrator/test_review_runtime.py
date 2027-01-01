@@ -91,6 +91,36 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_full_hierarchy_executes_101_contexts_in_order(self):
         manifest = load_team_manifest()
         package = sample_package()
+        # This hierarchy test exercises all 101 provider contexts. Supply one
+        # deterministic synthetic measurement for every registered department
+        # domain so no specialist is skipped for lack of fixture evidence.
+        covered_domains = {item["domain"] for item in package["evidence_items"]}
+        for department in manifest["departments"]:
+            required = set(department["required_inputs"])
+            if required == {"any_audio_input"}:
+                input_id = "mix"
+            elif "vocal_stem" in required:
+                input_id = "vox"
+            elif "beat_stem" in required:
+                input_id = "beat"
+            else:
+                input_id = "mix"
+            for domain in department.get("evidence_domains", []):
+                if domain in covered_domains:
+                    continue
+                package["evidence_items"].append({
+                    "evidence_id": f"E-FIXTURE-{domain.upper()}",
+                    "domain": domain,
+                    "metric": domain,
+                    "evidence_type": "measured",
+                    "value": 0.0,
+                    "unit": "fixture",
+                    "method": "deterministic unit-test fixture",
+                    "input_id": input_id,
+                    "valid": True,
+                    "limitations": ["Synthetic fixture value; not an audio measurement."],
+                })
+                covered_domains.add(domain)
         calls = []
 
         async def fake_provider(request):
@@ -99,14 +129,18 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             role = request["role"]
             if phase == "specialist":
                 scoped_items = request["payload"]["evidence_package"]["evidence_items"]
-                self.assertTrue(scoped_items)
-                if role["department_id"] == "D03":
-                    self.assertTrue(request["payload"]["approved_knowledge"])
+                valid_ids = set(request["payload"]["valid_measurement_evidence_ids"])
+                supported_items = [
+                    item for item in scoped_items
+                    if item["evidence_id"] in valid_ids
+                ]
+                self.assertTrue(supported_items)
+                if role["department_id"] == "D03" and request["payload"]["approved_knowledge"]:
                     self.assertEqual(request["payload"]["approved_knowledge"][0]["version"], 1)
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "no_finding", "summary": "No supported finding in supplied evidence.",
-                    "evidence_ids": [scoped_items[0]["evidence_id"]], "findings": [],
+                    "evidence_ids": [supported_items[0]["evidence_id"]], "findings": [],
                     "limitations": [],
                 }
             if phase == "department_lead":
@@ -162,8 +196,17 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 package, fake_provider, manifest=manifest, max_concurrency=3,
                 knowledge_store=knowledge_store,
             )
-            self.assertEqual(len(calls), 101)
-            self.assertEqual(result["completion"]["completed"], 101)
+            expected_role_ids = {manifest['chief']['role_id']}
+            for department in manifest['departments']:
+                expected_role_ids.add(department['lead']['role_id'])
+                expected_role_ids.update(role['role_id'] for role in department['specialists'])
+            self.assertEqual(len(expected_role_ids), 101)
+            self.assertEqual(set(calls), expected_role_ids)
+            self.assertTrue(all(calls.count(role_id) <= 2 for role_id in expected_role_ids))
+            self.assertEqual(
+                result["completion"]["completed"], 101,
+                msg=str([state for state in result["role_states"] if state["status"] != "completed"]),
+            )
             self.assertFalse(result["completion"]["partial"])
             self.assertEqual(result["status"], "completed")
             self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")

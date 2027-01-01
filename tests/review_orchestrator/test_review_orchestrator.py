@@ -75,7 +75,7 @@ class ReviewOrchestratorTests(unittest.TestCase):
                 "description": "Sample peak exceeds the configured review threshold.",
                 "evidence_ids": ["ev.sample_peak"], "limitations": ["Sample peak is not true peak."],
                 "validation_step": "Check the original audio and meters in the DAW.",
-                "recommendation": {"action": "Check the source gain.", "manual_only": True, "settings": []},
+                "recommendation": {"action": "Check the source gain.", "rationale": "Confirm the source level before changing processing.", "manual_only": True, "settings": []},
             }],
         }
         validate_specialist_result(result, {"ev.sample_peak"}, self.manifest)

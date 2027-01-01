@@ -9,61 +9,469 @@
   <script src="renderer.js" defer></script>
 </head>
 <body>
-  <main>
-    <header>
-      <div class="mark">272</div>
-      <div>
-        <p class="eyebrow">AUDIO INTELLIGENCE</p>
-        <h1>ChatGPT-Verbindung</h1>
-        <p class="sub">Lokaler Begleitprozess für Logic Pro auf macOS</p>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Anwendungsnavigation">
+      <div class="brand-lockup" aria-label="272MusicRecords Audio Intelligence">
+        <span class="brand-mark" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i>
+        </span>
+        <span class="brand-wordmark">
+          <strong>272MusicRecords</strong>
+          <small>AUDIO INTELLIGENCE</small>
+        </span>
       </div>
-    </header>
 
-    <section class="panel">
-      <div class="section-title">
-        <h2>Kontostatus</h2>
-        <span id="status-pill" class="pill neutral">Prüfung</span>
+      <nav class="primary-nav" aria-label="Hauptnavigation">
+        <button class="nav-item is-current" type="button" data-view-target="analyzer" aria-label="Analyzer" aria-current="page">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m4-15v18m4-14v10m4-7v4m4-6v8" /></svg></span><span class="nav-label">Analyzer</span>
+        </button>
+        <button class="nav-item" type="button" data-view-target="projects" aria-label="Projekte">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6.5h7l2 2H21v10.8a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 19.3z" /></svg></span><span class="nav-label">Projekte</span>
+        </button>
+        <button class="nav-item" type="button" data-view-target="findings" aria-label="Findings">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4.5h16v13H9l-5 3z" /><path d="M8 13l2.4-2.5 2.2 2 3.4-4" /></svg></span><span class="nav-label">Findings</span>
+        </button>
+        <button class="nav-item" type="button" data-view-target="review-team" aria-label="Review-Team">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3.5 19v-1.3A5.5 5.5 0 0 1 9 12.2a5.5 5.5 0 0 1 5.5 5.5V19zM16 5.5a3 3 0 0 1 0 5.8m1 2.1a5 5 0 0 1 3.5 4.8V19" /></svg></span><span class="nav-label">Review-Team</span>
+        </button>
+        <button class="nav-item" type="button" data-view-target="reports" aria-label="Berichte">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5h9l3 3V21H6z" /><path d="M14 3.5V7h4M9 11h6M9 14.5h6M9 18h4" /></svg></span><span class="nav-label">Berichte</span>
+        </button>
+        <button class="nav-item" type="button" data-view-target="settings" aria-label="Einstellungen">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" /><path d="m19.4 13.5 1.1.9-1.5 2.6-1.4-.5a7.8 7.8 0 0 1-1.7 1l-.2 1.5h-3l-.2-1.5a7.8 7.8 0 0 1-1.7-1l-1.4.5-1.5-2.6 1.1-.9a7 7 0 0 1 0-2l-1.1-.9 1.5-2.6 1.4.5a7.8 7.8 0 0 1 1.7-1l.2-1.5h3l.2 1.5a7.8 7.8 0 0 1 1.7 1l1.4-.5 1.5 2.6-1.1.9a7 7 0 0 1 0 2z" transform="translate(-1 -1)" /></svg></span><span class="nav-label">Einstellungen</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status" aria-label="Verbindungsstatus">
+        <div class="connection-card">
+          <span class="status-light" id="sidebar-account-light" aria-hidden="true"></span>
+          <div class="connection-copy">
+            <strong id="sidebar-account-label">ChatGPT · wird geprüft</strong>
+            <small id="sidebar-account-detail">Kontostatus</small>
+          </div>
+        </div>
+        <div class="connection-card">
+          <span class="status-light is-muted" id="sidebar-bridge-light" aria-hidden="true"></span>
+          <div class="connection-copy">
+            <strong id="sidebar-bridge-label">Lokaler Dienst startet</strong>
+            <small>Plugin-Verbindung</small>
+          </div>
+        </div>
       </div>
-      <p id="status-text" class="status-text">Verbindungsstatus wird geprüft …</p>
-      <p id="identity" class="muted"></p>
-      <div class="actions">
-        <button id="sign-in" class="primary">Mit ChatGPT anmelden</button>
-        <button id="enable-plan" class="primary" hidden>ChatGPT-Plan-Nutzung erlauben</button>
-        <button id="disconnect" class="secondary" disabled>Trennen</button>
-      </div>
-      <p class="small">Die Anmeldung und die Freigabe zur Nutzung deines ChatGPT-Plans sind getrennte Berechtigungen. Eine API-Abrechnung wird nicht automatisch aktiviert.</p>
-    </section>
+    </aside>
 
-    <section class="panel">
-      <div class="section-title">
-        <h2>Modell</h2>
-        <button id="refresh-models" class="text-button">Modelle aktualisieren</button>
-      </div>
-      <select id="model" disabled><option>Erst anmelden</option></select>
-      <p id="model-help" class="small">Es werden nur Modelle angezeigt, die OpenAI für die angemeldete Verbindung freigibt.</p>
-    </section>
+    <div class="work-area">
+      <header class="workspace-bar">
+        <div class="workspace-heading">
+          <h1 class="topbar-page-title" id="page-title" hidden>Analyzer</h1>
+          <div class="mode-strip" id="analyzer-modes" aria-label="Analysemodi">
+            <span class="mode-tab is-current" aria-current="page">Mix Analysis</span>
+            <span class="mode-tab is-unavailable" aria-disabled="true" title="Vocal-Analyse ist nicht implementiert">Vocal</span>
+            <span class="mode-tab is-unavailable" aria-disabled="true" title="Beat-Analyse ist nicht implementiert">Beat</span>
+            <span class="mode-tab is-unavailable" aria-disabled="true" title="Master-Analyse ist nicht implementiert">Master</span>
+            <span class="mode-tab is-unavailable" aria-disabled="true" title="A/B-Vergleich ist nicht implementiert">A/B Vergleich</span>
+          </div>
+        </div>
+        <div class="workspace-actions">
+          <div class="top-status" id="bridge-state" data-status="starting">
+            <span class="status-light is-muted" id="bridge-dot" aria-hidden="true"></span>
+            <span id="bridge-summary">Lokaler Dienst startet</span>
+          </div>
+          <div class="top-status account-summary" id="account-summary" data-status="disconnected">
+            ChatGPT · Status wird geprüft
+          </div>
+          <button class="project-control" id="project-select" type="button" disabled title="Projektverwaltung ist noch nicht implementiert">
+            <span class="project-label">Projekt:</span>
+            <strong>Kein Projekt geladen</strong>
+            <span class="project-caret" aria-hidden="true">⌄</span>
+          </button>
+        </div>
+      </header>
 
-    <section class="panel">
-      <div class="section-title"><h2>Lokale Plugin-Verbindung</h2><span id="local-pill" class="pill neutral">Startet</span></div>
-      <p id="local-text" class="status-text">Lokaler Dienst wird gestartet …</p>
-      <p class="small">Die AU kommuniziert über einen geschützten Unix-Domain-Socket. Es wird kein offener Netzwerk-Port bereitgestellt.</p>
-    </section>
+      <main class="main-content">
+        <section class="page-view analyzer-view" id="analyzer-view" aria-labelledby="analyzer-title">
+          <h2 class="sr-only" id="analyzer-title">Analyzer</h2>
 
-    <section class="panel">
-      <h2>Datenschutz und Prüfregeln</h2>
-      <ul>
-        <li>Audio und Stems bleiben standardmäßig auf deinem Mac.</li>
-        <li>Zum Modell gehen strukturierte DSP-Messwerte und nur benötigter Kontext.</li>
-        <li>Freigegebenes Fachwissen wird lokal gespeichert und versioniert.</li>
-        <li>Messwerte werden niemals von der KI erfunden oder überschrieben.</li>
-      </ul>
-      <p class="small">Die Verbindung gibt keinen Zugriff auf deine ChatGPT-Unterhaltungen oder Erinnerungen.</p>
-    </section>
+          <div class="audio-import-bar">
+            <button id="import-wav" class="import-button" type="button">WAV-Datei analysieren</button>
+            <label class="review-role-select" for="audio-role">
+              <span>Audiospur</span>
+              <select id="audio-role" aria-label="Rolle der importierten Audiodatei">
+                <option value="full_mix">Full Mix</option>
+                <option value="vocal_stem">Vocal Stem</option>
+                <option value="beat_stem">Beat Stem</option>
+                <option value="instrument_stem">Instrument Stem</option>
+              </select>
+            </label>
+            <button id="run-review" class="import-button review-start-button" type="button" hidden disabled>101-Rollen-Review starten</button>
+            <div class="audio-source-copy" role="status" aria-live="polite">
+              <strong id="audio-source-name">Noch keine Audiodatei geladen</strong>
+              <small id="audio-source-details">Die Datei wird nach Auswahl lokal auf diesem Mac analysiert.</small>
+            </div>
+            <span class="instrument-status" id="audio-import-status">Keine Messung</span>
+          </div>
 
-    <footer>
-      <button id="open-usage" class="text-button">ChatGPT-Nutzung verwalten</button>
-      <span id="notice" role="status" aria-live="polite"></span>
-    </footer>
-  </main>
+          <div class="instrument-grid top-instruments">
+            <section class="instrument loudness-instrument" aria-labelledby="loudness-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">01 / LOUDNESS</p>
+                  <h3 id="loudness-title">Loudness (LUFS)</h3>
+                </div>
+                <span class="instrument-status">Nicht implementiert</span>
+              </header>
+              <div class="loudness-primary">
+                <span class="large-placeholder" aria-label="Keine Messung">—</span>
+                <span class="large-unit">LUFS</span>
+              </div>
+              <div class="loudness-readouts" aria-label="Loudness-Messwerte">
+                <div><span>Integrated</span><strong>—</strong><small>LUFS-I</small></div>
+                <div><span>Short-Term</span><strong>—</strong><small>LUFS-S</small></div>
+                <div><span>Momentary</span><strong>—</strong><small>LUFS-M</small></div>
+                <div><span>LRA</span><strong>—</strong><small>LU</small></div>
+              </div>
+              <div class="empty-meter-line" aria-hidden="true"><span></span></div>
+              <p class="instrument-footnote">Keine Loudness-Daten · Messung nicht verfügbar</p>
+            </section>
+
+            <section class="instrument spectrum-instrument" aria-labelledby="spectrum-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">02 / FREQUENZ</p>
+                  <h3 id="spectrum-title">Spectrum Analyzer</h3>
+                </div>
+                <div class="instrument-tools">
+                  <span class="unit-chip">dBFS</span>
+                  <span class="source-legend"><i aria-hidden="true"></i> Quelle: keine</span>
+                </div>
+              </header>
+              <div class="spectrum-frame">
+                <svg class="spectrum-chart" viewBox="0 0 760 254" role="img" aria-labelledby="spectrum-chart-title spectrum-chart-desc">
+                  <title id="spectrum-chart-title">Leerer logarithmischer Frequenzplot</title>
+                  <desc id="spectrum-chart-desc">Achsen und Raster sind sichtbar. Es liegen keine Spektraldaten vor und es wird keine Kurve angezeigt.</desc>
+                  <rect class="plot-surface" x="48" y="12" width="692" height="210"></rect>
+                  <g class="plot-grid">
+                    <line x1="48" y1="12" x2="740" y2="12"></line>
+                    <line x1="48" y1="38.25" x2="740" y2="38.25"></line>
+                    <line x1="48" y1="64.5" x2="740" y2="64.5"></line>
+                    <line x1="48" y1="90.75" x2="740" y2="90.75"></line>
+                    <line x1="48" y1="117" x2="740" y2="117"></line>
+                    <line x1="48" y1="143.25" x2="740" y2="143.25"></line>
+                    <line x1="48" y1="169.5" x2="740" y2="169.5"></line>
+                    <line x1="48" y1="195.75" x2="740" y2="195.75"></line>
+                    <line x1="48" y1="222" x2="740" y2="222"></line>
+                    <line x1="48" y1="12" x2="48" y2="222"></line>
+                    <line x1="140" y1="12" x2="140" y2="222"></line>
+                    <line x1="209" y1="12" x2="209" y2="222"></line>
+                    <line x1="279" y1="12" x2="279" y2="222"></line>
+                    <line x1="371" y1="12" x2="371" y2="222"></line>
+                    <line x1="440" y1="12" x2="440" y2="222"></line>
+                    <line x1="509" y1="12" x2="509" y2="222"></line>
+                    <line x1="602" y1="12" x2="602" y2="222"></line>
+                    <line x1="671" y1="12" x2="671" y2="222"></line>
+                    <line x1="740" y1="12" x2="740" y2="222"></line>
+                  </g>
+                  <g class="axis-labels">
+                    <text x="40" y="16" text-anchor="end">0</text>
+                    <text x="40" y="42" text-anchor="end">−12</text>
+                    <text x="40" y="68" text-anchor="end">−24</text>
+                    <text x="40" y="94" text-anchor="end">−36</text>
+                    <text x="40" y="120" text-anchor="end">−48</text>
+                    <text x="40" y="146" text-anchor="end">−60</text>
+                    <text x="40" y="172" text-anchor="end">−72</text>
+                    <text x="40" y="198" text-anchor="end">−84</text>
+                    <text x="40" y="226" text-anchor="end">−96</text>
+                    <text x="48" y="245" text-anchor="middle">20</text>
+                    <text x="140" y="245" text-anchor="middle">50</text>
+                    <text x="209" y="245" text-anchor="middle">100</text>
+                    <text x="279" y="245" text-anchor="middle">200</text>
+                    <text x="371" y="245" text-anchor="middle">500</text>
+                    <text x="440" y="245" text-anchor="middle">1k</text>
+                    <text x="509" y="245" text-anchor="middle">2k</text>
+                    <text x="602" y="245" text-anchor="middle">5k</text>
+                    <text x="671" y="245" text-anchor="middle">10k</text>
+                    <text x="740" y="245" text-anchor="end">20k</text>
+                    <text x="740" y="235" text-anchor="end">Hz</text>
+                  </g>
+                </svg>
+                <div class="plot-empty" id="spectrum-empty">
+                  <span class="empty-symbol" aria-hidden="true">∿</span>
+                  <strong>Keine Spektraldaten</strong>
+                  <small>Eine FFT-Kurve erscheint nur mit validierter DSP-Evidenz.</small>
+                </div>
+              </div>
+              <div class="instrument-footer"><span>Frequenz · logarithmische Achse</span><span>Keine Analysequelle</span></div>
+            </section>
+
+            <section class="instrument peak-instrument" aria-labelledby="peak-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">03 / LEVEL</p>
+                  <h3 id="peak-title">Peak / RMS</h3>
+                </div>
+                <span class="instrument-status" id="peak-status">Keine Daten</span>
+              </header>
+              <div class="peak-layout">
+                <div class="meter-scale" aria-label="Pegelachse in dBFS">
+                  <span>0</span><span>−6</span><span>−12</span><span>−18</span><span>−24</span><span>−30</span><span>−36</span><span>−42</span><span>−48</span>
+                </div>
+                <div class="meter-wells" role="img" aria-label="Keine Pegel-Balkenanzeige; reale Peak- und RMS-Messwerte erscheinen je Kanal rechts">
+                  <div class="meter-well"><span></span></div>
+                  <div class="meter-well"><span></span></div>
+                  <small id="meter-channel-label">Messwerte je Kanal</small>
+                </div>
+                <div class="peak-readouts" id="peak-readouts" aria-live="polite">
+                  <div class="channel-readout-placeholder">Noch keine Kanal-Messwerte</div>
+                </div>
+              </div>
+              <p class="instrument-footnote" id="peak-footnote">Sample Peak und ungewichteter RMS · Noch keine Audiodaten</p>
+            </section>
+          </div>
+
+          <div class="instrument-grid mid-instruments">
+            <section class="instrument waveform-instrument" aria-labelledby="waveform-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">04 / ZEITVERLAUF</p>
+                  <h3 id="waveform-title">Waveform</h3>
+                </div>
+                <span class="instrument-status">Keine Daten</span>
+              </header>
+              <div class="waveform-frame" role="img" aria-label="Leerer Waveform-Bereich; kein Audiopuffer geladen">
+                <svg class="waveform-grid" viewBox="0 0 1000 178" preserveAspectRatio="none" aria-hidden="true">
+                  <rect x="1" y="1" width="998" height="176"></rect>
+                  <line x1="1" y1="44" x2="999" y2="44"></line>
+                  <line x1="1" y1="89" x2="999" y2="89"></line>
+                  <line x1="1" y1="134" x2="999" y2="134"></line>
+                  <line x1="100" y1="1" x2="100" y2="177"></line>
+                  <line x1="200" y1="1" x2="200" y2="177"></line>
+                  <line x1="300" y1="1" x2="300" y2="177"></line>
+                  <line x1="400" y1="1" x2="400" y2="177"></line>
+                  <line x1="500" y1="1" x2="500" y2="177"></line>
+                  <line x1="600" y1="1" x2="600" y2="177"></line>
+                  <line x1="700" y1="1" x2="700" y2="177"></line>
+                  <line x1="800" y1="1" x2="800" y2="177"></line>
+                  <line x1="900" y1="1" x2="900" y2="177"></line>
+                </svg>
+                <div class="waveform-empty" id="waveform-empty">
+                  <span class="empty-symbol" aria-hidden="true">∿</span>
+                  <strong>Kein Audiopuffer geladen</strong>
+                  <small>Waveform und Zeitposition werden mit echten Audiodaten angezeigt.</small>
+                </div>
+              </div>
+              <div class="timeline-ruler"><span>Zeit</span><span>Keine Zeitbasis</span></div>
+            </section>
+
+            <section class="instrument phase-instrument" aria-labelledby="phase-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">05 / STEREO</p>
+                  <h3 id="phase-title">Phase / Stereo</h3>
+                </div>
+                <span class="instrument-status" id="phase-status">Keine Daten</span>
+              </header>
+              <div class="phase-layout">
+                <div class="vectorscope" role="img" aria-label="Vectorscope-Darstellung ist noch nicht verfügbar; numerische Stereo-Messwerte werden rechts angezeigt">
+                  <svg viewBox="0 0 220 220" aria-hidden="true">
+                    <circle cx="110" cy="110" r="96"></circle>
+                    <circle cx="110" cy="110" r="64"></circle>
+                    <circle cx="110" cy="110" r="32"></circle>
+                    <line x1="14" y1="110" x2="206" y2="110"></line>
+                    <line x1="110" y1="14" x2="110" y2="206"></line>
+                    <line x1="42" y1="42" x2="178" y2="178"></line>
+                    <line x1="178" y1="42" x2="42" y2="178"></line>
+                  </svg>
+                  <span class="vectorscope-empty" id="vectorscope-empty">Vectorscope nicht berechnet</span>
+                  <span class="vector-left">L</span><span class="vector-right">R</span>
+                </div>
+                <div class="phase-readouts">
+                  <div><span>Correlation · zero-lag</span><strong id="stereo-correlation">Nicht verfügbar</strong></div>
+                  <div><span>Mid RMS</span><strong id="stereo-mid-rms">Nicht verfügbar</strong></div>
+                  <div><span>Side RMS</span><strong id="stereo-side-rms">Nicht verfügbar</strong></div>
+                  <div><span>Side/Mid Ratio</span><strong id="stereo-width-ratio">Nicht verfügbar</strong></div>
+                </div>
+              </div>
+              <p class="instrument-footnote" id="phase-footnote">Stereo-Messwerte erscheinen nach dem Import einer WAV-Datei. Zero-lag-Korrelation allein belegt keine Phasenkohärenz oder Mono-Kompatibilität.</p>
+            </section>
+          </div>
+
+          <div class="instrument-grid bottom-instruments">
+            <section class="instrument findings-instrument" aria-labelledby="analyzer-findings-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">06 / REVIEW</p>
+                  <h3 id="analyzer-findings-title">Findings</h3>
+                </div>
+                <button class="quiet-action" type="button" data-view-target="findings">Alle Findings <span aria-hidden="true">↗</span></button>
+              </header>
+              <div class="findings-split">
+                <div class="finding-list-empty" id="finding-list-empty">
+                  <span class="empty-symbol" aria-hidden="true">—</span>
+                  <strong>Keine Findings vorhanden</strong>
+                  <small>Findings erscheinen nur aus einer tatsächlich ausgeführten und validierten Review.</small>
+                </div>
+                <div class="finding-detail-empty" id="finding-detail-empty">
+                  <span class="detail-label">AUSGEWÄHLTES FINDING</span>
+                  <strong>Keine Auswahl</strong>
+                  <p>Messwert, Interpretation, Einschränkung und manuelle Empfehlung werden hier getrennt dargestellt, sobald ein Finding vorliegt.</p>
+                  <div class="detail-meta"><span>Position <b>—</b></span><span>Evidenz <b>Keine Daten</b></span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="instrument measurement-instrument" aria-labelledby="measurement-title">
+              <header class="instrument-header">
+                <div>
+                  <p class="instrument-kicker">07 / MESSWERTE</p>
+                  <h3 id="measurement-title">Messübersicht</h3>
+                </div>
+                <span class="instrument-status">Keine Daten</span>
+              </header>
+              <dl class="measurement-list">
+                <div><dt>Integrated Loudness <small>LUFS-I</small></dt><dd>Nicht implementiert</dd></div>
+                <div><dt>True Peak <small>dBTP</small></dt><dd>Nicht implementiert</dd></div>
+                <div><dt>Sample Peak <small>dBFS</small></dt><dd id="sample-peak-summary">Keine Daten</dd></div>
+                <div><dt>RMS <small>dBFS</small></dt><dd id="rms-summary">Keine Daten</dd></div>
+                <div><dt>Loudness Range <small>LU</small></dt><dd>Nicht implementiert</dd></div>
+                <div><dt>Stereo Width <small>%</small></dt><dd>Nicht implementiert</dd></div>
+                <div><dt>Correlation <small>ratio</small></dt><dd>Nicht implementiert</dd></div>
+              </dl>
+            </section>
+          </div>
+
+        </section>
+
+        <section class="page-view secondary-view" id="projects-view" aria-labelledby="projects-title" hidden>
+          <header class="secondary-heading">
+            <div><p class="instrument-kicker">LOKALE BIBLIOTHEK</p><h2 id="projects-title">Projekte</h2><p>Es werden nur lokal gespeicherte Projektdatensätze angezeigt.</p></div>
+            <button class="secondary-action" type="button" disabled title="Projektverwaltung ist noch nicht implementiert">Projekt öffnen</button>
+          </header>
+          <section class="instrument list-instrument" aria-label="Projektliste">
+            <div class="list-columns project-columns"><span>PROJEKT / SESSION</span><span>LETZTE ÄNDERUNG</span><span>QUELLEN</span><span>LETZTER BERICHT</span></div>
+            <div class="large-empty-state"><span class="empty-symbol" aria-hidden="true">—</span><strong>Keine gespeicherten Projekte</strong><p>Projektpersistenz ist noch nicht implementiert. WAV-Messungen werden aktuell nicht als Projekt gespeichert. Es werden keine Beispielsessions angezeigt.</p></div>
+          </section>
+        </section>
+
+        <section class="page-view secondary-view" id="findings-view" aria-labelledby="findings-title" hidden>
+          <header class="secondary-heading">
+            <div><p class="instrument-kicker">AUDIO REVIEW</p><h2 id="findings-title">Findings</h2><p>Messbefunde und fachliche Interpretation werden getrennt ausgewiesen.</p></div>
+            <span class="instrument-status">Keine Daten</span>
+          </header>
+          <section class="instrument list-instrument" aria-label="Finding-Liste">
+            <div class="list-columns finding-columns"><span>PRIORITÄT</span><span>FINDING / QUELLE</span><span>ZEITPOSITION</span><span>EVIDENZTYP</span><span>STATUS</span></div>
+            <div class="large-empty-state"><span class="empty-symbol" aria-hidden="true">—</span><strong>Keine Findings vorhanden</strong><p>Es wurde noch keine Analyse ausgeführt. Es gibt keine Befunde, Zeitmarken oder Empfehlungen zum Anzeigen.</p></div>
+          </section>
+        </section>
+
+        <section class="page-view secondary-view" id="review-team-view" aria-labelledby="review-team-title" hidden>
+          <header class="secondary-heading">
+            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
+            <span class="instrument-status" id="review-team-status">Noch nicht gestartet</span>
+          </header>
+          <section class="instrument list-instrument" aria-label="Review-Ausführung">
+            <div id="review-team-empty" class="large-empty-state">
+              <span class="empty-symbol" aria-hidden="true">—</span>
+              <strong>Keine Review-Ausführung</strong>
+              <p>Importiere im Analyzer eine WAV-Datei und starte anschließend das 101-Rollen-Review. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
+            </div>
+            <div id="review-team-result" class="review-summary" hidden>
+              <div class="review-summary-grid">
+                <div><small>Abgeschlossene Kontexte</small><strong id="review-completed">—</strong></div>
+                <div><small>Fehlende Eingaben</small><strong id="review-insufficient">—</strong></div>
+                <div><small>Fehler / Timeouts</small><strong id="review-failed">—</strong></div>
+                <div><small>Findings</small><strong id="review-findings">—</strong></div>
+              </div>
+              <div class="review-chief-summary">
+                <small>CHIEF SENIOR ENGINEER</small>
+                <strong id="review-readiness">Keine Freigabe</strong>
+                <p id="review-chief-summary">Noch keine Chief-Bewertung vorhanden.</p>
+              </div>
+              <div class="review-department-list" id="review-department-list" aria-label="Fachbereichsstatus"></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="page-view secondary-view" id="reports-view" aria-labelledby="reports-title" hidden>
+          <header class="secondary-heading">
+            <div><p class="instrument-kicker">AUSGABE</p><h2 id="reports-title">Berichte</h2><p>Berichte benötigen eine reale Analyse, Evidenzreferenzen und einen Erstellungszeitpunkt.</p></div>
+            <button class="secondary-action" type="button" disabled title="Berichtsexport ist noch nicht implementiert">Exportieren</button>
+          </header>
+          <section class="instrument list-instrument" aria-label="Berichtsliste">
+            <div class="list-columns report-columns"><span>BERICHT</span><span>VERSION</span><span>ERSTELLT</span><span>QUELLEN / EVIDENZ</span><span>STATUS</span></div>
+            <div class="large-empty-state"><span class="empty-symbol" aria-hidden="true">—</span><strong>Keine gespeicherten Berichte</strong><p>Reportpersistenz und Export sind noch nicht implementiert. Es wird kein Readiness- oder Mastering-Status erfunden.</p></div>
+          </section>
+        </section>
+
+        <section class="page-view secondary-view settings-view" id="settings-view" aria-labelledby="settings-title" hidden>
+          <header class="secondary-heading">
+            <div><p class="instrument-kicker">VERBINDUNG & DATENSCHUTZ</p><h2 id="settings-title">Einstellungen</h2><p>Kontoverbindung und Freigabe bleiben getrennte, explizite Aktionen.</p></div>
+          </header>
+
+          <div class="settings-grid">
+            <section class="instrument settings-instrument account-settings" aria-labelledby="account-settings-title">
+              <header class="instrument-header">
+                <div><p class="instrument-kicker">01 / KONTO</p><h3 id="account-settings-title">ChatGPT-Verbindung</h3></div>
+                <span id="status-pill" class="pill neutral">Prüfung</span>
+              </header>
+              <p id="status-text" class="setting-status-copy">Verbindungsstatus wird geprüft …</p>
+              <p id="identity" class="identity-copy"></p>
+              <div class="settings-actions">
+                <button id="sign-in" class="primary-action" type="button">Mit ChatGPT anmelden</button>
+                <button id="enable-plan" class="primary-action" type="button" hidden>ChatGPT-Plan-Nutzung erlauben</button>
+                <button id="disconnect" class="secondary-action" type="button" disabled>Trennen</button>
+              </div>
+              <p class="setting-note">Anmeldung und Freigabe zur Plan-Nutzung sind getrennt. Es wird keine kostenpflichtige API als Ersatz aktiviert.</p>
+            </section>
+
+            <section class="instrument settings-instrument model-settings" aria-labelledby="model-settings-title">
+              <header class="instrument-header">
+                <div><p class="instrument-kicker">02 / MODELL</p><h3 id="model-settings-title">Modellauswahl</h3></div>
+                <button id="refresh-models" class="quiet-action" type="button">Modelle aktualisieren</button>
+              </header>
+              <label class="field-label" for="model">Freigegebenes Modell</label>
+              <select id="model" disabled><option>Erst anmelden</option></select>
+              <p id="model-help" class="setting-note">Es werden nur Modelle angezeigt, die OpenAI für die angemeldete Verbindung freigibt.</p>
+            </section>
+
+            <section class="instrument settings-instrument connection-settings" aria-labelledby="connection-settings-title">
+              <header class="instrument-header">
+                <div><p class="instrument-kicker">03 / LOKAL</p><h3 id="connection-settings-title">Plugin-Verbindung</h3></div>
+                <span id="local-pill" class="pill neutral">Startet</span>
+              </header>
+              <p id="local-text" class="setting-status-copy">Lokaler Dienst wird gestartet …</p>
+              <p class="setting-note">Der lokale Dienst verwendet einen geschützten Unix-Domain-Socket ohne offenen Netzwerk-Port. Die AU-Integration ist in diesem Build noch nicht implementiert.</p>
+            </section>
+
+            <section class="instrument settings-instrument update-settings" aria-labelledby="update-settings-title">
+              <header class="instrument-header">
+                <div><p class="instrument-kicker">04 / UPDATES</p><h3 id="update-settings-title">Plugin-Updates</h3></div>
+                <button id="check-updates" class="quiet-action" type="button">Jetzt prüfen</button>
+              </header>
+              <p id="update-status" class="setting-status-copy" role="status" aria-live="polite">Automatische GitHub-Prüfung beim Start und alle sechs Stunden.</p>
+              <p class="setting-note">Neue Versionen werden im Hintergrund geladen, per SHA-256 geprüft und lokal installiert. Bereits geladene Audio-Code-Versionen werden nicht live im Speicher ersetzt; Logic Pro verwendet das Update nach dem erneuten Laden.</p>
+            </section>
+
+            <section class="instrument settings-instrument privacy-settings" aria-labelledby="privacy-title">
+              <header class="instrument-header">
+                <div><p class="instrument-kicker">04 / DATENSCHUTZ</p><h3 id="privacy-title">Datenschutz und Prüfregeln</h3></div>
+              </header>
+              <ul class="privacy-list">
+                <li>Audio und Stems bleiben standardmäßig auf deinem Mac.</li>
+                <li>Zum Modell gehen strukturierte DSP-Messwerte und nur benötigter Kontext.</li>
+                <li>Freigegebenes Fachwissen wird lokal gespeichert und versioniert.</li>
+                <li>Messwerte werden niemals von der KI erfunden oder überschrieben.</li>
+              </ul>
+              <p class="setting-note">Die Verbindung gibt keinen Zugriff auf ChatGPT-Unterhaltungen oder Erinnerungen.</p>
+            </section>
+          </div>
+
+          <footer class="settings-footer">
+            <button id="open-usage" class="quiet-action" type="button">ChatGPT-Nutzung verwalten ↗</button>
+            <span id="notice" role="status" aria-live="polite"></span>
+          </footer>
+        </section>
+      </main>
+    </div>
+  </div>
 </body>
 </html>

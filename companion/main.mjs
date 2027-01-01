@@ -1,5 +1,7 @@
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
+import { checkAndInstallPluginUpdate } from "./updater.mjs";
+import { buildEvidencePackage } from "./evidence-package.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -10,7 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const APP_NAME = "272MusicRecords Audio Intelligence";
 const APP_ID = "272musicrecords-audio-intelligence";
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const APP_ENTRY_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = app.isPackaged ? process.resourcesPath : resolve(APP_ENTRY_DIR, "..");
+const COMPANION_DIR = app.isPackaged ? APP_ENTRY_DIR : join(ROOT, "companion");
+const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build");
 const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
 
@@ -25,6 +30,8 @@ let socketPath;
 let descriptorPath;
 let activeReview;
 let reviewBusy = false;
+let audioImportBusy = false;
+let lastAudioReport;
 let quitting = false;
 let currentState = {
   session: { status: "disconnected", sharing: false },
@@ -35,6 +42,9 @@ let currentState = {
   reviewBusy: false,
   localService: { status: "starting" },
   notice: "",
+  updates: { status: "not_checked" },
+  importedAudio: null,
+  lastReview: null,
 };
 
 const userData = app.getPath("userData");
@@ -83,11 +93,9 @@ function validateSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
     throw new Error("Nicht autorisierter UI-Aufruf.");
   }
-  const expected = pathToFileURL(join(ROOT, "companion", "renderer", "index.html")).href;
+  const expected = pathToFileURL(join(COMPANION_DIR, "renderer", "index.html")).href;
   if (event.senderFrame.url !== expected) throw new Error("Unbekannte Anwendungsoberfläche.");
 }
-
-const pathToFileURL = (path) => new URL("file://" + resolve(path).replaceAll("\\", "/"));
 
 async function readPreferences() {
   try {
@@ -114,6 +122,30 @@ async function refreshModels() {
     currentState.selectedModel = currentState.models[0]?.slug ?? "";
     await savePreferences();
   }
+}
+
+async function checkPluginUpdates() {
+  if (currentState.updates?.status === "checking") return structuredClone(currentState.updates);
+  currentState.updates = { status: "checking" };
+  publish();
+  try {
+    currentState.updates = await checkAndInstallPluginUpdate({
+      appDataPath: userData,
+      bundlePath: join(AUDIO_RESOURCES_DIR, "272MusicRecordsAudioIntelligence.component"),
+      arch: process.arch,
+    });
+    if (currentState.updates.status === "updated") {
+      currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
+        " wurde installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit die geladene Audio Unit die neue Version verwendet.";
+    }
+  } catch (error) {
+    currentState.updates = {
+      status: "error",
+      message: error instanceof Error ? error.message : "Plugin-Update-Prüfung fehlgeschlagen.",
+    };
+  }
+  publish();
+  return structuredClone(currentState.updates);
 }
 
 async function refreshConnectionState() {
@@ -356,6 +388,116 @@ async function runReview(evidencePackage) {
   }
 }
 
+
+function validateAudioReport(report) {
+  if (!report || typeof report !== "object" || Array.isArray(report) ||
+      report.schema_version !== "1.0" || report.status !== "ok" ||
+      report.analysis_type !== "sample_peak_rms") throw new Error("Unbekanntes Audio-Report-Format.");
+  const source = report.source;
+  if (!source || typeof source.file_name !== "string" ||
+      !["pcm_integer", "ieee_float"].includes(source.encoding) ||
+      !Number.isSafeInteger(source.sample_rate_hz) || source.sample_rate_hz < 1 ||
+      !Number.isSafeInteger(source.channel_count) || source.channel_count < 1 || source.channel_count > 8 ||
+      !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
+      !Number.isFinite(source.duration_seconds) || source.duration_seconds <= 0 ||
+      !Number.isSafeInteger(source.bits_per_sample)) throw new Error("Ungültige Audio-Metadaten.");
+  if (!Array.isArray(report.channels) || report.channels.length !== source.channel_count ||
+      !Array.isArray(report.limitations) || !report.limitations.every((item) => typeof item === "string")) {
+    throw new Error("Kanal-Messwerte fehlen.");
+  }
+  for (let index = 0; index < report.channels.length; index += 1) {
+    const channel = report.channels[index];
+    if (!channel || channel.channel !== index + 1 || channel.sample_count !== source.frame_count ||
+        !Number.isSafeInteger(channel.finite_sample_count) || !Number.isSafeInteger(channel.non_finite_sample_count) ||
+        channel.finite_sample_count < 0 || channel.non_finite_sample_count < 0 ||
+        channel.finite_sample_count + channel.non_finite_sample_count !== channel.sample_count ||
+        typeof channel.contains_non_finite_samples !== "boolean" ||
+        !Number.isFinite(channel.sample_peak_linear) || channel.sample_peak_linear < 0 ||
+        !Number.isFinite(channel.sample_peak_dbfs) || !Number.isFinite(channel.rms_linear) ||
+        channel.rms_linear < 0 || !Number.isFinite(channel.rms_dbfs)) {
+      throw new Error("Ein Kanal enthält ungültige Messwerte.");
+    }
+  }
+
+  if (source.channel_count === 2) {
+    const stereo = report.stereo_metrics;
+    if (!stereo ||
+        !Number.isSafeInteger(stereo.finite_pair_count) ||
+        !Number.isSafeInteger(stereo.non_finite_pair_count) ||
+        stereo.finite_pair_count < 0 || stereo.non_finite_pair_count < 0 ||
+        stereo.finite_pair_count + stereo.non_finite_pair_count !== source.frame_count ||
+        !["left_rms_dbfs", "right_rms_dbfs", "mid_rms_dbfs", "side_rms_dbfs",
+          "side_to_mid_db", "correlation"].every((key) => Number.isFinite(stereo[key])) ||
+        typeof stereo.side_to_mid_valid !== "boolean" ||
+        typeof stereo.correlation_valid !== "boolean" ||
+        (stereo.correlation_valid &&
+          (stereo.finite_pair_count < 2 || stereo.correlation < -1 || stereo.correlation > 1)) ||
+        (stereo.side_to_mid_valid && stereo.finite_pair_count < 2)) {
+      throw new Error("Ungültige Stereo-Messwerte.");
+    }
+  } else if (report.stereo_metrics !== null) {
+    throw new Error("Unerwartete Stereo-Messwerte für Mono- oder Mehrkanal-Audio.");
+  }
+
+  return report;
+}
+
+function analyzeWavLocally(filePath) {
+  const analyzerPath = join(AUDIO_RESOURCES_DIR, "aia_audio_analyze");
+  return new Promise((resolveResult, rejectResult) => {
+    let settled = false;
+    let stdoutBytes = 0;
+    const stdoutChunks = [];
+    let timer;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (error) rejectResult(error);
+      else resolveResult(value);
+    };
+    let child;
+    try {
+      child = spawn(analyzerPath, [filePath], { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      finish(new Error("Der lokale Audio-Analyzer konnte nicht gestartet werden."));
+      return;
+    }
+    child.stdout.on("data", (chunk) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > 2 * 1024 * 1024) {
+        child.kill();
+        finish(new Error("Der Audio-Report überschreitet das Größenlimit."));
+        return;
+      }
+      stdoutChunks.push(chunk);
+    });
+    child.once("error", (error) => {
+      finish(error?.code === "ENOENT"
+        ? new Error("Audio-Analyzer fehlt. Bitte zuerst „npm run build:audio“ im Companion-Ordner ausführen.")
+        : new Error("Der lokale Audio-Analyzer konnte nicht gestartet werden."));
+    });
+    child.once("close", (code) => {
+      if (settled) return;
+      if (code !== 0) {
+        finish(new Error("WAV-Analyse fehlgeschlagen. Prüfe Dateiformat und Importlimits."));
+        return;
+      }
+      try {
+        finish(null, validateAudioReport(JSON.parse(Buffer.concat(stdoutChunks).toString("utf8"))));
+      } catch (error) {
+        finish(error instanceof SyntaxError
+          ? new Error("Der Audio-Analyzer lieferte keinen gültigen JSON-Report.")
+          : error);
+      }
+    });
+    timer = setTimeout(() => {
+      child.kill();
+      finish(new Error("Die lokale WAV-Analyse überschritt das Zeitlimit von 60 Sekunden."));
+    }, 60_000);
+  });
+}
+
 function installIpc() {
   const handle = (name, action) => {
     ipcMain.handle("aia:" + name, (event, ...args) => {
@@ -364,6 +506,65 @@ function installIpc() {
     });
   };
   handle("get-state", () => structuredClone(currentState));
+  handle("check-plugin-updates", () => checkPluginUpdates());
+  handle("import-audio", async () => {
+    if (currentState.accountBusy || reviewBusy || audioImportBusy) {
+      throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
+    }
+    audioImportBusy = true;
+    try {
+      const selection = await dialog.showOpenDialog(mainWindow, {
+        title: "WAV-Datei für lokale Analyse auswählen",
+        properties: ["openFile"],
+        filters: [{ name: "WAV-Audiodateien", extensions: ["wav", "wave"] }],
+      });
+      if (selection.canceled || selection.filePaths.length !== 1) return { cancelled: true };
+      const selectedPath = selection.filePaths[0];
+      if (!/\.(?:wav|wave)$/i.test(selectedPath)) throw new Error("Bitte wähle eine WAV-Datei aus.");
+      const report = await analyzeWavLocally(selectedPath);
+      lastAudioReport = report;
+      currentState.importedAudio = {
+        fileName: report.source.file_name,
+        sampleRateHz: report.source.sample_rate_hz,
+        channelCount: report.source.channel_count,
+        durationSeconds: report.source.duration_seconds,
+      };
+      currentState.lastReview = null;
+      publish();
+      return report;
+    } finally {
+      audioImportBusy = false;
+    }
+  });
+  handle("run-review", async (role) => {
+    if (!lastAudioReport || !currentState.importedAudio) {
+      throw new Error("Bitte zuerst eine WAV-Datei lokal analysieren.");
+    }
+    if (currentState.accountBusy || audioImportBusy) {
+      throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
+    }
+    const evidencePackage = buildEvidencePackage(lastAudioReport, role);
+    const result = await runReview(evidencePackage);
+    const specialistReviews = Object.values(result.specialist_reviews ?? {});
+    const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
+    const summary = {
+      analysisId: result.analysis_id,
+      status: result.status,
+      totalReviewContexts: result.total_review_contexts,
+      completion: result.completion,
+      readiness: result.chief_result?.readiness ?? "insufficient_data",
+      chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
+      findingCount,
+      departments: Object.values(result.departments ?? {}).map((item) => ({
+        roleId: item.role_id,
+        executionStatus: item.execution_status,
+        reviewStatus: item.result?.status ?? "not_returned",
+      })),
+    };
+    currentState.lastReview = summary;
+    publish();
+    return summary;
+  });
   const performSignIn = async (reconsent) => {
     if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
     currentState.accountBusy = true;
@@ -429,7 +630,7 @@ async function createWindow() {
     show: false,
     backgroundColor: "#050507",
     webPreferences: {
-      preload: join(ROOT, "companion", "preload.cjs"),
+      preload: join(COMPANION_DIR, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -439,7 +640,7 @@ async function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
   mainWindow.on("closed", () => { mainWindow = undefined; });
-  await mainWindow.loadFile(join(ROOT, "companion", "renderer", "index.html"));
+  await mainWindow.loadFile(join(COMPANION_DIR, "renderer", "index.html"));
   mainWindow.show();
 }
 
@@ -482,3 +683,10 @@ await refreshConnectionState().catch((error) => { currentState.notice = safeErro
 startLocalSocket();
 installIpc();
 await createWindow();
+
+// Check GitHub releases at startup and every six hours. On macOS, closing the
+// window does not quit the companion, so it can finish checks while Logic runs.
+void checkPluginUpdates();
+const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
+pluginUpdateTimer.unref?.();
+

@@ -12,34 +12,47 @@ The system analyzes audio and creates an evidence-based report. It does **not** 
 - Detailed findings with timestamps, measurements, confidence, limitations and manual recommendations.
 - Personal, local and noncommercial use.
 
-## Current repository status
-Implemented foundations:
-- C++20 analysis library with sample peak and RMS calculations.
-- Explicit accounting for non-finite input samples.
-- Radix-2 FFT frequency-band energy analysis with per-frame validity.
-- Time-aligned beat/vocal band-energy comparison (requires the caller to confirm alignment).
-- CMake build with warnings treated as errors.
-- Automated C++ tests and GitHub Actions matrix for Linux and macOS.
-- Strict JSON Schemas for analysis reports, immutable DSP evidence packages, specialist/department/Chief results and approved-knowledge proposals.
-- Machine-readable hierarchy of 101 review contexts: one Chief, ten department leads and 90 specialists.
-- Python review planner with source-input gating, bounded specialist batches and evidence-reference validation.
-- Specialist, department-lead and Chief prompt contracts.
-- Private local Sign in with ChatGPT architecture documented; no live sign-in or AI connection exists yet.
+## Current implementation status (feature branch)
 
-Not yet implemented:
-- AU plugin wrapper and Logic Pro integration.
-- Audio file/session ingestion and stereo analysis.
-- True-peak, LUFS, phase/mono and full mastering analysis.
-- Calibrated masking detection, listening/perceptual analysis and recommendations.
-- Local ChatGPT companion, OAuth sign-in, secure IPC and local knowledge index.
-- Live Responses API execution of the 101 Senior Audio Engineer review contexts and report generation.
+Implemented foundations and first integration milestone:
+- C++20 analysis library with sample peak, unweighted RMS, FFT band-energy and basic two-channel stereo statistics.
+- RIFF/WAVE reader for PCM 8/16/24/32-bit and IEEE-float 32-bit files, retaining each channel separately.
+- Local analyzer CLI with bounded file/sample limits, format validation and per-channel JSON results.
+- Native AUv2 effect bundle for Logic Pro. The current AU is a transparent pass-through meter; it exposes sample-peak and RMS parameters for the first two channels and does not alter audio.
+- macOS installer packaging and Companion DMG packaging workflow, with bundle checks and automatic update validation.
+- Companion local WAV import and sample-peak/RMS/stereo measurement display.
+- Evidence-package builder that forwards only locally measured numeric evidence and non-identifying technical metadata. File paths, filenames and raw audio are not sent to the model.
+- Local Sign in with ChatGPT client integration, explicit plan-usage consent, model selection and a no-paid-API-fallback policy.
+- 101 review contexts: one Chief, ten department leads and 90 specialists, with bounded orchestration, result validation and an execution ledger.
+- Companion UI action to start the review from the most recently imported WAV file and show the actual completion counts.
+- Automated C++/Python/JavaScript tests and GitHub Actions build checks.
+
+Important limits of this milestone:
+- The AU currently meters audio inside the Logic Pro plug-in instance. It does **not** stream the DAW audio buffer to the Companion or invoke the 101-role review directly from Logic Pro.
+- The connected review workflow currently starts from one WAV file imported in the Companion. The user must classify that file as full mix, vocal stem, beat stem or instrument stem. This selection is not inferred automatically.
+- A single-file review cannot complete specialists that require missing stems or measurements. Those roles must be recorded as `insufficient_input`; a partial review is not a full 101-role sign-off.
+- The current DSP evidence is limited to sample peak, unweighted RMS, WAV header metadata and basic zero-lag stereo statistics. This is not a complete vocal mix or mastering analyzer.
+- Custom AU graphics, full DAW/AU-to-Companion IPC, true-peak, LUFS, loudness range, spectral masking, advanced phase analysis, multi-file session ingestion and report persistence/export remain future work.
+- The sign-in DevKit integration is subject to its Noncommercial License. Do not use this route for a business, client service or other commercial advantage unless the licensing position is changed and independently cleared. The user's Go plan eligibility for direct plan usage also remains unconfirmed until the authorization response grants the required scope.
+
+## Local WAV analysis
+Build the analyzer and run its tests:
+
+```sh
+cmake -S . -B build -DAIA_BUILD_TESTS=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/aia_audio_analyze "/path/to/export.wav"
+```
+
+The first reader supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float, with up to eight channels. It keeps channels separate and reports only sample peak and unweighted sample RMS. It does not claim true peak, LUFS, stereo width, phase or mastering readiness. See [DSP Algorithm Notes](docs/DSP_ALGORITHM_NOTES.md) for format limits and error behavior.
 
 ## Expert review architecture
-Planned orchestration: **101 review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer instances.** The 90 specialist profiles are documented, but they are not yet running agents. The lead will validate evidence, reconcile conflicts and issue the final report.
+The system defines **101 auditable review contexts: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist Senior Audio Engineer contexts**. The execution runtime is implemented and connected to the local Companion provider callback. It uses the selected, separately authorized ChatGPT model; these are not 101 separate foundation models. Up to three specialist provider requests are active concurrently by default. Department leads run after their specialist results, and the Chief runs after the department summaries.
 
+Every review accounts for all 101 contexts. Roles without the required source or valid domain evidence are marked `insufficient_input`; provider failures and incomplete results remain visible in the execution ledger. The review must never claim a complete sign-off unless all 101 contexts actually return valid results.
 
 ## Review-plan CLI (implemented; no AI requests)
-
 The planner creates a traceable execution plan from the inputs that actually exist. It does **not** call ChatGPT and does not claim that a review was executed.
 
 ```bash
@@ -72,3 +85,8 @@ The integration is restricted to personal, noncommercial use under the OpenAI Si
 6. No API credentials, customer audio or private reports in this public repository.
 
 See [product requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [quality strategy](docs/QUALITY_STRATEGY.md), [DSP algorithm notes](docs/DSP_ALGORITHM_NOTES.md), [private local ChatGPT integration](docs/OPENAI_INTEGRATION.md), and [90 specialist profiles](docs/EXPERT_REVIEW_ROLES.md).
+
+## Analyzer UI preview
+The following image is the approved visual direction for the MeterLab-inspired 272MusicRecords Analyzer workspace. It is a **design preview only**; displayed readings and charts are illustrative and are not measurements from an actual audio session.
+![272MusicRecords Audio Intelligence — Analyzer UI design preview](docs/assets/analyzer-social-preview.svg)
+See [UI Design Specification v1](docs/UI_DESIGN_SPEC_V1.md) for layout, behavior, data-integrity and implementation requirements.

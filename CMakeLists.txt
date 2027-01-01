@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
 project(272MusicRecordsAudioIntelligence VERSION 0.1.0 LANGUAGES CXX)
-
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -8,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(aia_core
     src/analysis/metrics.cpp
     src/analysis/spectral.cpp
+    src/analysis/stereo.cpp
+    src/audio/wav_reader.cpp
 )
 target_include_directories(aia_core PUBLIC include)
 target_compile_features(aia_core PUBLIC cxx_std_20)
@@ -19,20 +20,118 @@ function(aia_enable_warnings target)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()
 endfunction()
-
 aia_enable_warnings(aia_core)
+
+add_executable(aia_audio_analyze tools/audio_analyze.cpp)
+target_link_libraries(aia_audio_analyze PRIVATE aia_core)
+aia_enable_warnings(aia_audio_analyze)
 
 option(AIA_BUILD_TESTS "Build unit tests" ON)
 if(AIA_BUILD_TESTS)
     enable_testing()
-
     add_executable(aia_metrics_tests tests/metrics_tests.cpp)
     target_link_libraries(aia_metrics_tests PRIVATE aia_core)
     aia_enable_warnings(aia_metrics_tests)
     add_test(NAME metrics COMMAND aia_metrics_tests)
 
+    add_executable(aia_stereo_tests tests/stereo_tests.cpp)
+    target_link_libraries(aia_stereo_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_stereo_tests)
+    add_test(NAME stereo COMMAND aia_stereo_tests)
+
     add_executable(aia_spectral_tests tests/spectral_tests.cpp)
     target_link_libraries(aia_spectral_tests PRIVATE aia_core)
     aia_enable_warnings(aia_spectral_tests)
     add_test(NAME spectral COMMAND aia_spectral_tests)
+
+    add_executable(aia_wav_reader_tests tests/wav_reader_tests.cpp)
+    target_link_libraries(aia_wav_reader_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_wav_reader_tests)
+    add_test(NAME wav_reader COMMAND aia_wav_reader_tests)
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME wav_cli_json
+            COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_analyze_cli_test.py"
+                    "$<TARGET_FILE:aia_audio_analyze>"
+        )
+    endif()
+endif()
+
+option(AIA_BUILD_AU_PLUGIN "Build the native macOS Audio Unit effect" ${APPLE})
+if(APPLE AND AIA_BUILD_AU_PLUGIN)
+    include(FetchContent)
+
+    # Pin Apple's AudioUnitSDK to an immutable commit. SDK v1.4.0 requires C++23.
+    FetchContent_Declare(
+        apple_audio_unit_sdk
+        GIT_REPOSITORY https://github.com/apple/AudioUnitSDK.git
+        GIT_TAG bd98b31feff57a15989fcfab4cd86dc63382b1ac
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_GetProperties(apple_audio_unit_sdk)
+    if(NOT apple_audio_unit_sdk_POPULATED)
+        FetchContent_Populate(apple_audio_unit_sdk)
+    endif()
+
+    set(AIA_AU_SDK_DIR "${apple_audio_unit_sdk_SOURCE_DIR}")
+    add_library(aia_audio_unit_sdk STATIC
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBase.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBuffer.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUBufferAllocator.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUEffectBase.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUInputElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUOutputElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUPlugInDispatch.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/AUScopeElement.cpp"
+        "${AIA_AU_SDK_DIR}/src/AudioUnitSDK/ComponentBase.cpp"
+    )
+    target_include_directories(aia_audio_unit_sdk PUBLIC "${AIA_AU_SDK_DIR}/include")
+    target_compile_features(aia_audio_unit_sdk PUBLIC cxx_std_23)
+    set_target_properties(aia_audio_unit_sdk PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    target_compile_definitions(aia_audio_unit_sdk PUBLIC AUSDK_HAVE_UI=0)
+    target_link_libraries(aia_audio_unit_sdk PUBLIC
+        "-framework AudioToolbox"
+        "-framework AudioUnit"
+        "-framework CoreAudio"
+        "-framework CoreFoundation"
+    )
+
+    add_library(AIAudioUnit MODULE src/au/AudioUnitPlugin.cpp)
+    target_link_libraries(AIAudioUnit PRIVATE aia_audio_unit_sdk)
+    target_compile_features(AIAudioUnit PRIVATE cxx_std_23)
+    set_target_properties(AIAudioUnit PROPERTIES
+        CXX_STANDARD 23
+        CXX_STANDARD_REQUIRED ON
+        PREFIX ""
+        OUTPUT_NAME "AIAudioUnit"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/au-module"
+    )
+
+    set(AIA_PLUGIN_VERSION "0.1.0" CACHE STRING "Version string embedded in the Audio Unit bundle")
+    if(NOT AIA_PLUGIN_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        message(FATAL_ERROR "AIA_PLUGIN_VERSION must use MAJOR.MINOR.PATCH format")
+    endif()
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/AUInfo.plist"
+        "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
+        @ONLY
+    )
+
+    set(AIA_AU_BUNDLE "${CMAKE_BINARY_DIR}/272MusicRecordsAudioIntelligence.component")
+    set(AIA_AU_EXECUTABLE "${AIA_AU_BUNDLE}/Contents/MacOS/AIAudioUnit")
+    add_custom_command(
+        OUTPUT "${AIA_AU_EXECUTABLE}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${AIA_AU_BUNDLE}/Contents/MacOS"
+        COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:AIAudioUnit>" "${AIA_AU_EXECUTABLE}"
+        COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
+            "${AIA_AU_BUNDLE}/Contents/Info.plist"
+        COMMAND codesign --force --deep --sign - "${AIA_AU_BUNDLE}"
+        DEPENDS AIAudioUnit "${CMAKE_BINARY_DIR}/AIAUInfo.plist"
+        VERBATIM
+    )
+    add_custom_target(aia_audio_unit_bundle ALL DEPENDS "${AIA_AU_EXECUTABLE}")
 endif()

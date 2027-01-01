@@ -1,0 +1,218 @@
+import { randomUUID } from "node:crypto";
+
+const ALLOWED_ROLES = new Set(["full_mix", "vocal_stem", "beat_stem", "instrument_stem"]);
+
+function finite(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function addMeasurement(items, {
+  evidenceId,
+  domain,
+  metric,
+  value,
+  unit,
+  inputId,
+  method,
+  limitations = [],
+  valid = true,
+}) {
+  const item = {
+    evidence_id: evidenceId,
+    domain,
+    metric,
+    evidence_type: "measured",
+    method,
+    input_id: inputId,
+    valid,
+    limitations,
+  };
+  if (valid) {
+    if (!finite(value) || typeof unit !== "string" || !unit) {
+      throw new TypeError("A valid measurement requires a finite value and unit.");
+    }
+    item.value = value;
+    item.unit = unit;
+  }
+  items.push(item);
+}
+
+/**
+ * Convert only metrics actually produced by the local WAV analyzer into the
+ * immutable evidence contract. Filenames, paths and raw audio never leave the
+ * local process.
+ */
+export function buildEvidencePackage(report, role = "full_mix", analysisId = randomUUID()) {
+  if (!report || typeof report !== "object" || report.schema_version !== "1.0" ||
+      report.status !== "ok" || report.analysis_type !== "sample_peak_rms") {
+    throw new TypeError("A validated local sample_peak_rms report is required.");
+  }
+  if (!ALLOWED_ROLES.has(role)) throw new TypeError("Unsupported audio input role.");
+  if (typeof analysisId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(analysisId)) {
+    throw new TypeError("Analysis ID must be short and opaque.");
+  }
+
+  const source = report.source;
+  if (!source || !Number.isSafeInteger(source.sample_rate_hz) || source.sample_rate_hz < 1 ||
+      !Number.isSafeInteger(source.channel_count) || source.channel_count < 1 || source.channel_count > 8 ||
+      !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
+      !finite(source.duration_seconds) || source.duration_seconds <= 0 ||
+      !Number.isSafeInteger(source.bits_per_sample) || source.bits_per_sample < 1 ||
+      !["pcm_integer", "ieee_float"].includes(source.encoding)) {
+    throw new TypeError("WAV source metadata is incomplete or invalid.");
+  }
+  const expectedDuration = source.frame_count / source.sample_rate_hz;
+  if (Math.abs(source.duration_seconds - expectedDuration) >
+      Math.max(1e-9, 0.5 / source.sample_rate_hz)) {
+    throw new TypeError("WAV duration does not match the decoded frame count.");
+  }
+  if (!Array.isArray(report.channels) || report.channels.length !== source.channel_count) {
+    throw new TypeError("The WAV report must contain one measurement record per channel.");
+  }
+
+  const inputId = "audio-001";
+  const nonFiniteCount = report.channels.reduce((sum, channel, index) => {
+    if (!channel || channel.channel !== index + 1 || channel.sample_count !== source.frame_count ||
+        !Number.isSafeInteger(channel.finite_sample_count) || channel.finite_sample_count < 0 ||
+        !Number.isSafeInteger(channel.non_finite_sample_count) || channel.non_finite_sample_count < 0 ||
+        channel.finite_sample_count + channel.non_finite_sample_count !== source.frame_count ||
+        !finite(channel.sample_peak_dbfs) || !finite(channel.rms_dbfs)) {
+      throw new TypeError("Channel measurements are incomplete or invalid.");
+    }
+    return sum + channel.non_finite_sample_count;
+  }, 0);
+
+  const items = [];
+  const method = "aia_audio_analyze 0.1.0; RIFF/WAVE header and decoded samples";
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-SAMPLE-RATE", domain: "sample_rate", metric: "sample_rate_hz",
+    value: source.sample_rate_hz, unit: "Hz", inputId, method,
+  });
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-BIT-DEPTH", domain: "quantization", metric: "bits_per_sample",
+    value: source.bits_per_sample, unit: "bit", inputId, method,
+    limitations: ["Bit depth is read from the WAV header; dither quality or prior processing cannot be inferred."],
+  });
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-CHANNEL-COUNT", domain: "channel_layout", metric: "channel_count",
+    value: source.channel_count, unit: "channels", inputId, method,
+    limitations: ["The WAV header provides channel count, not speaker assignment or session routing."],
+  });
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-NON-FINITE", domain: "input_integrity", metric: "non_finite_sample_count",
+    value: nonFiniteCount, unit: "samples", inputId, method,
+    limitations: ["This count covers decoded non-finite floating-point samples only."],
+  });
+
+  for (const channel of report.channels) {
+    addMeasurement(items, {
+      evidenceId: `E-CH${channel.channel}-SAMPLE-PEAK`,
+      domain: "sample_peak",
+      metric: "sample_peak_dbfs",
+      value: channel.sample_peak_dbfs,
+      unit: "dBFS",
+      inputId,
+      method: "aia_audio_analyze sample_peak_rms; channel-local sample peak",
+      limitations: [
+        "Sample peak is not oversampled true peak or inter-sample peak.",
+        ...(channel.non_finite_sample_count > 0 ? ["Non-finite samples were excluded from the measurement."] : []),
+      ],
+    });
+    addMeasurement(items, {
+      evidenceId: `E-CH${channel.channel}-RMS`,
+      domain: "rms",
+      metric: "unweighted_sample_rms_dbfs",
+      value: channel.rms_dbfs,
+      unit: "dBFS",
+      inputId,
+      method: "aia_audio_analyze sample_peak_rms; unweighted sample RMS",
+      limitations: [
+        "Unweighted sample RMS is not LUFS or a loudness-range measurement.",
+        ...(channel.non_finite_sample_count > 0 ? ["Non-finite samples were excluded from the measurement."] : []),
+      ],
+    });
+  }
+
+  if (source.channel_count === 2) {
+    const stereo = report.stereo_metrics;
+    if (!stereo || !Number.isSafeInteger(stereo.finite_pair_count) ||
+        !Number.isSafeInteger(stereo.non_finite_pair_count) ||
+        stereo.finite_pair_count < 0 || stereo.non_finite_pair_count < 0 ||
+        stereo.finite_pair_count + stereo.non_finite_pair_count !== source.frame_count ||
+        !["left_rms_dbfs", "right_rms_dbfs", "mid_rms_dbfs", "side_rms_dbfs"].every(key => finite(stereo[key])) ||
+        typeof stereo.side_to_mid_valid !== "boolean" || typeof stereo.correlation_valid !== "boolean") {
+      throw new TypeError("Stereo measurements are incomplete or invalid.");
+    }
+    const pairValid = stereo.finite_pair_count >= 2;
+    const stereoMethod = "aia_audio_analyze measure_stereo; two-channel, zero-lag statistics";
+    if (pairValid) {
+      addMeasurement(items, {
+        evidenceId: "E-STEREO-LEFT-RMS", domain: "stereo_balance", metric: "left_rms_dbfs",
+        value: stereo.left_rms_dbfs, unit: "dBFS", inputId, method: stereoMethod,
+      });
+      addMeasurement(items, {
+        evidenceId: "E-STEREO-RIGHT-RMS", domain: "stereo_balance", metric: "right_rms_dbfs",
+        value: stereo.right_rms_dbfs, unit: "dBFS", inputId, method: stereoMethod,
+      });
+      addMeasurement(items, {
+        evidenceId: "E-STEREO-MID-RMS", domain: "mid_side", metric: "mid_rms_dbfs",
+        value: stereo.mid_rms_dbfs, unit: "dBFS", inputId, method: stereoMethod,
+      });
+      addMeasurement(items, {
+        evidenceId: "E-STEREO-SIDE-RMS", domain: "mid_side", metric: "side_rms_dbfs",
+        value: stereo.side_rms_dbfs, unit: "dBFS", inputId, method: stereoMethod,
+      });
+      addMeasurement(items, {
+        evidenceId: "E-STEREO-BALANCE-DELTA", domain: "stereo_balance", metric: "left_minus_right_rms_db",
+        value: stereo.left_rms_dbfs - stereo.right_rms_dbfs, unit: "dB", inputId, method: stereoMethod,
+      });
+    } else {
+      for (const [evidenceId, domain, metric] of [
+        ["E-STEREO-LEFT-RMS", "stereo_balance", "left_rms_dbfs"],
+        ["E-STEREO-RIGHT-RMS", "stereo_balance", "right_rms_dbfs"],
+        ["E-STEREO-MID-RMS", "mid_side", "mid_rms_dbfs"],
+        ["E-STEREO-SIDE-RMS", "mid_side", "side_rms_dbfs"],
+        ["E-STEREO-BALANCE-DELTA", "stereo_balance", "left_minus_right_rms_db"],
+      ]) {
+        addMeasurement(items, {
+          evidenceId, domain, metric, inputId, method: stereoMethod, valid: false,
+          limitations: ["Fewer than two finite stereo sample pairs; no valid stereo measurement is available."],
+        });
+      }
+    }
+    addMeasurement(items, {
+      evidenceId: "E-STEREO-WIDTH-RATIO", domain: "stereo_width", metric: "side_to_mid_rms_db",
+      value: stereo.side_to_mid_db, unit: "dB", inputId, method: stereoMethod,
+      valid: pairValid && stereo.side_to_mid_valid && finite(stereo.side_to_mid_db),
+      limitations: ["Side-to-mid is an RMS ratio indicator, not a perceptual stereo-width score."],
+    });
+    addMeasurement(items, {
+      evidenceId: "E-STEREO-CORRELATION", domain: "phase", metric: "zero_lag_pearson_correlation",
+      value: stereo.correlation, unit: "coefficient", inputId, method: stereoMethod,
+      valid: pairValid && stereo.correlation_valid && finite(stereo.correlation),
+      limitations: ["Zero-lag correlation alone does not establish phase coherence, mono compatibility or frequency-dependent alignment."],
+    });
+  } else if (report.stereo_metrics !== null) {
+    throw new TypeError("Mono or multichannel reports must not contain a two-channel stereo summary.");
+  }
+
+  return {
+    schema_version: "1.0.0",
+    analysis_id: analysisId,
+    engine: { name: "272MusicRecords Audio Intelligence DSP Core", version: "0.1.0" },
+    audio_inputs: [{
+      input_id: inputId,
+      role,
+      sample_rate_hz: source.sample_rate_hz,
+      channels: source.channel_count,
+      duration_seconds: source.duration_seconds,
+      sample_count: source.frame_count,
+    }],
+    available_inputs: [role],
+    alignment: {
+      status: "not_applicable",
+      limitations: ["Es wurde genau eine WAV-Datei analysiert; keine Stem-Ausrichtung wurde geprüft."],
+    },
+    evidence_items: items,
+  };
+}

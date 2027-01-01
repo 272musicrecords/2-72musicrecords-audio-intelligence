@@ -1,0 +1,86 @@
+#!/bin/bash
+set -euo pipefail
+
+TARGET_VOLUME="${3:-/}"
+case "$TARGET_VOLUME" in
+  ""|"/") TARGET_VOLUME="/" ;;
+  /*) ;;
+  *) echo "Ungültiges Installer-Zielvolume." >&2; exit 1 ;;
+esac
+
+PAYLOAD_BUNDLE="${TARGET_VOLUME%/}/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component"
+INFO_PLIST="$PAYLOAD_BUNDLE/Contents/Info.plist"
+PLUGIN_EXECUTABLE="$PAYLOAD_BUNDLE/Contents/MacOS/AIAudioUnit"
+
+if [[ ! -d "$PAYLOAD_BUNDLE" || ! -f "$INFO_PLIST" || ! -x "$PLUGIN_EXECUTABLE" ]]; then
+  echo "Das Installationspaket enthält keine vollständige Audio Unit." >&2
+  exit 1
+fi
+
+/usr/bin/plutil -lint "$INFO_PLIST" >/dev/null
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")"
+BUNDLE_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")"
+if [[ "$BUNDLE_ID" != "com.272musicrecords.audio-intelligence.au" || "$BUNDLE_EXECUTABLE" != "AIAudioUnit" ]]; then
+  echo "Die Audio Unit hat unerwartete Bundle-Metadaten." >&2
+  exit 1
+fi
+/usr/bin/codesign --verify --deep --strict "$PAYLOAD_BUNDLE"
+
+CONSOLE_USER="$(/usr/bin/stat -f%Su /dev/console)"
+case "$CONSOLE_USER" in
+  ""|root|loginwindow)
+    echo "Bitte melde dich am Mac an und starte den Installer aus deiner Benutzersitzung." >&2
+    exit 1
+    ;;
+esac
+
+USER_HOME="$(/usr/bin/dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory | /usr/bin/awk '{print $2}')"
+if [[ -z "$USER_HOME" || "$USER_HOME" != /Users/* || ! -d "$USER_HOME" ]]; then
+  echo "Das Benutzerverzeichnis konnte nicht sicher ermittelt werden." >&2
+  exit 1
+fi
+
+run_as_user() {
+  /usr/bin/sudo -u "$CONSOLE_USER" -H "$@"
+}
+
+PLUGIN_DIR="$USER_HOME/Library/Audio/Plug-Ins/Components"
+PLUGIN_BUNDLE="$PLUGIN_DIR/272MusicRecordsAudioIntelligence.component"
+INSTALL_ID="$(/usr/bin/uuidgen)"
+STAGED_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.new.$INSTALL_ID"
+BACKUP_BUNDLE="$PLUGIN_DIR/.272MusicRecordsAudioIntelligence.component.backup.$INSTALL_ID"
+
+cleanup() {
+  run_as_user /bin/rm -rf "$STAGED_BUNDLE" 2>/dev/null || true
+  if [[ -e "$BACKUP_BUNDLE" || -L "$BACKUP_BUNDLE" ]]; then
+    if [[ ! -e "$PLUGIN_BUNDLE" && ! -L "$PLUGIN_BUNDLE" ]]; then
+      run_as_user /bin/mv "$BACKUP_BUNDLE" "$PLUGIN_BUNDLE" 2>/dev/null || true
+    fi
+  fi
+}
+trap cleanup EXIT
+
+run_as_user /bin/mkdir -p "$PLUGIN_DIR"
+run_as_user /usr/bin/ditto "$PAYLOAD_BUNDLE" "$STAGED_BUNDLE"
+run_as_user /usr/bin/codesign --verify --deep --strict "$STAGED_BUNDLE"
+
+if [[ -e "$PLUGIN_BUNDLE" || -L "$PLUGIN_BUNDLE" ]]; then
+  run_as_user /bin/mv "$PLUGIN_BUNDLE" "$BACKUP_BUNDLE"
+fi
+
+if ! run_as_user /bin/mv "$STAGED_BUNDLE" "$PLUGIN_BUNDLE"; then
+  if [[ -e "$BACKUP_BUNDLE" || -L "$BACKUP_BUNDLE" ]]; then
+    run_as_user /bin/mv "$BACKUP_BUNDLE" "$PLUGIN_BUNDLE"
+  fi
+  echo "Die neue Audio Unit konnte nicht aktiviert werden; die vorherige Version wurde wiederhergestellt." >&2
+  exit 1
+fi
+
+if [[ -e "$BACKUP_BUNDLE" || -L "$BACKUP_BUNDLE" ]]; then
+  run_as_user /bin/rm -rf "$BACKUP_BUNDLE"
+fi
+
+echo "272MusicRecords Audio Intelligence wurde für $CONSOLE_USER installiert:"
+echo "$PLUGIN_BUNDLE"
+echo "Logic Pro bei Bedarf neu starten, damit die Audio Unit neu erkannt wird."
+exit 0

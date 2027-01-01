@@ -11,8 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: core-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # v2 avoids stale pending runs created before the macOS runner change.
+  group: core-ci-v2-${{ github.workflow }}-${{ github.ref }}
+  # New commits supersede older CI attempts for the same PR/branch.
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -20,11 +22,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macos-26-intel avoids the currently constrained macOS ARM64 hosted pool.
+        # The ARM64 product binary is cross-compiled separately on this Intel host.
+        os: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
       - name: Build
@@ -53,3 +65,69 @@ jobs:
         run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
       - name: Test C++ core
         run: ctest --test-dir build --output-on-failure
+      - name: Check Companion JavaScript syntax
+        run: |
+          node --check companion/main.mjs
+          node --check companion/preload.cjs
+          node --check companion/renderer/renderer.js
+          node --check companion/evidence-package.mjs
+          node --check companion/preview-server.mjs
+          node --check companion/preview/mock-preload.js
+          node --check companion/updater.mjs
+          node --test tests/*.test.mjs
+          bash -n packaging/pkg-scripts/postinstall
+          test -x packaging/pkg-scripts/postinstall
+
+      - name: Configure Apple Silicon cross-build
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=OFF -DAIA_BUILD_AU_PLUGIN=ON -DCMAKE_OSX_ARCHITECTURES=arm64
+      - name: Build Apple Silicon analyzer and Audio Unit
+        if: runner.os == 'macOS'
+        run: cmake --build build-arm64 --parallel
+      - name: Validate Apple Silicon Audio Unit
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint build-arm64/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
+          codesign --verify --deep --strict build-arm64/272MusicRecordsAudioIntelligence.component
+          lipo build-arm64/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch arm64
+          file build-arm64/aia_audio_analyze | grep -E 'arm64|universal'
+
+      - name: Validate native Intel Audio Unit bundle
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
+          codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
+          lipo build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch x86_64
+      - name: Build macOS Audio Unit installer
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
+          ditto build/272MusicRecordsAudioIntelligence.component 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
+          sudo chown -R root:wheel build/pkgroot
+          pkgbuild --root build/pkgroot --scripts packaging/pkg-scripts --identifier com.272musicrecords.audio-intelligence.installer --version "0.1.0" --install-location / build/272MusicRecords-Audio-Intelligence.pkg
+      - name: Upload Intel Audio Unit installer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-unit-installer-macos-x64
+          path: build/272MusicRecords-Audio-Intelligence.pkg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload Intel WAV analyzer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-analyzer-macos-x64
+          path: build/aia_audio_analyze
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload Apple Silicon Audio Unit and analyzer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aia-audio-unit-macos-arm64
+          path: |
+            build-arm64/272MusicRecordsAudioIntelligence.component
+            build-arm64/aia_audio_analyze
+          if-no-files-found: error
+          retention-days: 7

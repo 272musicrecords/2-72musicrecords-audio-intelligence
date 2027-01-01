@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +73,10 @@ def build_review_plan(
         ready, unavailable = [], []
         for role in department["specialists"]:
             required = department["required_inputs"]
-            missing = ["one_audio_input"] if required == ["any_audio_input"] and not _inputs_satisfied(required, available) else sorted(set(required) - available)
+            if required == ["any_audio_input"]:
+                missing = [] if _inputs_satisfied(required, available) else ["one_audio_input"]
+            else:
+                missing = sorted(set(required) - available)
             if department["department_id"] == "D05" and not alignment_verified:
                 missing.append("verified_stem_alignment")
             if not missing:
