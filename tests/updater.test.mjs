@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   compareReleaseVersions,
+  inspectZipArchive,
   parseReleaseVersion,
   pluginAssetName,
   validateArchiveEntryNames,
@@ -73,6 +74,54 @@ test("accepts only the expected Logic Pro AUv2 bundle metadata", () => {
     "AIAudioUnit", "../AIAudioUnit"
   )));
   assert.throws(() => validateAudioUnitBundleMetadata(validPlist.replace("0.1.0", "latest")));
+});
+
+test("parses a safe VST3 ZIP central directory", () => {
+  const archive = makeZipArchive(validVstEntries);
+  assert.deepEqual(inspectZipArchive(archive), validVstEntries.map((entry) => entry.name));
+  assert.equal(validateArchiveEntryNames(inspectZipArchive(archive)), true);
+});
+
+test("rejects symlinks in VST3 update archives before extraction", () => {
+  const archive = makeZipArchive([
+    ...validVstEntries,
+    {
+      name: "272MusicRecordsAudioIntelligence.vst3/Contents/Resources/escape",
+      payload: "../outside",
+      mode: 0xa1ff,
+    },
+  ]);
+  assert.throws(() => inspectZipArchive(archive), /symbolischen Link/);
+});
+
+test("rejects duplicate and case-colliding ZIP paths", () => {
+  const archive = makeZipArchive([
+    ...validVstEntries,
+    { name: "272MusicRecordsAudioIntelligence.vst3/Contents/info.plist", payload: "duplicate" },
+  ]);
+  assert.throws(() => inspectZipArchive(archive), /doppelte oder kollidierende/);
+});
+
+test("rejects oversized and highly compressed ZIP entries", () => {
+  const oversized = makeZipArchive([
+    { name: "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+      payload: "x", compressedSize: 1, uncompressedSize: 512 * 1024 * 1024 + 1 },
+  ]);
+  assert.throws(() => inspectZipArchive(oversized), /Größenlimit/);
+
+  const highRatio = makeZipArchive([
+    { name: "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+      payload: "x", compressedSize: 1, uncompressedSize: 501 },
+  ]);
+  assert.throws(() => inspectZipArchive(highRatio), /Kompressionsverhältnis/);
+});
+
+test("rejects local and central ZIP header filename mismatches", () => {
+  const archive = makeZipArchive([
+    { name: "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+      localName: "outside/Info.plist", payload: "plist" },
+  ]);
+  assert.throws(() => inspectZipArchive(archive), /stimmt nicht/);
 });
 
 test("accepts only a self-contained macOS VST3 bundle archive", () => {
