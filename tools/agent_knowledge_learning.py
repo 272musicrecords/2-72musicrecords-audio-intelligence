@@ -27,7 +27,7 @@ MAX_FETCH_ATTEMPTS = 2
 MAX_SOURCE_CHARS = 9000
 MAX_DEPARTMENT_SOURCES = 5
 MAX_NOTES_PER_SPECIALIST = 1
-MAX_CLAIM_CHARS = 600
+MAX_CLAIM_CHARS = 400
 
 
 def utc_now() -> str:
@@ -582,7 +582,16 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
     if lead_approved_ids:
         chief_brief = {
             "role": manifest["chief"],
-            "department_audits": lead_audits,
+            "department_audits": [
+                {
+                    "department_id": audit["department_id"],
+                    "lead_role_id": audit["lead_role_id"],
+                    "summary": audit["summary"][:500],
+                    "approved_note_ids": audit["approved_note_ids"],
+                    "rejected_note_ids": audit["rejected_note_ids"],
+                }
+                for audit in lead_audits
+            ],
             "department_knowledge": [
                 {
                     "note_id": note_id,
