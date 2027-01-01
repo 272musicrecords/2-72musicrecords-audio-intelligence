@@ -1044,7 +1044,45 @@ private:
                 "invalid_window_count", static_cast<double>(band.invalid_window_count),
                 "windows", true, "Count of retained channel windows unavailable for this band.");
         }
-        json << "]}";
+        const std::size_t retainedFrameCount =
+            snapshot.spectrum.window_count * aia::analysis::kSpectrumCaptureFrameSize;
+        const std::size_t waveformPointCount = std::min<std::size_t>(512U, retainedFrameCount);
+        json << "],\"waveform_envelope\":{\"method\":\"min_max_envelope\""
+             << ",\"source\":\"sampled_live_windows\""
+             << ",\"continuous_time\":false"
+             << ",\"points_per_channel\":" << waveformPointCount
+             << ",\"channels\":[";
+        for (std::size_t channel = 0; channel < snapshot.spectrum.channel_count; ++channel) {
+            if (channel > 0U) json << ',';
+            json << "{\"channel\":" << (channel + 1U) << ",\"points\":[";
+            for (std::size_t point = 0; point < waveformPointCount; ++point) {
+                const std::size_t begin = point * retainedFrameCount / waveformPointCount;
+                const std::size_t end = (point + 1U) * retainedFrameCount / waveformPointCount;
+                float minimum = std::numeric_limits<float>::max();
+                float maximum = std::numeric_limits<float>::lowest();
+                bool valid = false;
+                for (std::size_t sampleIndex = begin; sampleIndex < end; ++sampleIndex) {
+                    const std::size_t window = sampleIndex /
+                        aia::analysis::kSpectrumCaptureFrameSize;
+                    const std::size_t offset = sampleIndex %
+                        aia::analysis::kSpectrumCaptureFrameSize;
+                    const float value = snapshot.spectrum.windows[window][channel][offset];
+                    if (!std::isfinite(value)) continue;
+                    minimum = std::min(minimum, value);
+                    maximum = std::max(maximum, value);
+                    valid = true;
+                }
+                if (point > 0U) json << ',';
+                if (valid) {
+                    json << "{\"min\":" << minimum << ",\"max\":" << maximum
+                         << ",\"valid\":true}";
+                } else {
+                    json << "{\"min\":null,\"max\":null,\"valid\":false}";
+                }
+            }
+            json << "]}";
+        }
+        json << "]}}";
         return json.str();
     }
 

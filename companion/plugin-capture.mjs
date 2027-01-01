@@ -27,6 +27,55 @@ function readCount(metrics, evidenceId) {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+function summarizeWaveformEnvelope(envelope, expectedChannels) {
+  if (envelope === undefined || envelope === null) return null;
+  if (!isRecord(envelope) ||
+      envelope.method !== "min_max_envelope" ||
+      envelope.source !== "sampled_live_windows" ||
+      envelope.continuous_time !== false ||
+      !Number.isSafeInteger(envelope.points_per_channel) ||
+      envelope.points_per_channel < 0 || envelope.points_per_channel > 512 ||
+      !Array.isArray(envelope.channels)) {
+    throw new TypeError("Ungültige VST3-Waveform-Metadaten.");
+  }
+  if (envelope.points_per_channel === 0 && envelope.channels.length === 0) return null;
+  if (envelope.points_per_channel < 1 || envelope.channels.length !== expectedChannels) {
+    throw new TypeError("Unvollständige VST3-Waveform-Kanäle.");
+  }
+
+  const channels = envelope.channels.map((channel, index) => {
+    if (!isRecord(channel) || channel.channel !== index + 1 ||
+        !Array.isArray(channel.points) ||
+        channel.points.length !== envelope.points_per_channel) {
+      throw new TypeError("Ungültige VST3-Waveform-Kanalzuordnung.");
+    }
+    const points = channel.points.map((point) => {
+      if (!isRecord(point) || typeof point.valid !== "boolean") {
+        throw new TypeError("Ungültiger VST3-Waveform-Punkt.");
+      }
+      if (!point.valid) {
+        if (point.min !== null || point.max !== null) {
+          throw new TypeError("Ungültige Waveform-Punkte dürfen keine Zahlen enthalten.");
+        }
+        return { min: null, max: null, valid: false };
+      }
+      if (!finiteNumber(point.min) || !finiteNumber(point.max) || point.min > point.max) {
+        throw new TypeError("VST3-Waveform-Punkt enthält einen ungültigen Min/Max-Wert.");
+      }
+      return { min: point.min, max: point.max, valid: true };
+    });
+    return { channel: channel.channel, points };
+  });
+
+  return {
+    method: envelope.method,
+    source: envelope.source,
+    continuousTime: false,
+    pointsPerChannel: envelope.points_per_channel,
+    channels,
+  };
+}
+
 /**
  * Converts the VST3's numeric-only evidence package into the small, validated
  * view model consumed by the Companion Analyzer. No audio samples or paths are
@@ -147,6 +196,9 @@ export function summarizePluginCapture(evidencePackage) {
     };
   }
 
+  const waveform = summarizeWaveformEnvelope(
+    evidencePackage.waveform_envelope, input.channels);
+
   return {
     source: "vst3_live_capture",
     analysisId: evidencePackage.analysis_id,
@@ -158,5 +210,6 @@ export function summarizePluginCapture(evidencePackage) {
     channels,
     stereo,
     spectrum,
+    waveform,
   };
 }

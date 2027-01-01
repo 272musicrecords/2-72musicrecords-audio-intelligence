@@ -604,6 +604,9 @@ async function startPluginReview(evidencePackage) {
     throw new Error("Es läuft bereits ein Vorgang im Companion.");
   }
   const liveCapture = summarizePluginCapture(evidencePackage);
+  // Waveform min/max is a local display aid, not model-review evidence.
+  const reviewEvidencePackage = { ...evidencePackage };
+  delete reviewEvidencePackage.waveform_envelope;
   pluginReviewStarting = true;
   currentState.reviewBusy = true;
   currentState.livePluginCapture = liveCapture;
@@ -611,14 +614,14 @@ async function startPluginReview(evidencePackage) {
   lastAudioReport = undefined;
   currentState.notice = "VST3 hat eine 101-Rollen-Review angefordert.";
   try {
-    currentState.lastReview = await createPendingReviewSummary(evidencePackage);
+    currentState.lastReview = await createPendingReviewSummary(reviewEvidencePackage);
   } catch (error) {
     pluginReviewStarting = false;
     currentState.reviewBusy = false;
     throw error;
   }
   publish();
-  void runReview(evidencePackage)
+  void runReview(reviewEvidencePackage)
     .then(async (result) => {
       currentState.lastReview = await summarizeReviewResult(result);
       currentState.notice = result.status === "completed"
@@ -687,6 +690,37 @@ function validateAudioReport(report) {
         !Number.isFinite(channel.sample_peak_dbfs) || !Number.isFinite(channel.rms_linear) ||
         channel.rms_linear < 0 || !Number.isFinite(channel.rms_dbfs)) {
       throw new Error("Ein Kanal enthält ungültige Messwerte.");
+    }
+  }
+
+  if (report.waveform !== undefined) {
+    const waveform = report.waveform;
+    if (!waveform || typeof waveform !== "object" || Array.isArray(waveform) ||
+        waveform.method !== "min_max_envelope" ||
+        waveform.source !== "full_file" ||
+        waveform.continuous_time !== true ||
+        !Number.isSafeInteger(waveform.points_per_channel) ||
+        waveform.points_per_channel < 1 || waveform.points_per_channel > 512 ||
+        !Array.isArray(waveform.channels) ||
+        waveform.channels.length !== source.channel_count) {
+      throw new Error("Ungültige WAV-Waveform-Metadaten.");
+    }
+    for (let index = 0; index < waveform.channels.length; index += 1) {
+      const channel = waveform.channels[index];
+      if (!channel || channel.channel !== index + 1 ||
+          !Array.isArray(channel.points) ||
+          channel.points.length !== waveform.points_per_channel) {
+        throw new Error("Ungültige WAV-Waveform-Kanalzuordnung.");
+      }
+      for (const point of channel.points) {
+        if (!point || typeof point !== "object" || Array.isArray(point) ||
+            typeof point.valid !== "boolean" ||
+            (point.valid &&
+              (!Number.isFinite(point.min) || !Number.isFinite(point.max) || point.min > point.max)) ||
+            (!point.valid && (point.min !== null || point.max !== null))) {
+          throw new Error("Ungültiger WAV-Waveform-Punkt.");
+        }
+      }
     }
   }
 

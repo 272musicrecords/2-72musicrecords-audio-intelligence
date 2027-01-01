@@ -35,6 +35,49 @@ std::string json_escape(std::string_view value) {
     }
     return result;
 }
+void write_waveform_envelope(
+    std::ostream& output,
+    const std::vector<std::vector<float>>& channels,
+    std::size_t frame_count) {
+    constexpr std::size_t kMaximumPoints = 512U;
+    const std::size_t point_count = std::min(kMaximumPoints, frame_count);
+    output << "  \"waveform\": {\n"
+           << "    \"method\": \"min_max_envelope\",\n"
+           << "    \"source\": \"full_file\",\n"
+           << "    \"continuous_time\": true,\n"
+           << "    \"points_per_channel\": " << point_count << ",\n"
+           << "    \"channels\": [\n";
+    for (std::size_t channel_index = 0; channel_index < channels.size(); ++channel_index) {
+        const auto& samples = channels[channel_index];
+        output << "      {\"channel\": " << (channel_index + 1U) << ", \"points\": [";
+        for (std::size_t point = 0; point < point_count; ++point) {
+            const std::size_t begin = point * frame_count / point_count;
+            const std::size_t end = (point + 1U) * frame_count / point_count;
+            float minimum = std::numeric_limits<float>::max();
+            float maximum = std::numeric_limits<float>::lowest();
+            bool valid = false;
+            for (std::size_t sample = begin; sample < end; ++sample) {
+                const float value = samples[sample];
+                if (!std::isfinite(value)) continue;
+                minimum = std::min(minimum, value);
+                maximum = std::max(maximum, value);
+                valid = true;
+            }
+            if (point > 0U) output << ',';
+            if (valid) {
+                output << "{\"min\":" << minimum
+                       << ",\"max\":" << maximum
+                       << ",\"valid\":true}";
+            } else {
+                output << "{\"min\":null,\"max\":null,\"valid\":false}";
+            }
+        }
+        output << "]}" << (channel_index + 1U == channels.size() ? "\n" : ",\n");
+    }
+    output << "    ]\n"
+           << "  }";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -188,7 +231,9 @@ int main(int argc, char** argv) {
                   << (band_index + 1U == reference_spectrum.bands.size() ? "\n" : ",\n");
     }
     std::cout << "    ]\n"
-              << "  },\n"
+              << "  },\n";
+    write_waveform_envelope(std::cout, audio.channels, audio.frame_count);
+    std::cout << ",\n"
               << "  \"limitations\": [\n"
               << "    \"Sample peak, unweighted sample RMS, basic stereo statistics and a mean-power third-octave spectrum only.\",\n"
               << "    \"Third-octave spectrum averages up to eight distributed windows per channel; it is not a narrow-bin spectrogram or a masking verdict.\",\n"

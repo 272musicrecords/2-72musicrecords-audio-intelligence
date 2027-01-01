@@ -125,6 +125,92 @@ function renderSpectrum(report) {
     " Fenster je Kanal · Datenlücken bleiben getrennt · kein zeitaufgelöstes Spektrogramm";
 }
 
+function formatWaveformDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "—";
+  if (seconds < 60) return seconds.toFixed(2) + " s";
+  const minutes = Math.floor(seconds / 60);
+  const remaining = (seconds % 60).toFixed(1).padStart(4, "0");
+  return minutes + ":" + remaining;
+}
+
+function renderWaveform(waveform, {
+  durationSeconds = null,
+  sourceLabel = "Keine Daten",
+  continuousTime = false,
+} = {}) {
+  const leftTrace = byId("waveform-trace-left");
+  const rightTrace = byId("waveform-trace-right");
+  const empty = byId("waveform-empty");
+  const status = byId("waveform-status");
+  const startLabel = byId("waveform-time-start");
+  const endLabel = byId("waveform-time-end");
+
+  leftTrace.setAttribute("d", "");
+  rightTrace.setAttribute("d", "");
+  leftTrace.hidden = true;
+  rightTrace.hidden = true;
+
+  if (!waveform || waveform.method !== "min_max_envelope" ||
+      !Array.isArray(waveform.channels) || waveform.channels.length === 0) {
+    empty.hidden = false;
+    status.textContent = "Keine Daten";
+    startLabel.textContent = "Zeit";
+    endLabel.textContent = "Keine Zeitbasis";
+    return;
+  }
+
+  const visibleChannels = waveform.channels.slice(0, 2);
+  let peak = 0;
+  let validPointCount = 0;
+  for (const channel of visibleChannels) {
+    for (const point of channel.points ?? []) {
+      if (point?.valid === true && Number.isFinite(point.min) && Number.isFinite(point.max)) {
+        peak = Math.max(peak, Math.abs(point.min), Math.abs(point.max));
+        validPointCount += 1;
+      }
+    }
+  }
+  if (validPointCount === 0) {
+    empty.hidden = false;
+    status.textContent = "Keine gültigen Waveform-Punkte";
+    startLabel.textContent = continuousTime ? "0 s" : "Stichprobenfenster";
+    endLabel.textContent = continuousTime
+      ? formatWaveformDuration(durationSeconds)
+      : "Zeitachse nicht kontinuierlich";
+    return;
+  }
+
+  const paths = [leftTrace, rightTrace];
+  visibleChannels.forEach((channel, channelIndex) => {
+    const points = channel.points;
+    const center = visibleChannels.length === 1 ? 89 : channelIndex === 0 ? 44 : 134;
+    const halfHeight = visibleChannels.length === 1 ? 77 : 36;
+    const scale = peak > 0 ? halfHeight / peak : halfHeight;
+    const commands = [];
+    points.forEach((point, index) => {
+      if (point?.valid !== true || !Number.isFinite(point.min) ||
+          !Number.isFinite(point.max) || point.min > point.max) return;
+      const x = points.length <= 1 ? 500 : 2 + (index / (points.length - 1)) * 996;
+      const top = center - point.max * scale;
+      const bottom = center - point.min * scale;
+      commands.push("M " + x.toFixed(2) + " " + top.toFixed(2) +
+        " V " + bottom.toFixed(2));
+    });
+    paths[channelIndex].setAttribute("d", commands.join(" "));
+    paths[channelIndex].hidden = commands.length === 0;
+  });
+
+  empty.hidden = true;
+  const channelLabel = waveform.channels.length > 2
+    ? " · Kanäle 1–2 von " + waveform.channels.length
+    : waveform.channels.length === 2 ? " · L/R" : " · Mono";
+  status.textContent = sourceLabel + channelLabel + " · Min/Max";
+  startLabel.textContent = continuousTime ? "0 s" : "Stichprobenfenster";
+  endLabel.textContent = continuousTime
+    ? formatWaveformDuration(durationSeconds)
+    : "Zeitachse nicht kontinuierlich";
+}
+
 function renderAudioReport(report) {
   const source = report.source;
   const duration = source.duration_seconds < 60
@@ -147,6 +233,11 @@ function renderAudioReport(report) {
   byId("sample-peak-summary").textContent = "Je Kanal oben";
   byId("rms-summary").textContent = "Je Kanal oben";
   renderSpectrum(report);
+  renderWaveform(report.waveform, {
+    durationSeconds: source.duration_seconds,
+    sourceLabel: "WAV · vollständige Datei",
+    continuousTime: report.waveform?.continuous_time === true,
+  });
 
   const list = byId("peak-readouts");
   list.replaceChildren();
@@ -249,6 +340,11 @@ function renderPluginCapture(capture) {
   } else {
     renderSpectrum({ spectrum: null });
   }
+  renderWaveform(capture.waveform, {
+    durationSeconds: capture.durationSeconds,
+    sourceLabel: "VST3 · verteilte Capture-Fenster",
+    continuousTime: false,
+  });
 
   const list = byId("peak-readouts");
   list.replaceChildren();
