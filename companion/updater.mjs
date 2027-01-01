@@ -220,7 +220,9 @@ export function validateArchiveEntryNames(entries) {
       throw new Error("Das Update-Archiv enthält einen unzulässigen Pfad.");
     }
     const parts = entry.split("/");
-    if (parts.some((part) => part === "." || part === "..")) {
+    if (parts.some((part, index) =>
+      part === "." || part === ".." ||
+      (part === "" && index !== parts.length - 1))) {
       throw new Error("Das Update-Archiv enthält einen Pfad außerhalb des Plugin-Ordners.");
     }
     if (!entry.startsWith(prefix)) {
