@@ -1,6 +1,7 @@
 #include "aia/analysis/stereo.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 
 namespace aia::analysis {
