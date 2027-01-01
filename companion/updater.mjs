@@ -48,6 +48,151 @@ export function pluginAssetName(arch) {
   return "272musicrecords-audio-intelligence-vst3-macos-" + arch + ".zip";
 }
 
+const MAX_UNCOMPRESSED_ARCHIVE_BYTES = 512 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRY_BYTES = 256 * 1024 * 1024;
+const MAX_COMPRESSION_RATIO = 500;
+
+function readZipUInt16(buffer, offset) {
+  if (offset < 0 || offset + 2 > buffer.length) throw new Error("Das ZIP-Archiv ist abgeschnitten.");
+  return buffer.readUInt16LE(offset);
+}
+
+function readZipUInt32(buffer, offset) {
+  if (offset < 0 || offset + 4 > buffer.length) throw new Error("Das ZIP-Archiv ist abgeschnitten.");
+  return buffer.readUInt32LE(offset);
+}
+
+function decodeZipName(buffer, flags) {
+  if ((flags & 0x0800) !== 0) {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  }
+  return buffer.toString("latin1");
+}
+
+export function inspectZipArchive(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 22 || buffer.length > MAX_ARCHIVE_BYTES) {
+    throw new Error("Das Plugin-Update-Archiv hat eine ungültige Größe.");
+  }
+
+  const searchStart = Math.max(0, buffer.length - 22 - 65535);
+  let eocdOffset = -1;
+  for (let offset = buffer.length - 22; offset >= searchStart; offset -= 1) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50) {
+      const commentLength = readZipUInt16(buffer, offset + 20);
+      if (offset + 22 + commentLength === buffer.length) {
+        eocdOffset = offset;
+        break;
+      }
+    }
+  }
+  if (eocdOffset < 0) throw new Error("Das ZIP-Archiv besitzt keinen gültigen Abschlussdatensatz.");
+
+  const diskNumber = readZipUInt16(buffer, eocdOffset + 4);
+  const centralDirectoryDisk = readZipUInt16(buffer, eocdOffset + 6);
+  const entriesOnDisk = readZipUInt16(buffer, eocdOffset + 8);
+  const entryCount = readZipUInt16(buffer, eocdOffset + 10);
+  const centralDirectorySize = readZipUInt32(buffer, eocdOffset + 12);
+  const centralDirectoryOffset = readZipUInt32(buffer, eocdOffset + 16);
+  if (diskNumber !== 0 || centralDirectoryDisk !== 0 ||
+      entriesOnDisk !== entryCount ||
+      entryCount === 0 || entryCount > 2000 ||
+      entryCount === 0xffff ||
+      centralDirectorySize === 0xffffffff ||
+      centralDirectoryOffset === 0xffffffff ||
+      centralDirectoryOffset + centralDirectorySize !== eocdOffset) {
+    throw new Error("Das ZIP-Archiv verwendet ein nicht unterstütztes oder ungültiges Layout.");
+  }
+
+  const entries = [];
+  const normalizedNames = new Set();
+  let totalUncompressed = 0;
+  let offset = centralDirectoryOffset;
+
+  for (let index = 0; index < entryCount; index += 1) {
+    if (readZipUInt32(buffer, offset) !== 0x02014b50) {
+      throw new Error("Das ZIP-Zentralverzeichnis ist beschädigt.");
+    }
+    const madeBy = readZipUInt16(buffer, offset + 4);
+    const flags = readZipUInt16(buffer, offset + 8);
+    const compressionMethod = readZipUInt16(buffer, offset + 10);
+    const compressedSize = readZipUInt32(buffer, offset + 20);
+    const uncompressedSize = readZipUInt32(buffer, offset + 24);
+    const nameLength = readZipUInt16(buffer, offset + 28);
+    const extraLength = readZipUInt16(buffer, offset + 30);
+    const commentLength = readZipUInt16(buffer, offset + 32);
+    const externalAttributes = readZipUInt32(buffer, offset + 38);
+    const localHeaderOffset = readZipUInt32(buffer, offset + 42);
+    const headerEnd = offset + 46 + nameLength + extraLength + commentLength;
+    if (nameLength === 0 || headerEnd > eocdOffset ||
+        compressedSize === 0xffffffff || uncompressedSize === 0xffffffff ||
+        localHeaderOffset === 0xffffffff ||
+        (flags & 0x0001) !== 0 ||
+        (compressionMethod !== 0 && compressionMethod !== 8)) {
+      throw new Error("Das ZIP-Archiv enthält einen ungültigen oder verschlüsselten Eintrag.");
+    }
+
+    const nameBytes = buffer.subarray(offset + 46, offset + 46 + nameLength);
+    const name = decodeZipName(nameBytes, flags);
+    if (!name || name.includes("\0") || name.includes("\\")) {
+      throw new Error("Das ZIP-Archiv enthält einen ungültigen Dateinamen.");
+    }
+    const normalizedName = name.normalize("NFC").toLowerCase();
+    if (normalizedNames.has(normalizedName)) {
+      throw new Error("Das ZIP-Archiv enthält doppelte oder kollidierende Dateinamen.");
+    }
+    normalizedNames.add(normalizedName);
+
+    const creatorOs = madeBy >>> 8;
+    const unixMode = externalAttributes >>> 16;
+    const unixType = unixMode & 0xf000;
+    const isDirectory = name.endsWith("/");
+    if (creatorOs === 3 && unixType !== 0 &&
+        unixType !== 0x8000 && unixType !== 0x4000) {
+      throw new Error("Das ZIP-Archiv enthält einen symbolischen Link oder einen Spezialdateityp.");
+    }
+    if (creatorOs === 3 && ((isDirectory && unixType === 0x8000) ||
+        (!isDirectory && unixType === 0x4000))) {
+      throw new Error("Der ZIP-Dateityp stimmt nicht mit dem Dateinamen überein.");
+    }
+
+    if (uncompressedSize > MAX_ARCHIVE_ENTRY_BYTES) {
+      throw new Error("Ein Plugin-Archiv-Eintrag überschreitet das Größenlimit.");
+    }
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_UNCOMPRESSED_ARCHIVE_BYTES) {
+      throw new Error("Das entpackte Plugin-Archiv überschreitet das Größenlimit.");
+    }
+    if (uncompressedSize > 0 &&
+        (compressedSize === 0 || uncompressedSize / compressedSize > MAX_COMPRESSION_RATIO)) {
+      throw new Error("Das Plugin-Archiv enthält ein unzulässiges Kompressionsverhältnis.");
+    }
+
+    if (readZipUInt32(buffer, localHeaderOffset) !== 0x04034b50) {
+      throw new Error("Ein ZIP-Lokaleintrag besitzt einen ungültigen Header.");
+    }
+    const localFlags = readZipUInt16(buffer, localHeaderOffset + 6);
+    const localMethod = readZipUInt16(buffer, localHeaderOffset + 8);
+    const localNameLength = readZipUInt16(buffer, localHeaderOffset + 26);
+    const localExtraLength = readZipUInt16(buffer, localHeaderOffset + 28);
+    const localNameStart = localHeaderOffset + 30;
+    const localDataStart = localNameStart + localNameLength + localExtraLength;
+    if ((localFlags & 0x0001) !== 0 || localFlags !== flags || localMethod !== compressionMethod ||
+        localNameLength !== nameLength ||
+        decodeZipName(buffer.subarray(localNameStart, localNameStart + localNameLength), localFlags) !== name ||
+        localDataStart + compressedSize > centralDirectoryOffset) {
+      throw new Error("Der lokale ZIP-Eintrag stimmt nicht mit dem Zentralverzeichnis überein.");
+    }
+
+    entries.push(name);
+    offset = headerEnd;
+  }
+
+  if (offset !== centralDirectoryOffset + centralDirectorySize) {
+    throw new Error("Das ZIP-Zentralverzeichnis enthält unerwartete Zusatzdaten.");
+  }
+  return entries;
+}
+
 export function validateArchiveEntryNames(entries) {
   if (!Array.isArray(entries) || entries.length === 0 || entries.length > 2000) {
     throw new Error("Das Update-Archiv enthält eine ungültige Dateiliste.");
@@ -134,6 +279,9 @@ async function downloadAsset(asset, fetchImpl, destination) {
   if (bytes.length === 0 || bytes.length > MAX_ARCHIVE_BYTES) {
     throw new Error("Das Plugin-Update hat eine ungültige Dateigröße.");
   }
+  // Inspect the ZIP central directory before extraction. Reject symlinks,
+  // duplicate names, unsupported compression, encrypted entries and zip bombs.
+  validateArchiveEntryNames(inspectZipArchive(bytes));
   await writeFile(destination, bytes, { mode: 0o600, flag: "wx" });
   return createHash("sha256").update(bytes).digest("hex");
 }
