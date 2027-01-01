@@ -97,7 +97,7 @@ jobs:
           plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
           codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
           test -x build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
-          lipo -verify_arch ${{ matrix.cmake_arch }} build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+          lipo build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch ${{ matrix.cmake_arch }}
 
       - name: Package native Audio Unit archive
         run: |
