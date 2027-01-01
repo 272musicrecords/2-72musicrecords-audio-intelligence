@@ -31,3 +31,18 @@ test("CI builds Universal2 macOS bundles on the Intel hosted pool", async () => 
   assert.ok(workflow.includes('lipo "$REVIEW_RUNTIME" -verify_arch arm64'));
   assert.ok(workflow.includes("macos-26-intel"));
 });
+
+test("ARM64 release bundles use Universal 2 on the Intel runner pool", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/release-vst3.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes("cmake_arch: universal2"));
+  assert.ok(workflow.includes("runner_arch: x86_64"));
+  assert.ok(workflow.includes("runtime_arch: arm64"));
+  assert.ok(workflow.includes('verify_archs: "x86_64 arm64"'));
+  assert.ok(workflow.includes("TARGET_ARCHS=\"x86_64;arm64\""));
+  assert.ok(workflow.includes("os: macos-26-intel"));
+  assert.ok(workflow.includes("--target-architecture ${{ matrix.runtime_arch }}"));
+  assert.ok(workflow.includes('lipo "$PLUGIN_BINARY" -verify_arch ${{ matrix.verify_archs }}'));
+  assert.ok(!workflow.includes("os: macos-26\n"));
+  assert.ok(!workflow.includes("-DAIA_PLUGIN_ARCHITECTURE="));
+});

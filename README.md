@@ -23,7 +23,7 @@ The first native VST3 processor has now been added to the Studio One branch:
 - The audio callback performs no allocation, locks, file access or network access.
 - The official Steinberg VST3 SDK is pinned to a specific commit and fetched by CMake.
 
-**Build verification:** The CI workflow now uses the macos-26 Intel hosted pool to build Universal 2 VST3/AUv2 binaries and an ARM64 Companion package. The toolchain and CMake configuration have passed; full packaging verification and the real Studio One host validation on the target M2 are still required before release.
+**Build verification (1 January 2027):** GitHub Actions run #505 passed on Linux and the macOS Intel runner. The macOS job built and verified the Universal 2 VST3/AUv2 bundles, ARM64 review runtime and Companion DMG; package metadata, signatures and architecture slices passed. The Studio One host test on the target M2 remains outstanding.
 
 This confirms the build and packaging pipeline, **not** a real Studio One host test. The current milestone remains a meter/pass-through effect, not the finished MeterLab-style analyzer.
 
