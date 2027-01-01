@@ -117,7 +117,9 @@ function renderSpectrum(report) {
   trace.hidden = false;
   empty.hidden = true;
   status.textContent = "1/3-Oktav · " + validBandCount + " valide Bänder";
-  source.textContent = "Quelle: Kanal-Mittelwert";
+  source.textContent = spectrum.source === "vst3_live_capture"
+    ? "Quelle: Studio-One-Live-Capture · Mittelwert der Kanäle"
+    : "Quelle: Kanal-Mittelwert";
   footnote.textContent =
     "Gemittelte Bandenergie · bis zu " + String(spectrum.windows_analyzed_per_channel) +
     " Fenster je Kanal · Datenlücken bleiben getrennt · kein zeitaufgelöstes Spektrogramm";
@@ -242,15 +244,11 @@ function renderPluginCapture(capture) {
   byId("sample-peak-summary").textContent = "Live je Kanal";
   byId("rms-summary").textContent = "Live je Kanal";
 
-  const trace = byId("spectrum-trace");
-  trace.setAttribute("d", "");
-  trace.hidden = true;
-  byId("spectrum-empty").hidden = false;
-  byId("spectrum-empty").textContent = "Live-Spektrum noch nicht berechnet";
-  byId("spectrum-status").textContent = "Keine Live-Spektraldaten";
-  byId("spectrum-source-legend").textContent = "Quelle: keine";
-  byId("spectrum-footnote").textContent =
-    "Der aktuelle VST3-Live-Capture überträgt noch keine 1/3-Oktav-Bänder.";
+  if (capture.spectrum) {
+    renderSpectrum({ spectrum: capture.spectrum });
+  } else {
+    renderSpectrum({ spectrum: null });
+  }
 
   const list = byId("peak-readouts");
   list.replaceChildren();

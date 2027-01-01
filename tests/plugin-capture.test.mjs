@@ -40,6 +40,16 @@ function packageForStereo() {
       metric("E-STEREO-CORRELATION", 0.73, "coefficient"),
       metric("E-STEREO-FINITE-PAIRS", 95998, "sample_pairs"),
       metric("E-STEREO-NON-FINITE-PAIRS", 2, "sample_pairs"),
+      metric("E-SPECTRUM-WINDOWS-ANALYZED", 8, "windows"),
+      metric("E-SPECTRUM-CANDIDATE-WINDOWS", 12, "windows"),
+      metric("E-SPECTRUM-FRAME-SIZE", 16384, "samples"),
+      metric("E-SPECTRUM-NON-FINITE", 0, "boolean"),
+      metric("E-SPECTRUM-1000HZ", -15, "dBFS"),
+      metric("E-SPECTRUM-1000HZ-VALID-WINDOWS", 16, "windows"),
+      metric("E-SPECTRUM-1000HZ-INVALID-WINDOWS", 0, "windows"),
+      { ...metric("E-SPECTRUM-20000HZ", null, "", false), domain: "spectrum", metric: "third_octave_band_20000_hz_rms_dbfs" },
+      metric("E-SPECTRUM-20000HZ-VALID-WINDOWS", 0, "windows"),
+      metric("E-SPECTRUM-20000HZ-INVALID-WINDOWS", 16, "windows"),
     ],
   };
 }
@@ -58,6 +68,15 @@ test("maps validated VST3 channel and stereo evidence to the Companion Analyzer"
   assert.equal(summary.stereo.sideToMidDb, -8.2);
   assert.equal(summary.stereo.correlation, 0.73);
   assert.equal(summary.stereo.finiteSamplePairCount, 95998);
+  assert.equal(summary.spectrum.status, "available");
+  assert.equal(summary.spectrum.windows_analyzed_per_channel, 8);
+  const oneK = summary.spectrum.bands.find((band) => band.center_hz === 1000);
+  assert.equal(oneK.valid, true);
+  assert.equal(oneK.rms_dbfs, -15);
+  assert.equal(oneK.valid_window_count, 16);
+  const twentyK = summary.spectrum.bands.find((band) => band.center_hz === 20000);
+  assert.equal(twentyK.valid, false);
+  assert.equal(twentyK.rms_dbfs, null);
 });
 
 test("does not invent values for evidence marked invalid or missing", () => {

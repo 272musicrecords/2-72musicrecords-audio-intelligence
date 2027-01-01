@@ -56,6 +56,11 @@ if(AIA_BUILD_TESTS)
     aia_enable_warnings(aia_spectral_tests)
     add_test(NAME spectral COMMAND aia_spectral_tests)
 
+    add_executable(aia_spectrum_sampler_tests tests/spectrum_sampler_tests.cpp)
+    target_link_libraries(aia_spectrum_sampler_tests PRIVATE aia_core)
+    aia_enable_warnings(aia_spectrum_sampler_tests)
+    add_test(NAME spectrum_sampler COMMAND aia_spectrum_sampler_tests)
+
     add_executable(aia_wav_reader_tests tests/wav_reader_tests.cpp)
     target_link_libraries(aia_wav_reader_tests PRIVATE aia_core)
     aia_enable_warnings(aia_wav_reader_tests)

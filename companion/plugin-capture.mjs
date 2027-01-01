@@ -102,6 +102,51 @@ export function summarizePluginCapture(evidencePackage) {
     };
   }
 
+  const spectrumWindows = readCount(metrics, "E-SPECTRUM-WINDOWS-ANALYZED");
+  const spectrumFrameSize = readCount(metrics, "E-SPECTRUM-FRAME-SIZE");
+  const spectrumNonFinite = readMetric(metrics, "E-SPECTRUM-NON-FINITE");
+  let spectrum = null;
+  if (spectrumWindows !== null && spectrumFrameSize !== null && spectrumFrameSize > 0) {
+    const bands = [];
+    const bandPattern = /^third_octave_band_(\\d+(?:_\\d+)?)_hz_rms_dbfs$/;
+    for (const item of evidencePackage.evidence_items) {
+      if (item.domain !== "spectrum" || typeof item.metric !== "string") continue;
+      const match = bandPattern.exec(item.metric);
+      if (!match) continue;
+      const centerHz = Number(match[1].replace("_", "."));
+      if (!Number.isFinite(centerHz) || centerHz <= 0) continue;
+      const frequencyToken = match[1];
+      const prefix = "E-SPECTRUM-" + frequencyToken + "HZ";
+      const validCount = readCount(metrics, prefix + "-VALID-WINDOWS");
+      const invalidCount = readCount(metrics, prefix + "-INVALID-WINDOWS");
+      const valid = item.valid === true && finiteNumber(item.value) && item.unit === "dBFS";
+      bands.push({
+        center_hz: centerHz,
+        low_hz: centerHz / 1.122462048309373,
+        high_hz: centerHz * 1.122462048309373,
+        rms_linear: valid ? 10 ** (item.value / 20) : null,
+        rms_dbfs: valid ? item.value : null,
+        valid_window_count: validCount ?? 0,
+        invalid_window_count: invalidCount ?? spectrumWindows * input.channels,
+        error: valid ? null : "invalid_or_unavailable_band",
+        valid,
+      });
+    }
+    bands.sort((left, right) => left.center_hz - right.center_hz);
+    const validBandCount = bands.filter((band) => band.valid).length;
+    spectrum = {
+      status: validBandCount > 0 ? "available" : "unavailable",
+      method: "third_octave_mean_power",
+      frame_size: spectrumFrameSize,
+      windows_analyzed_per_channel: spectrumWindows,
+      channel_aggregation: "mean_power_across_channels",
+      contains_non_finite_samples: spectrumNonFinite === 1,
+      error: spectrumWindows === 0 ? "insufficient_samples" : null,
+      bands,
+      source: "vst3_live_capture",
+    };
+  }
+
   return {
     source: "vst3_live_capture",
     analysisId: evidencePackage.analysis_id,
@@ -112,5 +157,6 @@ export function summarizePluginCapture(evidencePackage) {
     sampleCount: input.sample_count,
     channels,
     stereo,
+    spectrum,
   };
 }

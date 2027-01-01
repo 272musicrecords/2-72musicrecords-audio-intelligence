@@ -8,6 +8,8 @@
  */
 #include "aia/analysis/metrics.hpp"
 #include "aia/analysis/stereo.hpp"
+#include "aia/analysis/spectral.hpp"
+#include "aia/analysis/spectrum_sampler.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #include "public.sdk/source/vst/vstparameters.h"
@@ -27,11 +29,13 @@
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <span>
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <sys/socket.h>
@@ -95,6 +99,7 @@ struct CaptureSnapshot {
     std::array<std::uint64_t, 2> nonFiniteSamples{};
     aia::analysis::StereoSufficientStatistics stereo{};
     bool stereoStatisticsValid{true};
+    aia::analysis::SpectrumWindowSnapshot spectrum{};
 };
 
 struct BridgeDescriptor {
@@ -518,7 +523,7 @@ public:
             }
             recordCapture(
                 meters, channelsToProcess, data.numSamples,
-                channelsToProcess > 1 ? input[0] : nullptr,
+                channelsToProcess > 0 ? input[0] : nullptr,
                 channelsToProcess > 1 ? input[1] : nullptr);
         } else if (data.symbolicSampleSize == kSample64) {
             auto** input = data.inputs[0].channelBuffers64;
@@ -538,7 +543,7 @@ public:
             }
             recordCapture(
                 meters, channelsToProcess, data.numSamples,
-                channelsToProcess > 1 ? input[0] : nullptr,
+                channelsToProcess > 0 ? input[0] : nullptr,
                 channelsToProcess > 1 ? input[1] : nullptr);
         } else {
             return kResultFalse;
@@ -619,6 +624,7 @@ private:
             stereoSumMidSquared_.store(0.0, std::memory_order_relaxed);
             stereoSumSideSquared_.store(0.0, std::memory_order_relaxed);
             stereoStatisticsValid_.store(true, std::memory_order_relaxed);
+            spectrumSampler_.reset();
         }
 
         const int32 boundedChannels = std::min<int32>(channelCount, 2);
@@ -659,6 +665,11 @@ private:
             nonFiniteSamples_[index].fetch_add(meter.nonFiniteSamples, std::memory_order_relaxed);
         }
 
+        if (stereoLeft != nullptr) {
+            spectrumSampler_.append(stereoLeft, stereoRight,
+                static_cast<std::size_t>(boundedChannels), static_cast<std::size_t>(numSamples));
+        }
+
         if (boundedChannels >= 2 && stereoLeft != nullptr && stereoRight != nullptr) {
             aia::analysis::StereoSufficientStatistics blockStereo{};
             aia::analysis::accumulate_stereo(
@@ -697,8 +708,7 @@ private:
         captureSequence_.fetch_add(1, std::memory_order_release);
     }
 
-    CaptureSnapshot captureSnapshot() const noexcept {
-        CaptureSnapshot snapshot{};
+    void captureSnapshot(CaptureSnapshot& snapshot) const noexcept {
         for (;;) {
             const std::uint64_t before = captureSequence_.load(std::memory_order_acquire);
             if ((before & 1U) != 0U) continue;
@@ -726,8 +736,9 @@ private:
             snapshot.stereo.sum_side_squared = stereoSumSideSquared_.load(std::memory_order_relaxed);
             snapshot.stereoStatisticsValid =
                 stereoStatisticsValid_.load(std::memory_order_relaxed);
+            spectrumSampler_.copyTo(snapshot.spectrum);
             const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
-            if (before == after && (after & 1U) == 0U) return snapshot;
+            if (before == after && (after & 1U) == 0U) return;
         }
     }
 
@@ -741,12 +752,98 @@ private:
             descriptor.token + "\",\"type\":\"status\"}";
     }
 
+    static aia::analysis::SpectrumProfile analyzeCapturedSpectrum(
+        const aia::analysis::SpectrumWindowSnapshot& capture,
+        double sampleRate) {
+        aia::analysis::SpectrumProfile combined{};
+        if (capture.window_count == 0U || capture.channel_count == 0U ||
+            capture.channel_count > aia::analysis::kSpectrumCaptureMaxChannels ||
+            !std::isfinite(sampleRate) || sampleRate <= 0.0) {
+            combined.error = aia::analysis::BandAnalysisError::insufficient_samples;
+            return combined;
+        }
+
+        std::array<long double, 30> powerSums{};
+        std::array<std::size_t, 30> validCounts{};
+        std::array<std::size_t, 30> invalidCounts{};
+        bool haveTemplate = false;
+
+        for (std::size_t channel = 0; channel < capture.channel_count; ++channel) {
+            std::vector<float> channelSamples;
+            channelSamples.reserve(capture.window_count * aia::analysis::kSpectrumCaptureFrameSize);
+            for (std::size_t window = 0; window < capture.window_count; ++window) {
+                const auto& samples = capture.windows[window][channel];
+                channelSamples.insert(channelSamples.end(), samples.begin(), samples.end());
+            }
+
+            const auto measured = aia::analysis::measure_third_octave_spectrum(
+                channelSamples, sampleRate,
+                aia::analysis::kSpectrumCaptureFrameSize,
+                aia::analysis::kSpectrumCaptureMaxWindows);
+            combined.contains_non_finite_samples =
+                combined.contains_non_finite_samples || measured.contains_non_finite_samples;
+
+            if (!haveTemplate) {
+                combined.error = measured.error;
+                combined.frame_size = measured.frame_size;
+                combined.windows_analyzed = measured.windows_analyzed;
+                combined.bands = measured.bands;
+                for (auto& band : combined.bands) {
+                    band.rms_linear = 0.0;
+                    band.rms_dbfs = -120.0;
+                    band.valid_window_count = 0U;
+                    band.invalid_window_count = 0U;
+                    band.valid = false;
+                    band.error = aia::analysis::BandAnalysisError::insufficient_samples;
+                }
+                haveTemplate = true;
+            }
+
+            const std::size_t count = std::min(measured.bands.size(), powerSums.size());
+            for (std::size_t index = 0; index < count; ++index) {
+                const auto& band = measured.bands[index];
+                validCounts[index] += band.valid_window_count;
+                invalidCounts[index] += band.invalid_window_count;
+                if (band.valid && band.valid_window_count > 0U &&
+                    std::isfinite(band.rms_linear) && band.rms_linear >= 0.0) {
+                    powerSums[index] += static_cast<long double>(band.rms_linear) *
+                        static_cast<long double>(band.rms_linear) *
+                        static_cast<long double>(band.valid_window_count);
+                }
+            }
+        }
+
+        if (!haveTemplate || combined.bands.empty()) {
+            combined.error = aia::analysis::BandAnalysisError::insufficient_samples;
+            return combined;
+        }
+
+        for (std::size_t index = 0; index < combined.bands.size() && index < powerSums.size(); ++index) {
+            auto& band = combined.bands[index];
+            band.valid_window_count = validCounts[index];
+            band.invalid_window_count = invalidCounts[index];
+            band.valid = validCounts[index] > 0U;
+            if (band.valid) {
+                band.rms_linear = std::sqrt(static_cast<double>(
+                    powerSums[index] / static_cast<long double>(validCounts[index])));
+                band.rms_dbfs = band.rms_linear > 0.0
+                    ? std::max(-120.0, 20.0 * std::log10(band.rms_linear))
+                    : -120.0;
+                band.error = aia::analysis::BandAnalysisError::none;
+            } else if (band.error == aia::analysis::BandAnalysisError::none) {
+                band.error = aia::analysis::BandAnalysisError::invalid_frequency_band;
+            }
+        }
+        combined.error = aia::analysis::BandAnalysisError::none;
+        return combined;
+    }
+
     std::string buildEvidencePackage(const CaptureSnapshot& snapshot, std::uint64_t sequence) const {
         const int32 selectedRole = std::clamp(roleIndex_.load(std::memory_order_acquire), 0, 3);
         constexpr std::array<const char*, 4> roles{
             "full_mix", "vocal_stem", "beat_stem", "instrument_stem"};
         const std::string inputId = "vst3-input-001";
-        const std::string method = "272MusicRecords VST3 live capture; finite samples; sample_peak_rms_stereo_sufficient_statistics";
+        const std::string method = "272MusicRecords VST3 live capture; sample_peak_rms_stereo_and_sampled_third_octave_spectrum";
         const std::string limitations = "[\"Live VST3 capture; no offline stem alignment was supplied.\"]";
 
         std::ostringstream json;
@@ -832,6 +929,43 @@ private:
                 static_cast<double>(stereo.non_finite_pair_count), "sample_pairs", true,
                 "Pairs containing NaN or Inf are counted and excluded from stereo statistics.");
         }
+        const auto spectrum = analyzeCapturedSpectrum(snapshot.spectrum, snapshot.sampleRate);
+        appendMetric("E-SPECTRUM-WINDOWS-ANALYZED", "spectrum_metadata",
+            "windows_analyzed_per_channel",
+            static_cast<double>(snapshot.spectrum.window_count), "windows",
+            true, "Deterministic bounded reservoir of non-overlapping live windows sampled across the capture.");
+        appendMetric("E-SPECTRUM-CANDIDATE-WINDOWS", "spectrum_metadata",
+            "candidate_window_count",
+            static_cast<double>(snapshot.spectrum.candidate_window_count), "windows",
+            true, "Count of complete 16384-sample windows observed by the live sampler.");
+        appendMetric("E-SPECTRUM-FRAME-SIZE", "spectrum_metadata",
+            "fft_frame_size", static_cast<double>(spectrum.frame_size == 0U
+                ? aia::analysis::kSpectrumCaptureFrameSize : spectrum.frame_size),
+            "samples", true, "Hann-windowed FFT frame size.");
+        appendMetric("E-SPECTRUM-NON-FINITE", "spectrum_metadata",
+            "contains_non_finite_samples", spectrum.contains_non_finite_samples ? 1.0 : 0.0,
+            "boolean", true, "Non-finite samples in retained windows invalidate only affected windows.");
+        for (const auto& band : spectrum.bands) {
+            std::ostringstream frequency;
+            frequency << std::fixed << std::setprecision(1) << band.center_hz;
+            std::string frequencyToken = frequency.str();
+            if (frequencyToken.size() > 2U &&
+                frequencyToken.substr(frequencyToken.size() - 2U) == ".0") {
+                frequencyToken.resize(frequencyToken.size() - 2U);
+            }
+            std::replace(frequencyToken.begin(), frequencyToken.end(), '.', '_');
+            const std::string evidencePrefix = "E-SPECTRUM-" + frequencyToken + "HZ";
+            const std::string metricName = "third_octave_band_" + frequencyToken + "_hz_rms_dbfs";
+            appendMetric(evidencePrefix, "spectrum", metricName.c_str(),
+                band.rms_dbfs, "dBFS", band.valid,
+                "Mean-power third-octave band level across retained live windows and available channels; this is not a masking verdict.");
+            appendMetric(evidencePrefix + "-VALID-WINDOWS", "spectrum_metadata",
+                "valid_window_count", static_cast<double>(band.valid_window_count),
+                "windows", true, "Count of valid retained channel windows contributing to this band.");
+            appendMetric(evidencePrefix + "-INVALID-WINDOWS", "spectrum_metadata",
+                "invalid_window_count", static_cast<double>(band.invalid_window_count),
+                "windows", true, "Count of retained channel windows unavailable for this band.");
+        }
         json << "]}";
         return json.str();
     }
@@ -875,13 +1009,14 @@ private:
                         updateStatusFromResponse(response);
 
                         if (reviewRequested_.load(std::memory_order_acquire)) {
-                            const CaptureSnapshot snapshot = captureSnapshot();
-                            if (snapshot.frames == 0 || snapshot.channels == 0 ||
-                                !std::isfinite(snapshot.sampleRate) || snapshot.sampleRate <= 0.0) {
+                            auto snapshot = std::make_unique<CaptureSnapshot>();
+                            captureSnapshot(*snapshot);
+                            if (snapshot->frames == 0 || snapshot->channels == 0 ||
+                                !std::isfinite(snapshot->sampleRate) || snapshot->sampleRate <= 0.0) {
                                 reviewRequested_.store(false, std::memory_order_release);
                                 reviewState_.store(static_cast<int32>(ReviewState::failed), std::memory_order_release);
                             } else {
-                                const std::string evidence = buildEvidencePackage(snapshot, ++requestSequence);
+                                const std::string evidence = buildEvidencePackage(*snapshot, ++requestSequence);
                                 const std::string reviewJson =
                                     "{\"id\":\"" + makeRequestId(requestSequence) +
                                     "\",\"token\":\"" + descriptor.token +
@@ -976,6 +1111,7 @@ private:
     std::atomic<double> stereoSumMidSquared_{0.0};
     std::atomic<double> stereoSumSideSquared_{0.0};
     std::atomic<bool> stereoStatisticsValid_{true};
+    aia::analysis::SpectrumWindowSampler spectrumSampler_{};
     std::atomic<int32> roleIndex_{0};
     std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
     std::atomic<std::uint32_t> reviewCompleted_{0};

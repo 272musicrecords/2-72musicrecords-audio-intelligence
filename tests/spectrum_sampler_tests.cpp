@@ -1,0 +1,97 @@
+#include "aia/analysis/spectrum_sampler.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <vector>
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+}
+
+int main() {
+    using aia::analysis::SpectrumWindowSampler;
+    using aia::analysis::SpectrumWindowSnapshot;
+    constexpr std::size_t frame = aia::analysis::kSpectrumCaptureFrameSize;
+
+    SpectrumWindowSampler sampler;
+    std::vector<float> left(frame * 2U + 123U);
+    std::vector<float> right(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = static_cast<float>(i % 97U) / 97.0F;
+        right[i] = -left[i];
+    }
+
+    // Different host block sizes must still form contiguous, exact FFT windows.
+    sampler.append(left.data(), right.data(), 2U, 257U);
+    sampler.append(left.data() + 257U, right.data() + 257U, 2U, 8191U);
+    sampler.append(left.data() + 8448U, right.data() + 8448U, 2U, left.size() - 8448U);
+    require(sampler.partialSampleCount() == 123U, "trailing partial samples retained for next block");
+
+    SpectrumWindowSnapshot snapshot{};
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 2U, "two complete windows captured");
+    require(snapshot.channel_count == 2U, "stereo channel count retained");
+    require(snapshot.candidate_window_count == 2U, "candidate window count retained");
+    for (std::size_t window = 0; window < 2U; ++window) {
+        const std::size_t start = window * frame;
+        require(snapshot.windows[window][0][0] == left[start],
+                "left window starts at the correct absolute sample");
+        require(snapshot.windows[window][0][frame - 1U] == left[start + frame - 1U],
+                "left window end matches the original signal");
+        require(snapshot.windows[window][1][0] == right[start],
+                "right channel remains aligned with left");
+    }
+
+    // Reservoir size is bounded for arbitrarily long sessions. Each retained
+    // window must be intact and originate from one complete source frame.
+    sampler.reset();
+    constexpr std::size_t candidateFrames = 20U;
+    std::vector<float> longSignal(frame * candidateFrames);
+    std::vector<float> longRight(longSignal.size());
+    for (std::size_t index = 0; index < candidateFrames; ++index) {
+        std::fill_n(longSignal.data() + index * frame, frame,
+                    static_cast<float>(index + 1U) * 0.01F);
+        std::fill_n(longRight.data() + index * frame, frame,
+                    -static_cast<float>(index + 1U) * 0.01F);
+    }
+    sampler.append(longSignal.data(), longRight.data(), 2U, longSignal.size());
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == aia::analysis::kSpectrumCaptureMaxWindows,
+            "reservoir never exceeds its fixed window capacity");
+    require(snapshot.candidate_window_count == candidateFrames,
+            "reservoir observes every completed source window");
+    for (std::size_t window = 0; window < snapshot.window_count; ++window) {
+        const float value = snapshot.windows[window][0][0];
+        require(value >= 0.01F && value <= 0.20F, "retained window comes from the source");
+        require(std::abs(snapshot.windows[window][0][frame - 1U] - value) < 1e-7F,
+                "reservoir never mixes samples from different windows");
+        require(std::abs(snapshot.windows[window][1][0] + value) < 1e-7F,
+                "stereo channels are sampled as an aligned pair");
+    }
+
+    // Mono mode is explicit; no synthetic right-channel spectrum is reported.
+    sampler.reset();
+    std::vector<double> mono(frame, 0.125);
+    sampler.append(mono.data(), static_cast<const double*>(nullptr), 1U, mono.size());
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 1U && snapshot.channel_count == 1U,
+            "mono capture reports one channel only");
+    require(snapshot.windows[0][0][frame / 2U] == 0.125F,
+            "float64 host samples are safely converted into the fixed capture window");
+
+    sampler.reset();
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 0U && snapshot.candidate_window_count == 0U,
+            "reset clears the visible spectrum capture state");
+
+    std::cout << "All spectrum sampler tests passed.\\n";
+    return EXIT_SUCCESS;
+}
