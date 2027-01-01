@@ -398,21 +398,31 @@ function render(next) {
   const updates = next.updates ?? { status: "not_checked" };
   const updateStatus = byId("update-status");
   checkUpdatesButton.disabled = updates.status === "checking";
+  const installMessages = [];
+  if (updates.status === "updated" || updates.bundledInstalled === true) {
+    installMessages.push("VST3 installiert · Studio One neu starten");
+  }
+  if (updates.audioUnitInstalled === true) {
+    installMessages.push("AUv2 installiert · Logic Pro neu starten");
+  }
   if (updates.status === "checking") {
-    updateStatus.textContent = "Prüfe GitHub auf neue Versionen …";
-  } else if (updates.status === "updated") {
-    updateStatus.textContent = "VST3-Version " + updates.installedVersion + " installiert. Studio One neu starten, damit sie geladen wird.";
-  } else if (updates.bundledInstalled === true) {
-    updateStatus.textContent = "VST3-Version " + updates.installedVersion +
-      " wurde aus der Companion-App installiert. Studio One neu starten.";
+    updateStatus.textContent = "Prüfe lokale Plugin-Installationen und GitHub-Versionen …";
+  } else if (installMessages.length) {
+    updateStatus.textContent = installMessages.join(" · ");
   } else if (updates.status === "current") {
-    updateStatus.textContent = "Version " + updates.installedVersion + " ist aktuell.";
+    updateStatus.textContent = "VST3-Version " + updates.installedVersion + " ist aktuell.";
   } else if (updates.status === "no_release") {
     updateStatus.textContent = "Noch kein stabiles GitHub-Release vorhanden. Die automatische Prüfung bleibt aktiv.";
   } else if (updates.status === "error") {
     updateStatus.textContent = updates.message ?? "Update-Prüfung fehlgeschlagen.";
   } else {
     updateStatus.textContent = "Automatische GitHub-Prüfung beim Start und alle sechs Stunden.";
+  }
+  if (updates.audioUnitStatus === "error") {
+    updateStatus.textContent += " · AUv2: " +
+      (updates.audioUnitMessage ?? "Installation fehlgeschlagen; VST3 bleibt davon unabhängig.");
+  } else if (updates.audioUnitStatus === "seed_missing") {
+    updateStatus.textContent += " · AUv2-Bundle nicht mitgeliefert.";
   }
   byId("notice").textContent = next.notice ?? "";
 }
