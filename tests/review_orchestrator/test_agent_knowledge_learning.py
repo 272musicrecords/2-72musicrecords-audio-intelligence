@@ -9,7 +9,10 @@ from unittest.mock import patch
 import agent_knowledge_learning as learning
 from agent_knowledge_learning import (
     discover_links,
+    empty_specialist_bundle,
     load_sources,
+    rejected_chief_audit,
+    rejected_lead_audit,
     robots_allowed,
     validate_chief_audit,
     validate_lead_audit,
@@ -108,6 +111,39 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
                 self.assertFalse(robots_allowed("https://tech.ebu.ch/publications/r128", policy))
         finally:
             learning._ROBOTS_CACHE.clear()
+
+    def test_invalid_specialist_output_fails_closed_with_all_roles_accounted_for(self):
+        department = self.manifest["departments"][0]
+
+        result = empty_specialist_bundle(department)
+
+        expected = [role["role_id"] for role in department["specialists"]]
+        self.assertEqual(result["department_id"], department["department_id"])
+        self.assertEqual([row["role_id"] for row in result["specialists"]], expected)
+        self.assertTrue(all(row["notes"] == [] for row in result["specialists"]))
+        self.assertEqual(result["omitted_role_ids"], expected)
+        self.assertEqual(result["malformed_role_entry_count"], 0)
+
+    def test_invalid_department_lead_output_rejects_every_specialist_proposal(self):
+        department = self.manifest["departments"][0]
+        note_ids = {"SPEC-001-N01", "SPEC-002-N01"}
+
+        result = rejected_lead_audit(department, note_ids, "invalid JSON response")
+
+        self.assertEqual(result["approved_note_ids"], [])
+        self.assertEqual(result["rejected_note_ids"], sorted(note_ids))
+        self.assertIn("invalid", result["summary"].lower())
+        self.assertTrue(result["rejection_reasons"])
+
+    def test_invalid_chief_output_rejects_every_lead_approved_note(self):
+        note_ids = {"SPEC-001-N01", "SPEC-002-N01"}
+
+        result = rejected_chief_audit(self.manifest["chief"], note_ids, "invalid JSON response")
+
+        self.assertEqual(result["approved_note_ids"], [])
+        self.assertEqual(result["rejected_note_ids"], sorted(note_ids))
+        self.assertIn("no knowledge was published", result["summary"].lower())
+        self.assertTrue(result["conflicts"])
 
     def test_specialist_bundle_requires_all_nine_roles(self):
         department = self.manifest["departments"][0]
