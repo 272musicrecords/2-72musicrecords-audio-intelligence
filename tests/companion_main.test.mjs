@@ -36,12 +36,20 @@ test("VST3 parses Companion status and review acknowledgement inside the JSON re
   assert.match(vst3Source, /readJsonBoolField\(accepted, "accepted", false, resultAt\)/);
 });
 
-test("Companion installs and updates the Studio One VST3 bundle instead of the legacy AU", () => {
+test("Companion installs the Studio One VST3 and separately seeds the Logic Pro AUv2", () => {
   assert.ok(mainSource.includes("272MusicRecordsAudioIntelligence.vst3"));
+  assert.ok(mainSource.includes("272MusicRecordsAudioIntelligence.component"));
   assert.match(mainSource, /build", "companion-audio/);
+  assert.match(mainSource, /installBundledAudioUnitIfMissing/);
+  assert.match(mainSource, /const audioUnit = await installBundledAudioUnitIfMissing/);
+  assert.match(mainSource, /audioUnitStatus: audioUnit\.status/);
   assert.match(mainSource, /Studio One neu starten/);
-  assert.ok(!mainSource.includes("272MusicRecordsAudioIntelligence.component"));
-  assert.doesNotMatch(mainSource, /Logic Pro/);
+  assert.match(mainSource, /Logic Pro neu starten/);
+  assert.match(mainSource, /AUv2-Installation fehlgeschlagen/);
+  assert.match(
+    mainSource,
+    /installBundledAudioUnitIfMissing[\s\S]*?catch\(\(error\) => \(\{[\s\S]*?\}\)\)[\s\S]*?checkAndInstallPluginUpdate/
+  );
 });
 
 
