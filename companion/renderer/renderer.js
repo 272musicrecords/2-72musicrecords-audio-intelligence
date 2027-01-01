@@ -108,6 +108,36 @@ function renderAudioReport(report) {
     }
     list.append(card);
   }
+
+  const stereo = report.stereo_metrics;
+  const phaseStatus = byId("phase-status");
+  if (stereo === null) {
+    phaseStatus.textContent = source.channel_count === 1
+      ? "Mono · keine Stereomessung"
+      : "Mehrkanal · kein Stereo-Summary";
+    byId("vectorscope-empty").textContent = "Keine 2-Kanal-Vectorscope-Daten";
+    byId("stereo-correlation").textContent = "Nicht verfügbar";
+    byId("stereo-mid-rms").textContent = "Nicht verfügbar";
+    byId("stereo-side-rms").textContent = "Nicht verfügbar";
+    byId("stereo-width-ratio").textContent = "Nicht verfügbar";
+    byId("phase-footnote").textContent =
+      "Der aktuelle Stereo-DSP berechnet diese Kennzahlen nur für genau zwei Kanäle.";
+    return;
+  }
+
+  const enoughPairs = stereo.finite_pair_count >= 2;
+  phaseStatus.textContent = enoughPairs ? "Stereo-Messung vorhanden" : "Zu wenige gültige Sample-Paare";
+  byId("vectorscope-empty").textContent = "Vectorscope nicht berechnet";
+  byId("stereo-correlation").textContent =
+    enoughPairs && stereo.correlation_valid ? stereo.correlation.toFixed(3) : "Nicht verfügbar";
+  byId("stereo-mid-rms").textContent =
+    enoughPairs ? stereo.mid_rms_dbfs.toFixed(2) + " dBFS" : "Nicht verfügbar";
+  byId("stereo-side-rms").textContent =
+    enoughPairs ? stereo.side_rms_dbfs.toFixed(2) + " dBFS" : "Nicht verfügbar";
+  byId("stereo-width-ratio").textContent =
+    enoughPairs && stereo.side_to_mid_valid ? stereo.side_to_mid_db.toFixed(2) + " dB" : "Nicht verfügbar";
+  byId("phase-footnote").textContent =
+    "Zero-lag-Korrelation allein belegt keine Phasenkohärenz oder Mono-Kompatibilität. Side/Mid ist ein RMS-Verhältnis, keine psychoakustische Stereo-Breitenbewertung. Vectorscope nicht berechnet.";
 }
 
 function renderReviewSummary(review) {
