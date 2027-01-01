@@ -106,7 +106,7 @@ jobs:
           codesign --verify --deep --strict "$PLUGIN_BUNDLE"
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
           test -n "$PLUGIN_BINARY"
-          lipo -verify_arch ${{ matrix.cmake_arch }} "$PLUGIN_BINARY"
+          lipo "$PLUGIN_BINARY" -verify_arch ${{ matrix.cmake_arch }}
           echo "PLUGIN_BUNDLE=$PLUGIN_BUNDLE" >> "$GITHUB_ENV"
 
       - name: Stage Companion audio resources
