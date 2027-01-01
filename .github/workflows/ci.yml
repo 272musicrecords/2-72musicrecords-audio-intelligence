@@ -2,7 +2,7 @@ name: VST3 Core CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
   pull_request:
     branches: [main, "codex/**"]
   workflow_dispatch:
@@ -11,9 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  # One active CI run per pull request/branch. Including the SHA here
-  # created a separate macOS queue entry for every small follow-up commit.
-  group: core-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: vst3-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-26]
+        # macos-26-intel is the reliable hosted pool; build the product as arm64.
+        os: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -31,25 +30,40 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Set up Python
+      - name: Set up Python (Linux)
+        if: runner.os == 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify Apple Silicon runner
+      - name: Install signed universal2 Python (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          echo "Runner: $(sw_vers -productVersion)"
-          echo "Architecture: $(uname -m)"
-          test "$(uname -m)" = "arm64"
+          set -euo pipefail
+          PKG="$RUNNER_TEMP/python-3.12.10-macos11-universal2.pkg"
+          curl --fail --location --retry 3 \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg \
+            --output "$PKG"
+          EXPECTED_MD5="8f4989592c9412e51fcad70273442c22"
+          ACTUAL_MD5="$(md5 -q "$PKG")"
+          test "$ACTUAL_MD5" = "$EXPECTED_MD5"
+          pkgutil --check-signature "$PKG"
+          sudo installer -pkg "$PKG" -target /
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12"
+          test -x "$PYTHON"
+          lipo "$PYTHON" -verify_arch x86_64 arm64
+          "$PYTHON" --version
+          echo "AIA_PYTHON=$PYTHON" >> "$GITHUB_ENV"
       - name: Configure
         shell: bash
         run: |
           ARCH_FLAGS=()
+          AIA_BUILD_TESTS=ON
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
+            AIA_BUILD_TESTS=OFF
           fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
       - name: Sign the macOS VST3 bundle
@@ -64,17 +78,29 @@ jobs:
           codesign --force --deep --sign - "$PLUGIN_BUNDLE"
           codesign --verify --deep --strict "$PLUGIN_BUNDLE"
       - name: Build standalone 101-role review runtime
+        shell: bash
         run: |
-          python3 -m venv build/review-venv
+          PYTHON="python3"
+          PYI_ARCH_ARGS=()
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            PYTHON="$AIA_PYTHON"
+            PYI_ARCH_ARGS+=(--target-architecture arm64)
+          fi
+          "$PYTHON" -m venv build/review-venv
           build/review-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7" "jsonschema>=4.21,<5"
-          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --collect-all jsonschema tools/review_bridge.py
+          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --collect-all jsonschema "${PYI_ARCH_ARGS[@]}" tools/review_bridge.py
       - name: Smoke-test the bundled 101-role runtime
         shell: bash
         run: |
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            # The ARM64 frozen runtime cannot execute on the Intel build host.
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$AIA_PYTHON" tools/review_bridge.py)"
+          else
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          fi
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
@@ -89,7 +115,7 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: companion
         run: ./node_modules/.bin/electron-builder --mac dmg --arm64
-      - name: Verify native Apple Silicon VST3 architecture
+      - name: Verify Apple Silicon VST3 and review runtime
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -107,7 +133,8 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch arm64
-          file "$PLUGIN_BINARY" "$REVIEW_RUNTIME"
+          lipo build/aia_audio_analyze -verify_arch arm64
+          file "$PLUGIN_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
       - name: Validate JSON configuration and schemas
         run: |
           build/review-venv/bin/python -m json.tool config/review-team.json > /dev/null
@@ -129,6 +156,7 @@ jobs:
           PYTHONPATH: tools
         run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
       - name: Test C++ core
+        if: runner.os == 'Linux'
         run: ctest --test-dir build --output-on-failure
       - name: Check Companion JavaScript syntax
         run: |
@@ -144,8 +172,9 @@ jobs:
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
       - name: Verify VST3 package
+        shell: bash
         run: |
-          python3 - <<'PY'
+          build/review-venv/bin/python - <<'PY'
           from pathlib import Path
           import tarfile
 
