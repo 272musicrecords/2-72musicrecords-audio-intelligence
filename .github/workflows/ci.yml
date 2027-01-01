@@ -58,10 +58,12 @@ jobs:
         shell: bash
         run: |
           ARCH_FLAGS=()
+          AIA_BUILD_TESTS=ON
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
+            AIA_BUILD_TESTS=OFF
           fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF "${ARCH_FLAGS[@]}"
       - name: Build
         run: cmake --build build --parallel
       - name: Sign the macOS VST3 bundle
@@ -93,7 +95,12 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            # The ARM64 frozen runtime cannot execute on the Intel build host.
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$AIA_PYTHON" tools/review_bridge.py)"
+          else
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          fi
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
@@ -126,7 +133,8 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch arm64
-          file "$PLUGIN_BINARY" "$REVIEW_RUNTIME"
+          lipo build/aia_audio_analyze -verify_arch arm64
+          file "$PLUGIN_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
       - name: Validate JSON configuration and schemas
         run: |
           build/review-venv/bin/python -m json.tool config/review-team.json > /dev/null
@@ -148,6 +156,7 @@ jobs:
           PYTHONPATH: tools
         run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
       - name: Test C++ core
+        if: runner.os == 'Linux'
         run: ctest --test-dir build --output-on-failure
       - name: Check Companion JavaScript syntax
         run: |
