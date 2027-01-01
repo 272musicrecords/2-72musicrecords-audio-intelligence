@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, readdir, rm, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { chmod, cp, mkdir, readdir, rm, stat, readlink, symlink, unlink } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
 const buildDirectory = join(root, "build");
@@ -12,6 +12,43 @@ const analyzerPath = join(buildDirectory, "aia_audio_analyze");
 const reviewRuntimePath = join(buildDirectory, "pyinstaller", "aia_review_bridge");
 const reviewExecutableName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
 const reviewExecutablePath = join(reviewRuntimePath, reviewExecutableName);
+
+function isPathInside(rootPath, candidatePath) {
+  const relativePath = relative(rootPath, candidatePath);
+  return relativePath === "" ||
+    (relativePath !== ".." && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath));
+}
+
+async function normalizeRuntimeSymlinks(sourceRoot, stagedRoot, currentPath = stagedRoot) {
+  const entries = await readdir(currentPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const entryPath = join(currentPath, entry.name);
+    if (entry.isSymbolicLink()) {
+      const target = await readlink(entryPath);
+      if (isAbsolute(target)) {
+        const originalTarget = resolve(target);
+        if (!isPathInside(sourceRoot, originalTarget)) {
+          throw new Error(`Die Python-Laufzeit enthält einen externen Symlink: ${entryPath} -> ${target}`);
+        }
+        const stagedTarget = join(stagedRoot, relative(sourceRoot, originalTarget));
+        const relativeTarget = relative(dirname(entryPath), stagedTarget) || ".";
+        await unlink(entryPath);
+        await symlink(relativeTarget, entryPath);
+      } else {
+        const resolvedTarget = resolve(dirname(entryPath), target);
+        if (!isPathInside(stagedRoot, resolvedTarget)) {
+          throw new Error(`Die Python-Laufzeit enthält einen Symlink außerhalb des Pakets: ${entryPath} -> ${target}`);
+        }
+      }
+
+      await stat(entryPath).catch((error) => {
+        throw new Error(`Defekter Symlink in der Python-Laufzeit: ${entryPath} (${error.message})`);
+      });
+    } else if (entry.isDirectory()) {
+      await normalizeRuntimeSymlinks(sourceRoot, stagedRoot, entryPath);
+    }
+  }
+}
 
 async function findBundles(directory, matches = []) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -67,6 +104,10 @@ await cp(reviewRuntimePath, stagedReviewRuntime, {
   recursive: true,
   errorOnExist: true,
 });
+// PyInstaller writes framework symlinks with absolute paths into its build
+// directory. Rewrite those links to relative in-bundle links before macOS
+// code signing, then fail early on any broken or escaping link.
+await normalizeRuntimeSymlinks(resolve(reviewRuntimePath), resolve(stagedReviewRuntime));
 await chmod(join(stagedReviewRuntime, reviewExecutableName), 0o755);
 console.log("Companion-Ressourcen bereitgestellt:");
 console.log(" - " + bundleName);
