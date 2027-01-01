@@ -53,5 +53,10 @@ test("macOS CI compiles and runs the C++ core regression suite", async () => {
   assert.ok(workflow.includes("AIA_BUILD_TESTS=ON"));
   assert.ok(workflow.includes("Test C++ core on the build host"));
   assert.ok(!workflow.includes("AIA_BUILD_TESTS=OFF"));
-  assert.ok(!workflow.includes("if: runner.os == 'Linux'"));
+  const cxxStepStart = workflow.indexOf("- name: Test C++ core on the build host");
+  const cxxStepEnd = workflow.indexOf("- name: Check Companion JavaScript syntax", cxxStepStart);
+  assert.ok(cxxStepStart >= 0 && cxxStepEnd > cxxStepStart);
+  const cxxStep = workflow.slice(cxxStepStart, cxxStepEnd);
+  assert.match(cxxStep, /run: ctest --test-dir build --output-on-failure/);
+  assert.doesNotMatch(cxxStep, /if:/);
 });

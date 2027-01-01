@@ -15,7 +15,7 @@
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << "FAIL: " << message << '\\n';
+        std::cerr << "FAIL: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -141,7 +141,7 @@ int main() {
     const bool returnedPromptly =
         snapshotFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
     if (!returnedPromptly) {
-        std::cerr << "FAIL: snapshot blocked on an incomplete audio window.\\n";
+        std::cerr << "FAIL: snapshot blocked on an incomplete audio window.\n";
         std::exit(EXIT_FAILURE);
     }
     snapshotWorker.join();
@@ -238,6 +238,6 @@ int main() {
             snapshot.candidate_window_count == concurrentCandidates,
             "concurrent reservoir retains its fixed capacity and full candidate count");
 
-    std::cout << "All spectrum sampler tests passed.\\n";
+    std::cout << "All spectrum sampler tests passed.\n";
     return EXIT_SUCCESS;
 }
