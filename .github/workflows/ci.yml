@@ -89,7 +89,7 @@ jobs:
         run: |
           plutil -lint build-arm64/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
           codesign --verify --deep --strict build-arm64/272MusicRecordsAudioIntelligence.component
-          lipo -verify_arch arm64 build-arm64/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+          lipo build-arm64/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch arm64
           file build-arm64/aia_audio_analyze | grep -E 'arm64|universal'
 
       - name: Validate native Intel Audio Unit bundle
@@ -97,7 +97,7 @@ jobs:
         run: |
           plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
           codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
-          lipo -verify_arch x86_64 build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit
+          lipo build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch x86_64
       - name: Build macOS Audio Unit installer
         if: runner.os == 'macOS'
         run: |
