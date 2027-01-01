@@ -198,6 +198,7 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
             "model": {"name": "Qwen3-4B-GGUF-Q4_K_M"},
             "sources": [
                 {"source_id": "GOOD", "url": "https://tech.ebu.ch/publications/r128", "content_sha256": "abc"},
+                {"source_id": "GOOD-WWW", "url": "https://www.itu.int/rec/R-REC-BS.1770-6-202612-I/en", "content_sha256": "ghi"},
                 {"source_id": "BAD", "url": "https://untrusted.example/path", "content_sha256": "def"},
             ],
             "role_knowledge": {
@@ -232,6 +233,19 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
                         "validation_status": "approved_by_department_lead_and_chief",
                     },
                 ]
+                "SPEC-002": [
+                    {
+                        "note_id": "SPEC-002-N01",
+                        "role_id": "SPEC-002",
+                        "title": "ITU source host",
+                        "claim": "Use the official ITU source only for its documented measurement scope.",
+                        "domain": "metering",
+                        "source_refs": [{"source_id": "GOOD-WWW"}],
+                        "validation_status": "approved_by_department_lead_and_chief",
+                        "confidence": 0.9,
+                        "limitations": [],
+                    }
+                ],
             },
         }
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -239,9 +253,10 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
             path.write_text(json.dumps(payload), encoding="utf-8")
             result = _load_public_research(path)
         self.assertEqual(result["status"], "loaded")
-        self.assertEqual(result["approved_note_count"], 1)
+        self.assertEqual(result["approved_note_count"], 2)
         self.assertEqual(len(result["role_knowledge"]["SPEC-001"]), 1)
         self.assertEqual(result["role_knowledge"]["SPEC-001"][0]["note_id"], "SPEC-001-N01")
+        self.assertEqual(result["role_knowledge"]["SPEC-002"][0]["note_id"], "SPEC-002-N01")
 
     def test_missing_learning_file_degrades_safely(self):
         with tempfile.TemporaryDirectory() as temp_dir:
