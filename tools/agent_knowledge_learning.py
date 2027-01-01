@@ -303,23 +303,65 @@ def load_model(model_path: str):
 
 
 def model_json(model, system: str, user: str, max_tokens: int = 1700) -> dict[str, Any]:
-    response = model.create_chat_completion(
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        temperature=0.1,
-        top_p=0.85,
-        max_tokens=max_tokens,
-        response_format={"type": "json_object"},
-    )
-    content = response["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("The research model returned an empty answer.")
-    parsed = json.loads(content)
-    if not isinstance(parsed, dict):
-        raise ValueError("The research model did not return a JSON object.")
-    return parsed
+    """
+    Request a JSON object from the temporary local model.
+
+    Small GGUF models sometimes stop at the token limit with a truncated JSON
+    string. Retry at most twice with a larger output budget and a compact-output
+    instruction. Never repair or publish partial JSON: callers can fail closed
+    when all attempts remain invalid.
+    """
+    last_error: Exception | None = None
+    token_budgets = [
+        max_tokens,
+        min(max_tokens + 800, 3200),
+        min(max_tokens + 1600, 3600),
+    ]
+    for attempt, token_budget in enumerate(token_budgets):
+        retry_instruction = (
+            " Your previous JSON response was incomplete or invalid. Return one compact, "
+            "complete JSON object only. Keep summaries and reasons concise; do not omit "
+            "required keys and do not include Markdown."
+            if attempt else ""
+        )
+        response = model.create_chat_completion(
+            messages=[
+                {"role": "system", "content": system + retry_instruction},
+                {"role": "user", "content": user},
+            ],
+            temperature=0.0 if attempt else 0.1,
+            top_p=0.85,
+            max_tokens=token_budget,
+            response_format={"type": "json_object"},
+        )
+        try:
+            choices = response.get("choices") if isinstance(response, dict) else None
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                raise ValueError("The research model returned no usable completion choice.")
+            choice = choices[0]
+            finish_reason = choice.get("finish_reason")
+            message = choice.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("The research model returned an empty answer.")
+            if finish_reason == "length":
+                raise ValueError("The research model reached its output token limit.")
+            parsed = json.loads(content)
+            if not isinstance(parsed, dict):
+                raise ValueError("The research model did not return a JSON object.")
+            return parsed
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+            last_error = error
+            if attempt + 1 < len(token_budgets):
+                print(
+                    f"[learning] Model JSON incomplete/invalid on attempt {attempt + 1}/"
+                    f"{len(token_budgets)}; retrying with {token_budgets[attempt + 1]} output tokens.",
+                    flush=True,
+                )
+                continue
+    raise ValueError(
+        f"The research model failed to return complete valid JSON after {len(token_budgets)} attempts."
+    ) from last_error
 
 
 def source_context_for_department(department: dict[str, Any], source_records: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:

@@ -17,6 +17,7 @@ from agent_knowledge_learning import (
     validate_chief_audit,
     validate_lead_audit,
     validate_specialist_bundle,
+    model_json,
 )
 from review_runtime import _load_public_research
 
@@ -29,6 +30,58 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
     def setUpClass(cls):
         cls.policy, cls.catalog = load_sources(ROOT / "config" / "learning-sources.json")
         cls.manifest = json.loads((ROOT / "config" / "review-team.json").read_text(encoding="utf-8"))
+
+    def test_model_json_retries_truncated_json_with_a_larger_output_budget(self):
+        class FakeModel:
+            def __init__(self):
+                self.calls = []
+                self.responses = [
+                    {
+                        "choices": [{
+                            "finish_reason": "length",
+                            "message": {"content": '{"department_id":"D01","summary":"truncated'},
+                        }]
+                    },
+                    {
+                        "choices": [{
+                            "finish_reason": "stop",
+                            "message": {"content": '{"department_id":"D01","approved_note_ids":[]}'},
+                        }]
+                    },
+                ]
+
+            def create_chat_completion(self, **kwargs):
+                self.calls.append(kwargs)
+                return self.responses.pop(0)
+
+        model = FakeModel()
+        result = model_json(model, "system instructions", "audit request", max_tokens=100)
+
+        self.assertEqual(result, {"department_id": "D01", "approved_note_ids": []})
+        self.assertEqual(len(model.calls), 2)
+        self.assertEqual([call["max_tokens"] for call in model.calls], [100, 900])
+        self.assertIn("previous JSON response was incomplete", model.calls[1]["messages"][0]["content"])
+
+    def test_model_json_fails_after_bounded_retries_instead_of_accepting_partial_json(self):
+        class FakeModel:
+            def __init__(self):
+                self.calls = []
+
+            def create_chat_completion(self, **kwargs):
+                self.calls.append(kwargs)
+                return {
+                    "choices": [{
+                        "finish_reason": "length",
+                        "message": {"content": '{"approved_note_ids":['},
+                    }]
+                }
+
+        model = FakeModel()
+        with self.assertRaisesRegex(ValueError, "complete valid JSON after 3 attempts"):
+            model_json(model, "system instructions", "audit request", max_tokens=100)
+
+        self.assertEqual(len(model.calls), 3)
+        self.assertEqual([call["max_tokens"] for call in model.calls], [100, 900, 1700])
 
     def test_learning_catalog_uses_only_https_allowlisted_hosts(self):
         self.assertGreaterEqual(len(self.catalog), 10)
