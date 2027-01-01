@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
+#include <cmath>\n#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -88,7 +88,18 @@ int main() {
     require(snapshot.windows[0][0][frame / 2U] == 0.125F,
             "float64 host samples are safely converted into the fixed capture window");
 
-    sampler.reset();
+    // Switching mono/stereo topology begins a new capture period and never
+    // mixes windows recorded under the previous channel layout.
+    std::vector<float> stereoLeft(frame);
+    std::vector<float> stereoRight(frame);
+    std::fill(stereoLeft.begin(), stereoLeft.end(), 0.25F);
+    std::fill(stereoRight.begin(), stereoRight.end(), -0.25F);
+    sampler.append(stereoLeft.data(), stereoRight.data(), 2U, frame);
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 1U && snapshot.channel_count == 2U,
+            "topology change to stereo resets and captures stereo samples");
+
+        sampler.reset();
     sampler.copyTo(snapshot);
     require(snapshot.window_count == 0U && snapshot.candidate_window_count == 0U,
             "reset clears the visible spectrum capture state");

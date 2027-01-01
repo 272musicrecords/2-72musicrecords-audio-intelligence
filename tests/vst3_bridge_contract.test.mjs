@@ -29,6 +29,15 @@ test("VST3 exposes input role, review trigger, reset, Companion and per-review p
   assert.match(plugin, /\"full_mix\", \"vocal_stem\", \"beat_stem\", \"instrument_stem\"/);
 });
 
+test("VST3 clears capture on sample-rate changes and latches role metadata", () => {
+  assert.match(plugin, /previousRate = sampleRate_\.exchange\(setup\.sampleRate/);
+  assert.match(plugin, /resetRequested_\.store\(true, std::memory_order_release\)/);
+  assert.match(plugin, /previousChannels != static_cast<std::uint32_t>\(boundedChannels\)/);
+  assert.match(plugin, /pendingRoleIndex_\.store\(/);
+  assert.match(plugin, /snapshot\.roleIndex/);
+  assert.doesNotMatch(plugin, /roleIndex_\.load\(std::memory_order_acquire\)/);
+});
+
 test("VST3 review evidence contains numeric measurements and no raw audio payload", () => {
   assert.ok(processorPackageStart >= 0 && processorPackageEnd > processorPackageStart);
   assert.match(evidenceBuilder, /sample_rate_hz/);

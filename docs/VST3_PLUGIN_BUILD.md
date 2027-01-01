@@ -70,7 +70,9 @@ Audio-thread code performs pass-through and atomic metric accumulation only. A d
 
 The Companion executes the review hierarchy on demand through the selected and authorized provider: 90 specialist contexts, ten department leads and one Chief Senior Audio Engineer. These are separately scoped review contexts, not 101 independent foundation models. Each result is tracked individually; missing evidence remains `insufficient_input`, and failed or timed-out calls do not count as complete.
 
-The current live VST3 evidence is intentionally limited to sample peak, unweighted RMS, non-finite sample counts, sample rate and channel count for one plugin instance and one selected input role. It does not yet provide LUFS, true peak, spectral analysis, multitrack/stem alignment, a custom MeterLab editor or mastering-readiness sign-off. One live capture cannot satisfy roles that require missing stems or unavailable evidence.
+The live VST3 evidence includes sample peak, unweighted RMS, non-finite sample counts, sample rate and channel count, stereo mid/side RMS and mean-centred left/right correlation, plus a bounded third-octave spectrum. Spectrum capture stores up to eight 16384-sample windows selected across the full playback period; the FFT runs on the background worker when review is requested. Only numeric results and technical metadata are sent to the Companion. The plugin does not yet provide LUFS, oversampled true peak, time-resolved spectrogram, multitrack/stem alignment, a custom MeterLab editor or unconditional mastering-readiness sign-off. One live capture cannot satisfy roles that require missing stems or unavailable evidence.
+
+A capture is tied to one sample rate, bus channel topology and selected input role. A sample-rate change, mono/stereo topology change or explicit reset clears the accumulated measurements before the next block. Role parameter changes are staged for the next capture, so the existing capture remains labelled with the role under which it was recorded.
 
 ## Studio One validation checklist
 

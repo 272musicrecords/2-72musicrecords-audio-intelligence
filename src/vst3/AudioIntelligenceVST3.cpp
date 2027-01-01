@@ -101,6 +101,7 @@ struct CaptureSnapshot {
     bool stereoStatisticsValid{true};
     aia::analysis::SpectrumWindowSnapshot spectrum{};
     std::uint64_t resetGeneration{0};
+    int32 roleIndex{0};
 };
 
 struct BridgeDescriptor {
@@ -458,7 +459,10 @@ public:
     tresult PLUGIN_API setupProcessing(ProcessSetup& setup) SMTG_OVERRIDE {
         const tresult result = AudioEffect::setupProcessing(setup);
         if (result == kResultOk && std::isfinite(setup.sampleRate) && setup.sampleRate > 0.0) {
-            sampleRate_.store(setup.sampleRate, std::memory_order_release);
+            const double previousRate = sampleRate_.exchange(setup.sampleRate, std::memory_order_acq_rel);
+            if (previousRate > 0.0 && std::abs(previousRate - setup.sampleRate) > 0.5) {
+                resetRequested_.store(true, std::memory_order_release);
+            }
         }
         return result;
     }
@@ -586,13 +590,41 @@ private:
                 break;
             case kAudioRoleId: {
                 const double bounded = std::clamp(value, 0.0, 1.0);
-                roleIndex_.store(static_cast<int32>(std::lround(bounded * 3.0)), std::memory_order_release);
+                pendingRoleIndex_.store(
+                    static_cast<int32>(std::lround(bounded * 3.0)), std::memory_order_release);
                 break;
             }
             default:
                 break;
             }
         }
+    }
+
+    void resetCaptureState() noexcept {
+        capturedFrames_.store(0, std::memory_order_relaxed);
+        capturedChannels_.store(0, std::memory_order_relaxed);
+        for (std::size_t channel = 0; channel < 2; ++channel) {
+            peakLinear_[channel].store(0.0, std::memory_order_relaxed);
+            sumSquares_[channel].store(0.0, std::memory_order_relaxed);
+            finiteSamples_[channel].store(0, std::memory_order_relaxed);
+            nonFiniteSamples_[channel].store(0, std::memory_order_relaxed);
+        }
+        stereoSampleCount_.store(0, std::memory_order_relaxed);
+        stereoFinitePairs_.store(0, std::memory_order_relaxed);
+        stereoNonFinitePairs_.store(0, std::memory_order_relaxed);
+        stereoSumLeft_.store(0.0, std::memory_order_relaxed);
+        stereoSumRight_.store(0.0, std::memory_order_relaxed);
+        stereoSumLeftSquared_.store(0.0, std::memory_order_relaxed);
+        stereoSumRightSquared_.store(0.0, std::memory_order_relaxed);
+        stereoSumLeftRight_.store(0.0, std::memory_order_relaxed);
+        stereoSumMidSquared_.store(0.0, std::memory_order_relaxed);
+        stereoSumSideSquared_.store(0.0, std::memory_order_relaxed);
+        stereoStatisticsValid_.store(true, std::memory_order_relaxed);
+        spectrumSampler_.reset();
+        captureResetGeneration_.fetch_add(1, std::memory_order_relaxed);
+        captureRoleIndex_.store(
+            pendingRoleIndex_.load(std::memory_order_acquire),
+            std::memory_order_relaxed);
     }
 
     template <typename Sample>
@@ -606,30 +638,21 @@ private:
         captureSequence_.fetch_add(1, std::memory_order_acq_rel);
 
         if (resetRequested_.exchange(false, std::memory_order_acq_rel)) {
-            capturedFrames_.store(0, std::memory_order_relaxed);
-            capturedChannels_.store(0, std::memory_order_relaxed);
-            for (std::size_t channel = 0; channel < 2; ++channel) {
-                peakLinear_[channel].store(0.0, std::memory_order_relaxed);
-                sumSquares_[channel].store(0.0, std::memory_order_relaxed);
-                finiteSamples_[channel].store(0, std::memory_order_relaxed);
-                nonFiniteSamples_[channel].store(0, std::memory_order_relaxed);
-            }
-            stereoSampleCount_.store(0, std::memory_order_relaxed);
-            stereoFinitePairs_.store(0, std::memory_order_relaxed);
-            stereoNonFinitePairs_.store(0, std::memory_order_relaxed);
-            stereoSumLeft_.store(0.0, std::memory_order_relaxed);
-            stereoSumRight_.store(0.0, std::memory_order_relaxed);
-            stereoSumLeftSquared_.store(0.0, std::memory_order_relaxed);
-            stereoSumRightSquared_.store(0.0, std::memory_order_relaxed);
-            stereoSumLeftRight_.store(0.0, std::memory_order_relaxed);
-            stereoSumMidSquared_.store(0.0, std::memory_order_relaxed);
-            stereoSumSideSquared_.store(0.0, std::memory_order_relaxed);
-            stereoStatisticsValid_.store(true, std::memory_order_relaxed);
-            spectrumSampler_.reset();
-            captureResetGeneration_.fetch_add(1, std::memory_order_relaxed);
+            resetCaptureState();
         }
 
+        if (capturedFrames_.load(std::memory_order_relaxed) == 0U) {
+            captureRoleIndex_.store(
+                pendingRoleIndex_.load(std::memory_order_acquire),
+                std::memory_order_relaxed);
+        }
         const int32 boundedChannels = std::min<int32>(channelCount, 2);
+        const std::uint32_t previousChannels =
+            capturedChannels_.load(std::memory_order_relaxed);
+        if (previousChannels != 0U &&
+            previousChannels != static_cast<std::uint32_t>(boundedChannels)) {
+            resetCaptureState();
+        }
         capturedChannels_.store(static_cast<std::uint32_t>(boundedChannels), std::memory_order_relaxed);
         capturedFrames_.fetch_add(static_cast<std::uint64_t>(numSamples), std::memory_order_relaxed);
         for (int32 channel = 0; channel < boundedChannels; ++channel) {
@@ -742,6 +765,7 @@ private:
                 stereoStatisticsValid_.load(std::memory_order_relaxed);
             snapshot.resetGeneration =
                 captureResetGeneration_.load(std::memory_order_relaxed);
+            snapshot.roleIndex = captureRoleIndex_.load(std::memory_order_relaxed);
             const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
             if (before == after && (after & 1U) == 0U) {
                 spectrumSampler_.copyTo(snapshot.spectrum);
@@ -854,7 +878,7 @@ private:
     }
 
     std::string buildEvidencePackage(const CaptureSnapshot& snapshot, std::uint64_t sequence) const {
-        const int32 selectedRole = std::clamp(roleIndex_.load(std::memory_order_acquire), 0, 3);
+        const int32 selectedRole = std::clamp(snapshot.roleIndex, 0, 3);
         constexpr std::array<const char*, 4> roles{
             "full_mix", "vocal_stem", "beat_stem", "instrument_stem"};
         const std::string inputId = "vst3-input-001";
@@ -1128,7 +1152,8 @@ private:
     std::atomic<bool> stereoStatisticsValid_{true};
     aia::analysis::SpectrumWindowSampler spectrumSampler_{};
     std::atomic<std::uint64_t> captureResetGeneration_{0};
-    std::atomic<int32> roleIndex_{0};
+    std::atomic<int32> captureRoleIndex_{0};
+    std::atomic<int32> pendingRoleIndex_{0};
     std::atomic<int32> reviewState_{static_cast<int32>(ReviewState::idle)};
     std::atomic<std::uint32_t> reviewCompleted_{0};
     bool reviewTriggerWasActive_{false};
