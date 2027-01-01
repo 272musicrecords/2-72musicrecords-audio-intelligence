@@ -11,17 +11,19 @@ permissions:
 jobs:
   build:
     name: Build Studio One VST3 and Companion (${{ matrix.asset_arch }})
-    runs-on: ${{ matrix.runner }}
+    # Build both architectures on the available Intel pool; the VST3 and
+    # frozen review runtime are explicitly cross-targeted for each asset.
+    runs-on: macos-26-intel
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
-            cmake_arch: arm64
+          - cmake_arch: arm64
             asset_arch: arm64
-          - runner: macos-26-intel
-            cmake_arch: x86_64
+            run_native_tests: false
+          - cmake_arch: x86_64
             asset_arch: x64
+            run_native_tests: true
     steps:
       - name: Checkout repository sources
         uses: actions/checkout@v4
@@ -30,10 +32,23 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Install signed universal2 Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="$RUNNER_TEMP/python-3.12.10-macos11-universal2.pkg"
+          curl --fail --location --retry 3 \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg \
+            --output "$PKG"
+          EXPECTED_MD5="8f4989592c9412e51fcad70273442c22"
+          ACTUAL_MD5="$(md5 -q "$PKG")"
+          test "$ACTUAL_MD5" = "$EXPECTED_MD5"
+          pkgutil --check-signature "$PKG"
+          sudo installer -pkg "$PKG" -target /
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12"
+          test -x "$PYTHON"
+          lipo "$PYTHON" -verify_arch x86_64 arm64
+          echo "AIA_PYTHON=$PYTHON" >> "$GITHUB_ENV"
 
       - name: Resolve release version
         shell: bash
@@ -53,17 +68,18 @@ jobs:
         working-directory: companion
         run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
 
-      - name: Configure native VST3 plugin
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+      - name: Configure target-architecture VST3 plugin
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
 
       - name: Build analyzer and VST3 plugin
         run: cmake --build build --parallel
 
       - name: Build standalone 101-role review runtime
+        shell: bash
         run: |
-          python3 -m venv build/review-venv
+          "$AIA_PYTHON" -m venv build/review-venv
           build/review-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7" "jsonschema>=4.21,<5"
-          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --collect-all jsonschema tools/review_bridge.py
+          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --collect-all jsonschema --target-architecture ${{ matrix.cmake_arch }} tools/review_bridge.py
 
       - name: Smoke-test bundled review runtime
         shell: bash
@@ -71,7 +87,12 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          if [[ "${{ matrix.cmake_arch }}" == "arm64" ]]; then
+            # ARM64 executable cannot run on the Intel build host.
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$AIA_PYTHON" tools/review_bridge.py)"
+          else
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+          fi
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
@@ -83,6 +104,7 @@ jobs:
         run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
 
       - name: Test C++ and WAV CLI
+        if: matrix.run_native_tests
         run: ctest --test-dir build --output-on-failure
 
       - name: Check JavaScript and updater
@@ -93,7 +115,7 @@ jobs:
           node --check companion/updater.mjs
           node --test tests/updater.test.mjs
 
-      - name: Validate VST3 bundle
+      - name: Validate VST3 and review-runtime architecture
         shell: bash
         run: |
           PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
@@ -107,6 +129,10 @@ jobs:
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
           test -n "$PLUGIN_BINARY"
           lipo "$PLUGIN_BINARY" -verify_arch ${{ matrix.cmake_arch }}
+          REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
+          test -x "$REVIEW_RUNTIME"
+          lipo "$REVIEW_RUNTIME" -verify_arch ${{ matrix.cmake_arch }}
+          lipo build/aia_audio_analyze -verify_arch ${{ matrix.cmake_arch }}
           echo "PLUGIN_BUNDLE=$PLUGIN_BUNDLE" >> "$GITHUB_ENV"
 
       - name: Stage Companion audio resources
