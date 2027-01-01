@@ -76,7 +76,7 @@ function renderLoudness(loudness, unavailableLabel = "Keine integrierte Loudness
       !Number.isFinite(loudness.integrated_lufs)) {
     const reasons = {
       insufficient_duration: "Mindestens 400 ms Audio sind für einen vollständigen Loudness-Block erforderlich.",
-      unsupported_sample_rate: "ITU-R BS.1770-6: Sampleraten über 48 kHz benötigen eine zusätzliche Tiefpass-/Konvertierungsstufe.",
+      unsupported_sample_rate: "Integrierte Loudness unterstützt 32–48 kHz. Höhere Raten benötigen nach BS.1770-6 eine zusätzliche Tiefpass-/Konvertierungsstufe; niedrigere Raten sind noch nicht unterstützt.",
       unsupported_channel_count: "Integrierte LUFS werden hier nur für Mono oder Stereo berechnet.",
       non_finite_samples: "Nicht-endliche Audiosamples verhindern eine gültige integrierte Loudness-Messung.",
       below_absolute_gate: "Alle Messblöcke liegen unter dem absoluten Gate von −70 LKFS.",
@@ -280,7 +280,7 @@ function renderAudioReport(report) {
   byId("peak-status").textContent = "Sample Peak / RMS";
   byId("peak-footnote").textContent =
     "Sample Peak und ungewichteter RMS · " + source.frame_count.toLocaleString("de-DE") +
-    " Samples je Kanal · kein True-Peak- oder LUFS-Ergebnis";
+    " Samples je Kanal · kein True-Peak-Ergebnis · Integrated LUFS separat";
   byId("meter-channel-label").textContent = "Messwerte je Kanal rechts";
   byId("sample-peak-summary").textContent = "Je Kanal oben";
   byId("rms-summary").textContent = "Je Kanal oben";

@@ -18,6 +18,11 @@ test("companion main keeps the node:url pathToFileURL import without a duplicate
   assert.equal(check.status, 0, check.stderr || check.error?.message || "main.mjs syntax check failed");
 });
 
+test("Companion validates integrated loudness metadata before rendering or reviewing a WAV", () => {
+  assert.match(mainSource, /import \{ buildEvidencePackage, validateLoudnessResult \} from "\.\/evidence-package\.mjs"/);
+  assert.match(mainSource, /validateLoudnessResult\(report\.loudness, source\)/);
+});
+
 test("Companion VST3 bridge uses an owner-only short Unix-domain socket directory", () => {
   assert.match(mainSource, /socketDirectory = join\("\/tmp", "272mr-"/);
   assert.match(mainSource, /await mkdir\(socketDirectory, \{ mode: 0o700 \}\)/);

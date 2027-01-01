@@ -56,6 +56,70 @@ test("builds an evidence package from measured WAV fields without sending filena
   assert.equal(Object.hasOwn(channelMask, "value"), false);
 });
 
+function oneSecondLoudnessReport(sampleRate = 48000) {
+  const input = report();
+  input.source.sample_rate_hz = sampleRate;
+  input.source.frame_count = sampleRate;
+  input.source.duration_seconds = 1;
+  for (const channel of input.channels) {
+    channel.sample_count = sampleRate;
+    channel.finite_sample_count = sampleRate;
+  }
+  input.stereo_metrics.finite_pair_count = sampleRate;
+  return input;
+}
+
+test("passes BS.1770-6 integrated LUFS and gate evidence to the review roles", () => {
+  const input = oneSecondLoudnessReport();
+  input.loudness = {
+    method: "ITU-R BS.1770-6 Annex 1", status: "available", reason: null,
+    integrated_lufs: -3.01, absolute_gated_lufs: -3.01, relative_gate_lufs: -13.01,
+    total_gating_blocks: 7, absolute_gated_blocks: 7, relative_gated_blocks: 7,
+  };
+  const evidence = buildEvidencePackage(input);
+  const integrated = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-INTEGRATED");
+  const absolute = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-ABSOLUTE-GATED");
+  const blocks = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-RELATIVE-BLOCKS");
+  assert.equal(integrated.domain, "integrated_loudness");
+  assert.equal(integrated.metric, "integrated_lufs");
+  assert.equal(integrated.value, -3.01);
+  assert.equal(integrated.unit, "LUFS");
+  assert.equal(absolute.value, -3.01);
+  assert.equal(blocks.value, 7);
+  assert.match(integrated.method, /ITU-R BS.1770-6/);
+  assert.equal(JSON.stringify(evidence).includes("private-song.wav"), false);
+});
+
+test("records unsupported-rate loudness as unavailable without fabricated LUFS or block counts", () => {
+  const input = oneSecondLoudnessReport(96000);
+  input.loudness = {
+    method: "ITU-R BS.1770-6 Annex 1", status: "unavailable", reason: "unsupported_sample_rate",
+    integrated_lufs: null, absolute_gated_lufs: null, relative_gate_lufs: null,
+    total_gating_blocks: 0, absolute_gated_blocks: 0, relative_gated_blocks: 0,
+  };
+  const evidence = buildEvidencePackage(input);
+  const integrated = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-INTEGRATED");
+  const absolute = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-ABSOLUTE-GATED");
+  const totalBlocks = evidence.evidence_items.find((item) => item.evidence_id === "E-LOUDNESS-TOTAL-BLOCKS");
+  assert.equal(integrated.valid, false);
+  assert.equal(Object.hasOwn(integrated, "value"), false);
+  assert.match(integrated.limitations.at(-1), /unsupported_sample_rate/);
+  assert.equal(absolute.valid, false);
+  assert.equal(Object.hasOwn(absolute, "value"), false);
+  assert.equal(totalBlocks.valid, false);
+  assert.equal(Object.hasOwn(totalBlocks, "value"), false);
+});
+
+test("rejects loudness gating counts that do not match the source duration", () => {
+  const input = oneSecondLoudnessReport();
+  input.loudness = {
+    method: "ITU-R BS.1770-6 Annex 1", status: "available", reason: null,
+    integrated_lufs: -3.01, absolute_gated_lufs: -3.01, relative_gate_lufs: -13.01,
+    total_gating_blocks: 6, absolute_gated_blocks: 6, relative_gated_blocks: 6,
+  };
+  assert.throws(() => buildEvidencePackage(input), /block count does not match/);
+});
+
 test("adds measured third-octave bands to DSP evidence and keeps invalid bands non-numeric", () => {
   const input = report();
   input.spectrum = {

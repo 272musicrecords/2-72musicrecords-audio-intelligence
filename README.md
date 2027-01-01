@@ -23,7 +23,7 @@ The first native VST3 processor has now been added to the Studio One branch:
 - The audio callback performs no allocation, locks, file access or network access.
 - The official Steinberg VST3 SDK is pinned to a specific commit and fetched by CMake.
 
-**Build verification (1 January 2027):** GitHub Actions run #508 passed on Linux and the macOS Intel runner. Both jobs built and ran the C++ core regression suite; Python and JavaScript tests passed. The macOS job additionally built and verified the Universal 2 VST3/AUv2 bundles, ARM64 review runtime and Companion DMG; package metadata, ad-hoc signatures and architecture slices passed. The Studio One host test on the target M2 remains outstanding.
+**Build verification (1 January 2027):** GitHub Actions run #514 passed on Linux and the macOS Intel runner. Both jobs built and ran the C++ core regression suite, including integrated-loudness reference tests; Python and JavaScript tests passed. The macOS job additionally built and verified the Universal 2 VST3/AUv2 bundles, ARM64 review runtime and Companion DMG; package metadata, ad-hoc signatures and architecture slices passed. The Studio One host test on the target M2 remains outstanding.
 
 This confirms the build and packaging pipeline, **not** a real Studio One host test. The current milestone remains a meter/pass-through effect, not the finished MeterLab-style analyzer.
 
@@ -32,7 +32,7 @@ This confirms the build and packaging pipeline, **not** a real Studio One host t
 The existing Companion implementation remains part of the project:
 
 - Local WAV import and technical analysis.
-- Evidence-package builder that forwards measured numeric evidence and non-identifying technical metadata. File paths, filenames and raw audio are not sent to the model.
+- Evidence-package builder that forwards measured numeric evidence, including validated integrated LUFS and gating-block counts, plus non-identifying technical metadata. File paths, filenames and raw audio are not sent to the model.
 - 101 auditable review contexts: one Chief Senior Audio Engineer, ten department leads and 90 specialist contexts.
 - Bounded orchestration, result validation and an execution ledger.
 - Actual completion counts are shown; missing inputs, provider failures and incomplete results remain visible.
@@ -64,7 +64,7 @@ The VST3 bundle is generated in the build tree under the SDK's `VST3` package di
 
 ## Existing WAV analyzer
 
-The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, including WAVE_FORMAT_EXTENSIBLE PCM and IEEE-float subtypes, with up to eight channels. It retains separate channels, validates any declared speaker-channel mask and reports both container bit depth and valid signal bit depth. Extensible PCM valid bits are decoded from their left-aligned position within the sample container (for example, 24 valid bits in a 32-bit container); no automatic downmix is performed. The analyzer reports sample peak and unweighted RMS per channel. For exactly two channels it also reports left/right RMS, mid/side RMS, the side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These are limited numerical indicators: they are not a perceptual stereo-width score, frequency-dependent phase-coherence measurement, mono-compatibility guarantee, true peak, LUFS or mastering-readiness verdict.
+The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, including WAVE_FORMAT_EXTENSIBLE PCM and IEEE-float subtypes, with up to eight channels. It retains separate channels, validates any declared speaker-channel mask and reports both container bit depth and valid signal bit depth. Extensible PCM valid bits are decoded from their left-aligned position within the sample container (for example, 24 valid bits in a 32-bit container); no automatic downmix is performed. The analyzer reports sample peak and unweighted RMS per channel. For exactly two channels it also reports left/right RMS, mid/side RMS, the side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These are limited numerical indicators: they are not a perceptual stereo-width score, frequency-dependent phase-coherence measurement, mono-compatibility guarantee, true peak or mastering-readiness verdict. Integrated LUFS is calculated separately for mono/stereo 32–48 kHz WAV files; it does not provide momentary/short-term loudness, LRA or a mastering-readiness verdict.
 
 ```sh
 ./build/aia_audio_analyze "/path/to/export.wav"

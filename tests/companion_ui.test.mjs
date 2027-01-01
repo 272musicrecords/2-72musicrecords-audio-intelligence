@@ -646,7 +646,7 @@ test("loudness UI explains unsupported high sample rates and does not fabricate 
   await Promise.resolve();
   await harness.elements.get("import-wav").listeners.get("click")();
   assert.equal(harness.elements.get("loudness-primary-value").textContent, "—");
-  assert.match(harness.elements.get("loudness-footnote").textContent, /über 48 kHz/);
+  assert.match(harness.elements.get("loudness-footnote").textContent, /32–48 kHz/);
   assert.equal(harness.elements.get("loudness-short-term").textContent, "—");
 
   harness.stateListener({
@@ -717,4 +717,5 @@ test("WAV import renders a full-file stereo min/max waveform", async () => {
   assert.equal(harness.elements.get("waveform-empty").hidden, true);
   assert.match(harness.elements.get("waveform-status").textContent, /WAV · vollständige Datei/);
   assert.equal(harness.elements.get("waveform-time-end").textContent, "1.00 s");
+  assert.doesNotMatch(harness.elements.get("peak-footnote").textContent, /kein True-Peak- oder LUFS-Ergebnis/);
 });

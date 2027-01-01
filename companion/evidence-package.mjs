@@ -6,6 +6,66 @@ function finite(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** Validate a BS.1770-6 result against its source and gating-block counts. */
+export function validateLoudnessResult(loudness, source) {
+  if (loudness === undefined) return undefined;
+  if (!loudness || typeof loudness !== "object" || Array.isArray(loudness) ||
+      loudness.method !== "ITU-R BS.1770-6 Annex 1" ||
+      !["available", "unavailable"].includes(loudness.status) ||
+      !(loudness.reason === null ||
+        (typeof loudness.reason === "string" && loudness.reason.length > 0 && loudness.reason.length <= 80)) ||
+      !Number.isSafeInteger(loudness.total_gating_blocks) || loudness.total_gating_blocks < 0 ||
+      !Number.isSafeInteger(loudness.absolute_gated_blocks) || loudness.absolute_gated_blocks < 0 ||
+      !Number.isSafeInteger(loudness.relative_gated_blocks) || loudness.relative_gated_blocks < 0 ||
+      loudness.absolute_gated_blocks > loudness.total_gating_blocks ||
+      loudness.relative_gated_blocks > loudness.absolute_gated_blocks) {
+    throw new TypeError("Integrated loudness metadata is incomplete or invalid.");
+  }
+
+  const supportedDomain = source.channel_count <= 2 &&
+    source.sample_rate_hz >= 32000 && source.sample_rate_hz <= 48000;
+  const blockSamples = Math.round(source.sample_rate_hz * 0.4);
+  const hopSamples = Math.round(source.sample_rate_hz * 0.1);
+  const expectedBlocks = supportedDomain && source.frame_count >= blockSamples
+    ? 1 + Math.floor((source.frame_count - blockSamples) / hopSamples)
+    : 0;
+  if ((loudness.status === "available" && loudness.total_gating_blocks !== expectedBlocks) ||
+      (loudness.total_gating_blocks > 0 && loudness.total_gating_blocks !== expectedBlocks)) {
+    throw new TypeError("Integrated loudness block count does not match the WAV source.");
+  }
+
+  if (loudness.status === "available") {
+    if (loudness.reason !== null ||
+        !finite(loudness.integrated_lufs) ||
+        !finite(loudness.absolute_gated_lufs) ||
+        !finite(loudness.relative_gate_lufs) ||
+        loudness.total_gating_blocks === 0 ||
+        loudness.absolute_gated_blocks === 0 ||
+        loudness.relative_gated_blocks === 0) {
+      throw new TypeError("An available integrated loudness result requires valid gated measurements.");
+    }
+  } else {
+    if (typeof loudness.reason !== "string" || loudness.reason.length === 0 ||
+        loudness.integrated_lufs !== null) {
+      throw new TypeError("An unavailable integrated loudness result must include a reason and no LUFS value.");
+    }
+    if (loudness.absolute_gated_blocks === 0) {
+      if (loudness.absolute_gated_lufs !== null || loudness.relative_gate_lufs !== null) {
+        throw new TypeError("A loudness result without absolute-gated blocks must not contain gate levels.");
+      }
+    } else if (!finite(loudness.absolute_gated_lufs) ||
+               !finite(loudness.relative_gate_lufs)) {
+      throw new TypeError("Absolute-gated loudness must be finite when gated blocks exist.");
+    }
+  }
+
+  if (loudness.absolute_gated_blocks > 0 &&
+      Math.abs(loudness.relative_gate_lufs - (loudness.absolute_gated_lufs - 10.0)) > 1e-6) {
+    throw new TypeError("The relative loudness gate must be 10 LU below the absolute-gated result.");
+  }
+  return loudness;
+}
+
 function bitCount32(value) {
   let bits = value >>> 0;
   let count = 0;
@@ -132,6 +192,60 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
     limitations: ["This count covers decoded non-finite floating-point samples only."],
   });
 
+  if (report.loudness !== undefined) {
+    const loudness = validateLoudnessResult(report.loudness, source);
+    const loudnessMethod =
+      "ITU-R BS.1770-6 Annex 1; K-weighted; 400 ms blocks; 75% overlap; absolute -70 LKFS; relative -10 LU gate";
+    const loudnessLimitations = [
+      "Integrated loudness is based on K-weighted 400 ms blocks with 100 ms hops and absolute plus relative gating.",
+      "Only mono/stereo WAV files at 32–48 kHz are supported by this implementation.",
+      "This is not momentary or short-term loudness, loudness range (LRA), or oversampled true peak.",
+    ];
+    if (loudness.status === "unavailable") {
+      loudnessLimitations.push("Measurement unavailable: " + loudness.reason + ".");
+    }
+    addMeasurement(items, {
+      evidenceId: "E-LOUDNESS-INTEGRATED",
+      domain: "integrated_loudness",
+      metric: "integrated_lufs",
+      value: loudness.integrated_lufs,
+      unit: "LUFS",
+      inputId,
+      method: loudnessMethod,
+      limitations: loudnessLimitations,
+      valid: loudness.status === "available",
+    });
+    addMeasurement(items, {
+      evidenceId: "E-LOUDNESS-ABSOLUTE-GATED",
+      domain: "integrated_loudness",
+      metric: "absolute_gated_lufs",
+      value: loudness.absolute_gated_lufs,
+      unit: "LUFS",
+      inputId,
+      method: loudnessMethod,
+      limitations: ["Mean K-weighted loudness of blocks above the -70 LKFS absolute gate."],
+      valid: loudness.absolute_gated_blocks > 0,
+    });
+    const blocksWereAnalyzed = loudness.total_gating_blocks > 0;
+    for (const [evidenceId, metric, value] of [
+      ["E-LOUDNESS-TOTAL-BLOCKS", "total_gating_blocks", loudness.total_gating_blocks],
+      ["E-LOUDNESS-ABSOLUTE-BLOCKS", "absolute_gated_blocks", loudness.absolute_gated_blocks],
+      ["E-LOUDNESS-RELATIVE-BLOCKS", "relative_gated_blocks", loudness.relative_gated_blocks],
+    ]) {
+      addMeasurement(items, {
+        evidenceId,
+        domain: "loudness_gating",
+        metric,
+        value,
+        unit: "blocks",
+        inputId,
+        method: loudnessMethod,
+        limitations: ["Counts are derived from complete 400 ms blocks with a 100 ms hop."],
+        valid: blocksWereAnalyzed,
+      });
+    }
+  }
+
   for (const channel of report.channels) {
     addMeasurement(items, {
       evidenceId: `E-CH${channel.channel}-SAMPLE-PEAK`,
@@ -155,7 +269,7 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
       inputId,
       method: "aia_audio_analyze sample_peak_rms; unweighted sample RMS",
       limitations: [
-        "Unweighted sample RMS is not LUFS or a loudness-range measurement.",
+        "Unweighted sample RMS is not a substitute for K-weighted BS.1770-6 integrated loudness or a loudness-range measurement.",
         ...(channel.non_finite_sample_count > 0 ? ["Non-finite samples were excluded from the measurement."] : []),
       ],
     });

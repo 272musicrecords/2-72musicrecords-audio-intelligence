@@ -53,7 +53,7 @@ int main() {
         std::vector<std::vector<float>>{mono, right}, 48000U);
     require(stereoResult.available(), "a dual-mono stereo programme is measurable");
     require(std::abs(stereoResult.integrated_lufs - monoResult.integrated_lufs - 3.0103) < 0.03,
-            "two equal uncorrelated channel-power contributions increase loudness by 3.01 LU");
+            "two equal channel-power contributions increase loudness by 3.01 LU");
 
     auto tone441 = makeTone(44100U, 1.0, 2.0);
     const auto result441 = measure_integrated_loudness(
@@ -61,6 +61,29 @@ int main() {
     require(result441.available(), "44.1 kHz uses correctly warped K-weighting coefficients");
     require(std::abs(result441.integrated_lufs - (-3.0103)) < 0.04,
             "44.1 kHz K-weighting matches the 997 Hz reference tone");
+
+    auto tone320 = makeTone(32000U, 1.0, 2.0);
+    const auto result320 = measure_integrated_loudness(
+        std::vector<std::vector<float>>{tone320}, 32000U);
+    require(result320.available(), "32 kHz uses correctly warped K-weighting coefficients");
+    require(std::abs(result320.integrated_lufs - (-3.0103)) < 0.05,
+            "32 kHz K-weighting matches the 997 Hz reference tone");
+
+    // The quiet passage remains above the absolute gate but is below the
+    // relative gate derived from the absolute-gated mean.
+    auto loudPassage = makeTone(48000U, 0.5, 1.0);
+    auto quietPassage = makeTone(48000U, 0.005, 1.0);
+    std::vector<float> gatedProgramme;
+    gatedProgramme.reserve(loudPassage.size() + quietPassage.size());
+    gatedProgramme.insert(gatedProgramme.end(), loudPassage.begin(), loudPassage.end());
+    gatedProgramme.insert(gatedProgramme.end(), quietPassage.begin(), quietPassage.end());
+    const auto gatedResult = measure_integrated_loudness(
+        std::vector<std::vector<float>>{gatedProgramme}, 48000U);
+    require(gatedResult.available(), "two-level programme produces a valid integrated result");
+    require(gatedResult.total_gating_blocks == 17U &&
+            gatedResult.absolute_gated_blocks == 17U &&
+            gatedResult.relative_gated_blocks == 10U,
+            "relative gating excludes quiet blocks while retaining the loud passage and transition blocks");
 
     auto shortTone = makeTone(48000U, 1.0, 0.25);
     require(measure_integrated_loudness(

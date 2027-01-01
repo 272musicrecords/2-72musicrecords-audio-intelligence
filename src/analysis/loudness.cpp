@@ -163,14 +163,14 @@ LoudnessMetrics measure_integrated_loudness(
 
     // A fixed 400 ms ring buffer bounds memory independently of file length.
     // The overlap is applied by measuring a completed window every 100 ms.
-    std::vector<double> rollingSamples(blockSamples, 0.0);
+    std::vector<long double> rollingSamples(blockSamples, 0.0L);
     std::vector<double> blockPowers;
     blockPowers.reserve(1U + (frameCount - blockSamples) / hopSamples);
     std::array<KWeightingFilter, 2> filters{
         KWeightingFilter(sampleRateHz), KWeightingFilter(sampleRateHz)};
-    double rollingPower = 0.0;
+    long double rollingPower = 0.0L;
     for (std::size_t frame = 0U; frame < frameCount; ++frame) {
-        double framePower = 0.0;
+        long double framePower = 0.0L;
         for (std::size_t channel = 0U; channel < channels.size(); ++channel) {
             const double input = static_cast<double>(channels[channel][frame]);
             if (!std::isfinite(input)) {
@@ -178,7 +178,8 @@ LoudnessMetrics measure_integrated_loudness(
                 return result;
             }
             const double weighted = filters[channel].process(input);
-            framePower += weighted * weighted;
+            const long double weightedExtended = static_cast<long double>(weighted);
+            framePower += weightedExtended * weightedExtended;
         }
         if (!std::isfinite(framePower) || framePower < 0.0) {
             result.error = LoudnessError::invalid_measurement;
@@ -199,8 +200,8 @@ LoudnessMetrics measure_integrated_loudness(
         const std::size_t samplesSeen = frame + 1U;
         if (samplesSeen >= blockSamples &&
             (samplesSeen - blockSamples) % hopSamples == 0U) {
-            const double blockPower =
-                rollingPower / static_cast<double>(blockSamples);
+            const double blockPower = static_cast<double>(
+                rollingPower / static_cast<long double>(blockSamples));
             if (!std::isfinite(blockPower) || blockPower < 0.0) {
                 result.error = LoudnessError::invalid_measurement;
                 return result;
