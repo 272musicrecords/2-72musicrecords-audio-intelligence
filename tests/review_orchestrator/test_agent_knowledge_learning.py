@@ -145,6 +145,30 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
         omitted = next(row for row in result["specialists"] if row["role_id"] == omitted_role)
         self.assertEqual(omitted["notes"], [])
 
+    def test_specialist_bundle_ignores_non_object_rows_and_keeps_role_accounting(self):
+        department = self.manifest["departments"][0]
+        source_ids = {source["id"] for source in self.catalog}
+        omitted_role = department["specialists"][4]["role_id"]
+        valid_rows = [
+            {"role_id": role["role_id"], "notes": []}
+            for role in department["specialists"]
+            if role["role_id"] != omitted_role
+        ]
+
+        result = validate_specialist_bundle(
+            {
+                "department_id": department["department_id"],
+                "specialists": valid_rows + [None, "not-a-role-object", []],
+            },
+            department,
+            source_ids,
+        )
+
+        self.assertEqual(len(result["specialists"]), 9)
+        self.assertEqual(result["malformed_role_entry_count"], 3)
+        self.assertEqual(result["omitted_role_ids"], [omitted_role])
+        self.assertTrue(all(not row["notes"] for row in result["specialists"]))
+
     def test_specialist_bundle_rejects_unknown_and_duplicate_roles(self):
         department = self.manifest["departments"][0]
         source_ids = {source["id"] for source in self.catalog}
