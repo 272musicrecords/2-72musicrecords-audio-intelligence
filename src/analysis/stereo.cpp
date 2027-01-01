@@ -5,14 +5,6 @@
 #include <cmath>
 
 namespace aia::analysis {
-namespace {
-constexpr double kDbFloor = -120.0;
-
-[[nodiscard]] double to_dbfs(double linear) noexcept {
-    if (!(linear > 0.0) || !std::isfinite(linear)) return kDbFloor;
-    return std::max(kDbFloor, 20.0 * std::log10(linear));
-}
-} // namespace
 
 
 namespace {
