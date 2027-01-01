@@ -4,12 +4,15 @@ on:
   schedule:
     - cron: "23 3 * * 1,4"
   workflow_dispatch:
-  # Main learns automatically. This feature branch is temporarily included
-  # for one validation run, then removed from automatic learning triggers.
+  # Push automation is enabled on main. Feature branches use the manual
+  # workflow_dispatch trigger to avoid expensive duplicate CPU learning runs.
   push:
-    branches: [main, "codex/agent-free-learning-2027-01-01"]
+    branches: [main]
     paths:
       - "tools/agent_knowledge_learning.py"
+      - "config/learning-sources.json"
+      - "config/review-team.json"
+      - ".github/workflows/agent-knowledge-learning.yml"
 
 permissions:
   contents: write
