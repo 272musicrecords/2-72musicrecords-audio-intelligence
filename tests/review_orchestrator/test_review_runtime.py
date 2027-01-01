@@ -180,6 +180,11 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 }
             if phase == "department_lead":
                 dept = next(d for d in manifest["departments"] if d["department_id"] == role["department_id"])
+                if role["department_id"] == "D03":
+                    self.assertTrue(any(
+                        item["note_id"] == "PUBLIC-D03-001"
+                        for item in request["payload"]["public_research_knowledge"]
+                    ))
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "completed",
@@ -193,6 +198,10 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "evidence_ids": [], "limitations": [],
                 }
             counts = request["payload"]["expected_completion_if_final_review_succeeds"]
+            self.assertTrue(any(
+                item["note_id"] == "PUBLIC-D03-001"
+                for item in request["payload"]["public_research_knowledge"]
+            ))
             return {
                 "role_id": "CHIEF-001", "status": "completed",
                 "department_lead_role_ids": [d["lead"]["role_id"] for d in manifest["departments"]],
