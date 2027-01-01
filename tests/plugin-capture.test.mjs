@@ -27,6 +27,24 @@ function packageForStereo() {
     }],
     available_inputs: ["full_mix"],
     alignment: { status: "not_applicable", limitations: [] },
+    waveform_envelope: {
+      method: "min_max_envelope",
+      source: "sampled_live_windows",
+      continuous_time: false,
+      points_per_channel: 3,
+      channels: [
+        { channel: 1, points: [
+          { min: -0.5, max: 0.4, valid: true },
+          { min: -0.6, max: 0.5, valid: true },
+          { min: -0.4, max: 0.3, valid: true },
+        ] },
+        { channel: 2, points: [
+          { min: -0.3, max: 0.2, valid: true },
+          { min: -0.4, max: 0.35, valid: true },
+          { min: -0.2, max: 0.25, valid: true },
+        ] },
+      ],
+    },
     evidence_items: [
       metric("E-CH1-SAMPLE-PEAK", -1.2, "dBFS"),
       metric("E-CH1-RMS", -12.4, "dBFS"),
@@ -71,6 +89,11 @@ test("maps validated VST3 channel and stereo evidence to the Companion Analyzer"
   assert.equal(summary.stereo.sideToMidDb, -8.2);
   assert.equal(summary.stereo.correlation, 0.73);
   assert.equal(summary.stereo.finiteSamplePairCount, 95998);
+  assert.equal(summary.waveform.source, "sampled_live_windows");
+  assert.equal(summary.waveform.continuousTime, false);
+  assert.equal(summary.waveform.pointsPerChannel, 3);
+  assert.equal(summary.waveform.channels[0].points[0].min, -0.5);
+  assert.equal(summary.waveform.channels[1].points[2].max, 0.25);
   assert.equal(summary.spectrum.status, "available");
   assert.equal(summary.spectrum.windows_analyzed_per_channel, 8);
   const oneK = summary.spectrum.bands.find((band) => band.center_hz === 1000);
@@ -101,6 +124,7 @@ test("does not invent values for evidence marked invalid or missing", () => {
 test("supports a mono live capture without fabricating stereo measurements", () => {
   const evidence = packageForStereo();
   evidence.audio_inputs[0].channels = 1;
+  evidence.waveform_envelope.channels = evidence.waveform_envelope.channels.slice(0, 1);
   evidence.evidence_items = evidence.evidence_items.filter((item) =>
     item.evidence_id.startsWith("E-CH1-"));
   const summary = summarizePluginCapture(evidence);
@@ -117,10 +141,24 @@ test("rejects malformed, duplicate or out-of-range evidence", () => {
   duplicate.evidence_items.push({ ...duplicate.evidence_items[0] });
   assert.throws(() => summarizePluginCapture(duplicate), /doppelte/);
 
+  const invalidWaveform = packageForStereo();
+  invalidWaveform.waveform_envelope.channels[0].points[0].max = -0.9;
+  assert.throws(() => summarizePluginCapture(invalidWaveform), /Min\/Max/);
+
   const invalidCorrelation = packageForStereo();
   invalidCorrelation.evidence_items.find((item) =>
     item.evidence_id === "E-STEREO-CORRELATION").value = 1.5;
   assert.equal(summarizePluginCapture(invalidCorrelation).stereo.correlation, null);
+});
+
+test("keeps live waveform envelope out of model-review evidence", async () => {
+  const mainSource = await readFile(
+    new URL("../companion/main.mjs", import.meta.url), "utf8");
+  assert.match(mainSource, /const reviewEvidencePackage = \{ \.\.\.evidencePackage \}/);
+  assert.match(mainSource, /delete reviewEvidencePackage\.waveform_envelope/);
+  assert.match(mainSource, /createPendingReviewSummary\(reviewEvidencePackage\)/);
+  assert.match(mainSource, /runReview\(reviewEvidencePackage\)/);
+  assert.doesNotMatch(mainSource, /runReview\(evidencePackage\)/);
 });
 
 test("includes every local main-process import in the packaged Companion", async () => {

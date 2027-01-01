@@ -602,3 +602,62 @@ test("mono WAV import never fabricates stereo metrics", async () => {
   assert.equal(harness.elements.get("stereo-width-ratio").textContent, "Nicht verfügbar");
   assert.match(harness.elements.get("phase-footnote").textContent, /nur für genau zwei Kanäle/);
 });
+
+
+test("waveform uses validated min/max envelopes and marks sampled live windows as non-continuous", () => {
+  for (const id of ["waveform-status", "waveform-trace-left", "waveform-trace-right",
+    "waveform-time-start", "waveform-time-end"]) {
+    assert.match(html, new RegExp("id=\"" + id + "\""));
+  }
+  assert.match(renderer, /function renderWaveform\(/);
+  assert.match(renderer, /continuousTime: report\.waveform\?\.continuous_time === true/);
+  assert.match(renderer, /continuousTime: false/);
+  assert.match(css, /\.waveform-trace-left/);
+  assert.match(css, /\.waveform-trace-right/);
+});
+
+test("WAV import renders a full-file stereo min/max waveform", async () => {
+  const audioReport = {
+    schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
+    source: { file_name: "waveform-fixture.wav", encoding: "pcm_integer", bits_per_sample: 16,
+      sample_rate_hz: 48000, channel_count: 2, frame_count: 48000, duration_seconds: 1 },
+    channels: [
+      { channel: 1, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.9, sample_peak_dbfs: -0.92,
+        rms_linear: 0.63, rms_dbfs: -4.01 },
+      { channel: 2, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.45, sample_peak_dbfs: -6.94,
+        rms_linear: 0.31, rms_dbfs: -10.17 },
+    ],
+    stereo_metrics: null,
+    waveform: {
+      method: "min_max_envelope", source: "full_file", continuous_time: true,
+      points_per_channel: 3,
+      channels: [
+        { channel: 1, points: [
+          { min: -0.5, max: 0.5, valid: true },
+          { min: -0.8, max: 0.7, valid: true },
+          { min: -0.2, max: 0.3, valid: true },
+        ] },
+        { channel: 2, points: [
+          { min: -0.3, max: 0.3, valid: true },
+          { min: -0.4, max: 0.35, valid: true },
+          { min: -0.2, max: 0.25, valid: true },
+        ] },
+      ],
+    },
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+  const left = harness.elements.get("waveform-trace-left");
+  const right = harness.elements.get("waveform-trace-right");
+  assert.equal(left.hidden, false);
+  assert.equal(right.hidden, false);
+  assert.match(left.attributes.d, /^M /);
+  assert.match(left.attributes.d, / V /);
+  assert.equal(harness.elements.get("waveform-empty").hidden, true);
+  assert.match(harness.elements.get("waveform-status").textContent, /WAV · vollständige Datei/);
+  assert.equal(harness.elements.get("waveform-time-end").textContent, "1.00 s");
+});

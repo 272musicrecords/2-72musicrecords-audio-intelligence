@@ -71,6 +71,18 @@ def main() -> int:
         assert "true-peak" in limitations
         assert "lufs" in limitations
 
+        waveform = report["waveform"]
+        assert waveform["method"] == "min_max_envelope"
+        assert waveform["source"] == "full_file"
+        assert waveform["continuous_time"] is True
+        assert waveform["points_per_channel"] == 512
+        assert len(waveform["channels"]) == 2
+        left_envelope, right_envelope = waveform["channels"]
+        assert len(left_envelope["points"]) == len(right_envelope["points"]) == 512
+        assert left_envelope["points"][0]["valid"] is True
+        assert left_envelope["points"][0]["min"] < 0 < left_envelope["points"][0]["max"]
+        assert right_envelope["points"][0]["max"] < left_envelope["points"][0]["max"]
+
         spectrum = report["spectrum"]
         assert spectrum["status"] == "available"
         assert spectrum["method"] == "third_octave_mean_power"
