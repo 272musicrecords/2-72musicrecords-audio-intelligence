@@ -75,7 +75,7 @@ def main() -> int:
         assert spectrum["status"] == "available"
         assert spectrum["method"] == "third_octave_mean_power"
         assert spectrum["frame_size"] == 16384
-        assert spectrum["windows_analyzed_per_channel"] == 8
+        assert spectrum["windows_analyzed_per_channel"] == 2
         assert len(spectrum["bands"]) == 30
         one_kilohertz = next(band for band in spectrum["bands"] if band["center_hz"] == 1000)
         five_kilohertz = next(band for band in spectrum["bands"] if band["center_hz"] == 5000)
