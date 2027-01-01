@@ -65,7 +65,7 @@ jobs:
           xcrun --sdk macosx --show-sdk-path
           TEMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TEMP_DIR"' EXIT
-          printf '%s\\n' 'int main() { return 0; }' | clang -arch arm64 -x c++ -c - -o "$TEMP_DIR/arm64-probe.o"
+          printf '%s\n' 'int main() { return 0; }' | clang -arch arm64 -x c++ -c - -o "$TEMP_DIR/arm64-probe.o"
           lipo "$TEMP_DIR/arm64-probe.o" -verify_arch arm64
 
       - name: Configure
@@ -122,17 +122,17 @@ jobs:
             # executable's target architecture; the M2 host test remains required.
             lipo "$REVIEW_RUNTIME" -verify_arch arm64
             set +e
-            REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | build/review-venv/bin/python tools/review_bridge.py)"
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | build/review-venv/bin/python tools/review_bridge.py)"
             REVIEW_EXIT=$?
             set -e
           else
             set +e
-            REVIEW_OUTPUT="$(printf '%s\\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
             REVIEW_EXIT=$?
             set -e
           fi
           test "$REVIEW_EXIT" -eq 2
-          printf '%s\\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
+          printf '%s\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
       - name: Stage assets for the macOS Companion
         run: node companion/scripts/stage-audio-assets.mjs
       - name: Install Companion dependencies
