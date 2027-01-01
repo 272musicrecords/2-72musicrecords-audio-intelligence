@@ -138,20 +138,30 @@ async function downloadAsset(asset, fetchImpl, destination) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function verifyBundle(bundlePath, releaseVersion) {
-  const plistPath = join(bundlePath, "Contents", "Info.plist");
-  const plist = await readFile(plistPath, "utf8");
+export function validateVst3BundleMetadata(plist, expectedVersion = null) {
+  if (typeof plist !== "string" || plist.length > 1024 * 1024) {
+    throw new Error("Die VST3-Metadaten sind ungültig.");
+  }
+  const identifier = readPlistString(plist, "CFBundleIdentifier");
   const executableName = readPlistString(plist, "CFBundleExecutable");
   const version = readBundleVersion(plist);
-  if (readPlistString(plist, "CFBundleIdentifier") !== BUNDLE_ID ||
-      version !== releaseVersion ||
+  if (identifier !== BUNDLE_ID ||
+      !parseReleaseVersion(version) ||
+      (expectedVersion !== null && version !== expectedVersion) ||
       !executableName ||
       executableName.includes("/") ||
       executableName === "." ||
       executableName === "..") {
     throw new Error("Die VST3-Metadaten passen nicht zur erwarteten Version.");
   }
-  const executablePath = join(bundlePath, "Contents", "MacOS", executableName);
+  return { identifier, executableName, version };
+}
+
+async function verifyBundle(bundlePath, releaseVersion) {
+  const plistPath = join(bundlePath, "Contents", "Info.plist");
+  const plist = await readFile(plistPath, "utf8");
+  const metadata = validateVst3BundleMetadata(plist, releaseVersion);
+  const executablePath = join(bundlePath, "Contents", "MacOS", metadata.executableName);
   if (!(await pathExists(executablePath))) throw new Error("Die VST3-Plugin-Binärdatei fehlt.");
   const executableStat = await stat(executablePath);
   if (!executableStat.isFile() || executableStat.size === 0) {
@@ -161,6 +171,98 @@ async function verifyBundle(bundlePath, releaseVersion) {
     timeout: 30000,
     maxBuffer: 1024 * 1024,
   });
+  return metadata;
+}
+
+async function installBundledPluginIfMissing({ bundlePath, appDataPath } = {}) {
+  if (process.platform !== "darwin") {
+    throw new Error("Die VST3-Installation ist derzeit nur für macOS verfügbar.");
+  }
+  if (typeof appDataPath !== "string" || !appDataPath) {
+    throw new Error("Lokaler Anwendungsordner fehlt.");
+  }
+
+  const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
+  const installed = await pathExists(installedPath)
+    ? await verifyBundle(installedPath, readBundleVersion(
+        await readFile(join(installedPath, "Contents", "Info.plist"), "utf8")
+      ))
+    : null;
+
+  if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
+    return installed
+      ? { status: "already_installed", installedVersion: installed.version }
+      : { status: "seed_missing" };
+  }
+
+  const bundledPlist = await readFile(join(bundlePath, "Contents", "Info.plist"), "utf8");
+  const bundledVersion = validateVst3BundleMetadata(bundledPlist).version;
+  const bundled = await verifyBundle(bundlePath, bundledVersion);
+  if (installed && compareReleaseVersions(bundled.version, installed.version) <= 0) {
+    return { status: "already_installed", installedVersion: installed.version };
+  }
+
+  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
+  const backupDirectory = join(appDataPath, "plugin-backups");
+  await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
+  const stagingRoot = await mkdtemp(join(VST3_DIRECTORY, ".272musicrecords-vst3-seed-"));
+  const stagedBundle = join(stagingRoot, VST3_BUNDLE);
+  const backupPath = join(
+    backupDirectory,
+    "previous-vst3-" + (installed?.version ?? "none") + "-" + Date.now() + ".vst3"
+  );
+  try {
+    await cp(bundlePath, stagedBundle, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      dereference: false,
+    });
+    await verifyBundle(stagedBundle, bundled.version);
+    if (installed) await rename(installedPath, backupPath);
+    try {
+      await rename(stagedBundle, installedPath);
+    } catch (error) {
+      if (installed) await rename(backupPath, installedPath).catch(() => {});
+      throw error;
+    }
+    return {
+      status: installed ? "updated_bundled" : "installed_bundled",
+      installedVersion: bundled.version,
+      previousVersion: installed?.version ?? null,
+      installedPath,
+      previousVersionRetained: Boolean(installed),
+    };
+  } finally {
+    await rm(stagingRoot, { recursive: true, force: true });
+  }
+}
+
+async function installBundle(stagedBundle, appDataPath, releaseVersion) {
+  const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
+  const previousPlist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8").catch(() => "");
+  const previousVersion = readBundleVersion(previousPlist);
+  const previousExists = await pathExists(installedPath);
+  const backupDirectory = join(appDataPath, "plugin-backups");
+  await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
+  const backupPath = join(
+    backupDirectory,
+    "previous-vst3-" + (previousVersion ?? "unknown") + "-" + Date.now() + ".vst3"
+  );
+
+  await verifyBundle(stagedBundle, releaseVersion);
+  if (previousExists) await rename(installedPath, backupPath);
+  try {
+    await rename(stagedBundle, installedPath);
+  } catch (error) {
+    if (previousExists) await rename(backupPath, installedPath).catch(() => {});
+    throw error;
+  }
+  return {
+    installedPath,
+    previousVersionRetained: previousExists,
+    backupPath: previousExists ? backupPath : null,
+  };
 }
 
 export function validateAudioUnitBundleMetadata(plist) {
@@ -270,11 +372,11 @@ export async function checkAndInstallPluginUpdate({
 
   const assetName = pluginAssetName(arch);
   const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
-  let bundledInstalled = false;
-  if (!(await pathExists(installedPath)) && bundlePath) {
-    const bundled = await installBundledPluginIfMissing({ bundlePath, appDataPath });
-    bundledInstalled = bundled.status === "installed_bundled";
-  }
+  const bundledSeed = bundlePath
+    ? await installBundledPluginIfMissing({ bundlePath, appDataPath })
+    : { status: "seed_missing" };
+  const bundledInstalled = bundledSeed.status === "installed_bundled";
+  const bundledUpdated = bundledSeed.status === "updated_bundled";
   let installedVersion = "0.0.0";
   if (await pathExists(installedPath)) {
     const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");
@@ -283,10 +385,10 @@ export async function checkAndInstallPluginUpdate({
   }
 
   const release = await fetchLatestRelease(fetchImpl);
-  if (!release) return { status: "no_release", installedVersion, bundledInstalled };
+  if (!release) return { status: "no_release", installedVersion, bundledInstalled, bundledUpdated };
   const latestVersion = release.tag_name.replace(/^v/, "");
   if (compareReleaseVersions(latestVersion, installedVersion) <= 0) {
-    return { status: "current", installedVersion, latestVersion, bundledInstalled };
+    return { status: "current", installedVersion, latestVersion, bundledInstalled, bundledUpdated };
   }
 
   const asset = release.assets?.find((item) => item.name === assetName);
@@ -319,6 +421,8 @@ export async function checkAndInstallPluginUpdate({
     return {
       status: "updated",
       installedVersion: latestVersion,
+      bundledInstalled,
+      bundledUpdated,
       previousVersion: installedVersion,
       restartRequired: true,
       ...install,
