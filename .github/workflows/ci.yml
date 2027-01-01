@@ -142,6 +142,8 @@ jobs:
       - name: Package native macOS Companion DMG
         if: runner.os == 'macOS'
         working-directory: companion
+        env:
+          CSC_FOR_PULL_REQUEST: "true"
         run: ./node_modules/.bin/electron-builder --mac dmg --arm64
       - name: Verify Apple Silicon VST3 and review runtime
         if: runner.os == 'macOS'
