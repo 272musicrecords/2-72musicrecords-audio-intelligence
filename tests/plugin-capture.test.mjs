@@ -44,9 +44,12 @@ function packageForStereo() {
       metric("E-SPECTRUM-CANDIDATE-WINDOWS", 12, "windows"),
       metric("E-SPECTRUM-FRAME-SIZE", 16384, "samples"),
       metric("E-SPECTRUM-NON-FINITE", 0, "boolean"),
-      metric("E-SPECTRUM-1000HZ", -15, "dBFS"),
+      { ...metric("E-SPECTRUM-1000HZ", -15, "dBFS"), domain: "spectrum", metric: "third_octave_band_1000_hz_rms_dbfs" },
       metric("E-SPECTRUM-1000HZ-VALID-WINDOWS", 16, "windows"),
       metric("E-SPECTRUM-1000HZ-INVALID-WINDOWS", 0, "windows"),
+      { ...metric("E-SPECTRUM-31_5HZ", -21, "dBFS"), domain: "spectrum", metric: "third_octave_band_31_5_hz_rms_dbfs" },
+      metric("E-SPECTRUM-31_5HZ-VALID-WINDOWS", 16, "windows"),
+      metric("E-SPECTRUM-31_5HZ-INVALID-WINDOWS", 0, "windows"),
       { ...metric("E-SPECTRUM-20000HZ", null, "", false), domain: "spectrum", metric: "third_octave_band_20000_hz_rms_dbfs" },
       metric("E-SPECTRUM-20000HZ-VALID-WINDOWS", 0, "windows"),
       metric("E-SPECTRUM-20000HZ-INVALID-WINDOWS", 16, "windows"),
@@ -74,6 +77,9 @@ test("maps validated VST3 channel and stereo evidence to the Companion Analyzer"
   assert.equal(oneK.valid, true);
   assert.equal(oneK.rms_dbfs, -15);
   assert.equal(oneK.valid_window_count, 16);
+  const oneThirdHz = summary.spectrum.bands.find((band) => band.center_hz === 31.5);
+  assert.equal(oneThirdHz.valid, true);
+  assert.equal(oneThirdHz.rms_dbfs, -21);
   const twentyK = summary.spectrum.bands.find((band) => band.center_hz === 20000);
   assert.equal(twentyK.valid, false);
   assert.equal(twentyK.rms_dbfs, null);
