@@ -177,12 +177,38 @@ jobs:
       - name: Package VST3 archive
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent "$PLUGIN_BUNDLE" "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip"
+          ditto -c -k --norsrc --keepParent "$PLUGIN_BUNDLE" "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip"
 
       - name: Package Logic Pro AUv2 archive
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "$AU_BUNDLE" "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip"
+          ditto -c -k --norsrc --keepParent "$AU_BUNDLE" "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip"
 
+      - name: Verify installable plugin ZIP archives
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import {
+            inspectZipArchive,
+            validateArchiveEntryNames,
+          } from "./companion/updater.mjs";
+
+          for (const path of [
+            "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip",
+          ]) {
+            const names = inspectZipArchive(await readFile(path));
+            validateArchiveEntryNames(names);
+            console.log("Verified installable VST3 ZIP:", path, names.length, "entries");
+          }
+          const auPath = "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip";
+          const auNames = inspectZipArchive(await readFile(auPath));
+          const prefix = "272MusicRecordsAudioIntelligence.component/";
+          if (!auNames.some((name) => name === prefix + "Contents/Info.plist") ||
+              !auNames.some((name) => /^272MusicRecordsAudioIntelligence\.component\/Contents\/MacOS\/[^/]+$/.test(name))) {
+            throw new Error("The AUv2 ZIP does not contain a complete component bundle.");
+          }
+          console.log("Verified Logic Pro AUv2 ZIP:", auPath, auNames.length, "entries");
+          JS
       - name: Package companion installer
         working-directory: companion
         run: ./node_modules/.bin/electron-builder --mac dmg --${{ matrix.asset_arch }}
