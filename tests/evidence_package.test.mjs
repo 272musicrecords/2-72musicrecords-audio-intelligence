@@ -49,6 +49,11 @@ test("builds an evidence package from measured WAV fields without sending filena
   assert.ok(evidence.evidence_items.some((item) => item.domain === "rms" && item.value === -5));
   assert.ok(evidence.evidence_items.some((item) => item.domain === "phase" && item.valid && item.value === 0.8));
   assert.ok(evidence.evidence_items.some((item) => item.domain === "stereo_width" && item.valid && item.value === -6));
+  const validBits = evidence.evidence_items.find((item) => item.evidence_id === "E-SOURCE-VALID-BIT-DEPTH");
+  const channelMask = evidence.evidence_items.find((item) => item.evidence_id === "E-SOURCE-CHANNEL-MASK");
+  assert.equal(validBits.value, 24);
+  assert.equal(channelMask.valid, false);
+  assert.equal(Object.hasOwn(channelMask, "value"), false);
 });
 
 test("adds measured third-octave bands to DSP evidence and keeps invalid bands non-numeric", () => {
@@ -127,4 +132,36 @@ test("requires explicit stereo metrics only for two-channel reports", () => {
   const evidence = buildEvidencePackage(mono);
   assert.equal(evidence.audio_inputs[0].channels, 1);
   assert.equal(evidence.evidence_items.some((item) => item.domain === "phase"), false);
+});
+
+test("preserves valid signal bits separately from the WAV container depth", () => {
+  const input = report();
+  input.source.bits_per_sample = 32;
+  input.source.valid_bits_per_sample = 24;
+  input.source.channel_mask = 3;
+
+  const evidence = buildEvidencePackage(input);
+  const containerDepth = evidence.evidence_items.find(
+    (item) => item.evidence_id === "E-SOURCE-BIT-DEPTH");
+  const validDepth = evidence.evidence_items.find(
+    (item) => item.evidence_id === "E-SOURCE-VALID-BIT-DEPTH");
+  const speakerMask = evidence.evidence_items.find(
+    (item) => item.evidence_id === "E-SOURCE-CHANNEL-MASK");
+
+  assert.equal(containerDepth.value, 32);
+  assert.equal(validDepth.value, 24);
+  assert.equal(validDepth.unit, "bit");
+  assert.equal(speakerMask.valid, true);
+  assert.equal(speakerMask.value, 3);
+  assert.equal(speakerMask.unit, "bitmask");
+});
+
+test("rejects invalid valid-bit depths and speaker masks", () => {
+  const badValidBits = report();
+  badValidBits.source.valid_bits_per_sample = 25;
+  assert.throws(() => buildEvidencePackage(badValidBits), /source metadata is incomplete or invalid/);
+
+  const badMask = report();
+  badMask.source.channel_mask = 1;
+  assert.throws(() => buildEvidencePackage(badMask), /source metadata is incomplete or invalid/);
 });

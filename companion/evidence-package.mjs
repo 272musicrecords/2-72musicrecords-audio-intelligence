@@ -6,6 +6,16 @@ function finite(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function bitCount32(value) {
+  let bits = value >>> 0;
+  let count = 0;
+  while (bits !== 0) {
+    bits &= bits - 1;
+    count += 1;
+  }
+  return count;
+}
+
 function addMeasurement(items, {
   evidenceId,
   domain,
@@ -53,11 +63,16 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
   }
 
   const source = report.source;
+  const validBits = source?.valid_bits_per_sample ?? source?.bits_per_sample;
+  const channelMask = source?.channel_mask ?? 0;
   if (!source || !Number.isSafeInteger(source.sample_rate_hz) || source.sample_rate_hz < 1 ||
       !Number.isSafeInteger(source.channel_count) || source.channel_count < 1 || source.channel_count > 8 ||
       !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
       !finite(source.duration_seconds) || source.duration_seconds <= 0 ||
       !Number.isSafeInteger(source.bits_per_sample) || source.bits_per_sample < 1 ||
+      !Number.isSafeInteger(validBits) || validBits < 1 || validBits > source.bits_per_sample ||
+      !Number.isSafeInteger(channelMask) || channelMask < 0 || channelMask > 0xffffffff ||
+      (channelMask !== 0 && bitCount32(channelMask) !== source.channel_count) ||
       !["pcm_integer", "ieee_float"].includes(source.encoding)) {
     throw new TypeError("WAV source metadata is incomplete or invalid.");
   }
@@ -91,7 +106,20 @@ export function buildEvidencePackage(report, role = "full_mix", analysisId = ran
   addMeasurement(items, {
     evidenceId: "E-SOURCE-BIT-DEPTH", domain: "quantization", metric: "bits_per_sample",
     value: source.bits_per_sample, unit: "bit", inputId, method,
-    limitations: ["Bit depth is read from the WAV header; dither quality or prior processing cannot be inferred."],
+    limitations: ["Container bit depth is read from the WAV header; it can exceed the number of valid signal bits."],
+  });
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-VALID-BIT-DEPTH", domain: "quantization", metric: "valid_bits_per_sample",
+    value: validBits, unit: "bit", inputId, method,
+    limitations: ["Valid bit depth is read from the WAV header; dither quality or prior processing cannot be inferred."],
+  });
+  addMeasurement(items, {
+    evidenceId: "E-SOURCE-CHANNEL-MASK", domain: "channel_layout", metric: "speaker_channel_mask",
+    value: channelMask, unit: "bitmask", inputId, method,
+    valid: channelMask !== 0,
+    limitations: channelMask !== 0
+      ? ["Speaker mask is declared by the WAV header; it does not prove the DAW session routing."]
+      : ["The WAV header does not declare speaker positions; channel layout cannot be inferred from channel count alone."],
   });
   addMeasurement(items, {
     evidenceId: "E-SOURCE-CHANNEL-COUNT", domain: "channel_layout", metric: "channel_count",

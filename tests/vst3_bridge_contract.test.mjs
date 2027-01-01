@@ -14,6 +14,9 @@ const busArrangement = plugin.slice(busArrangementStart, busArrangementEnd);
 const processStart = plugin.indexOf("tresult PLUGIN_API process(ProcessData& data)");
 const processEnd = plugin.indexOf("\nprivate:", processStart);
 const audioCallback = plugin.slice(processStart, processEnd);
+const captureSnapshotStart = plugin.indexOf("void captureSnapshot(");
+const captureSnapshotEnd = plugin.indexOf("\n#if AIA_HAS_UNIX_SOCKET", captureSnapshotStart);
+const captureSnapshot = plugin.slice(captureSnapshotStart, captureSnapshotEnd);
 
 test("VST3 render callback contains no filesystem, socket or provider operations", () => {
   assert.ok(processStart >= 0 && processEnd > processStart);
@@ -77,4 +80,15 @@ test("VST3 rejects invalid bus layouts before changing the accepted channel topo
   const validation = busArrangement.indexOf("if (inputChannels != outputChannels");
   const mutation = busArrangement.indexOf("configuredChannels_.exchange");
   assert.ok(validation >= 0 && mutation > validation);
+});
+
+test("VST3 snapshot retries when the audio callback advances during spectrum copying", () => {
+  const spectrumCopy = captureSnapshot.indexOf("spectrumSampler_.copyTo(snapshot.spectrum)");
+  const sequenceCheck = captureSnapshot.indexOf("const std::uint64_t afterSpectrum", spectrumCopy);
+  const successfulReturn = captureSnapshot.indexOf("return;", spectrumCopy);
+  assert.ok(captureSnapshotStart >= 0 && captureSnapshotEnd > captureSnapshotStart);
+  assert.ok(spectrumCopy >= 0 && sequenceCheck > spectrumCopy);
+  assert.ok(successfulReturn > sequenceCheck);
+  assert.match(captureSnapshot.slice(sequenceCheck, successfulReturn), /before == afterSpectrum/);
+  assert.match(captureSnapshot.slice(sequenceCheck, successfulReturn), /afterSpectrum & 1U/);
 });

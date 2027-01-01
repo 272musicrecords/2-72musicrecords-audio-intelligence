@@ -808,7 +808,14 @@ private:
             const std::uint64_t after = captureSequence_.load(std::memory_order_acquire);
             if (before == after && (after & 1U) == 0U) {
                 spectrumSampler_.copyTo(snapshot.spectrum);
-                if (snapshot.resetGeneration == snapshot.spectrum.reset_generation &&
+                // The spectrum sampler has its own slot seqlocks, but the audio
+                // callback may still advance the other capture statistics while
+                // this copy runs. Require one unchanged outer capture sequence
+                // across both the numeric metrics and the spectrum snapshot.
+                const std::uint64_t afterSpectrum =
+                    captureSequence_.load(std::memory_order_acquire);
+                if (before == afterSpectrum && (afterSpectrum & 1U) == 0U &&
+                    snapshot.resetGeneration == snapshot.spectrum.reset_generation &&
                     captureResetGeneration_.load(std::memory_order_acquire) ==
                         snapshot.resetGeneration) {
                     return;

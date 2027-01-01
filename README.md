@@ -64,7 +64,7 @@ The VST3 bundle is generated in the build tree under the SDK's `VST3` package di
 
 ## Existing WAV analyzer
 
-The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, with up to eight channels. It keeps channels separate and reports sample peak and unweighted RMS per channel. For exactly two channels it also reports left/right RMS, mid/side RMS, the side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These are limited numerical indicators: they are not a perceptual stereo-width score, frequency-dependent phase-coherence measurement, mono-compatibility guarantee, true peak, LUFS or mastering-readiness verdict.
+The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, including WAVE_FORMAT_EXTENSIBLE PCM and IEEE-float subtypes, with up to eight channels. It retains separate channels, validates any declared speaker-channel mask and reports both container bit depth and valid signal bit depth. Extensible PCM valid bits are decoded from their left-aligned position within the sample container (for example, 24 valid bits in a 32-bit container); no automatic downmix is performed. The analyzer reports sample peak and unweighted RMS per channel. For exactly two channels it also reports left/right RMS, mid/side RMS, the side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These are limited numerical indicators: they are not a perceptual stereo-width score, frequency-dependent phase-coherence measurement, mono-compatibility guarantee, true peak, LUFS or mastering-readiness verdict.
 
 ```sh
 ./build/aia_audio_analyze "/path/to/export.wav"
