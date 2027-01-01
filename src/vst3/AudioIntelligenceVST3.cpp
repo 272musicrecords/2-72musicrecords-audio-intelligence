@@ -478,6 +478,13 @@ public:
 
         const int32 inputChannels = SpeakerArr::getChannelCount(inputs[0]);
         const int32 outputChannels = SpeakerArr::getChannelCount(outputs[0]);
+        const std::uint32_t previousChannels =
+            configuredChannels_.exchange(static_cast<std::uint32_t>(inputChannels),
+                                         std::memory_order_acq_rel);
+        if (previousChannels != 0U &&
+            previousChannels != static_cast<std::uint32_t>(inputChannels)) {
+            resetRequested_.store(true, std::memory_order_release);
+        }
         if (inputChannels != outputChannels ||
             (inputChannels != 1 && inputChannels != 2)) {
             return kResultFalse;
@@ -641,7 +648,8 @@ private:
             resetCaptureState();
         }
 
-        if (capturedFrames_.load(std::memory_order_relaxed) == 0U) {
+        if (capturedFrames_.load(std::memory_order_relaxed) == 0U &&
+            captureResetGeneration_.load(std::memory_order_relaxed) == 0U) {
             captureRoleIndex_.store(
                 pendingRoleIndex_.load(std::memory_order_acquire),
                 std::memory_order_relaxed);
@@ -1132,6 +1140,7 @@ private:
     std::atomic<bool> reviewRequested_{false};
     std::atomic<bool> resetRequested_{false};
     std::atomic<double> sampleRate_{0.0};
+    std::atomic<std::uint32_t> configuredChannels_{0};
     std::atomic<std::uint64_t> captureSequence_{0};
     std::atomic<std::uint64_t> capturedFrames_{0};
     std::atomic<std::uint32_t> capturedChannels_{0};

@@ -99,7 +99,7 @@ int main() {
     require(snapshot.window_count == 1U && snapshot.channel_count == 2U,
             "topology change to stereo resets and captures stereo samples");
 
-        sampler.reset();
+    sampler.reset();
     sampler.copyTo(snapshot);
     require(snapshot.window_count == 0U && snapshot.candidate_window_count == 0U,
             "reset clears the visible spectrum capture state");
