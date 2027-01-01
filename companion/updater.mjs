@@ -209,22 +209,29 @@ export async function installBundledAudioUnitIfMissing({
   }
 
   const installedPath = join(AU_DIRECTORY, AU_BUNDLE);
-  if (await pathExists(installedPath)) {
-    const metadata = await verifyAudioUnitBundle(installedPath);
-    return { status: "already_installed", installedVersion: metadata.version };
-  }
+  const installed = await pathExists(installedPath)
+    ? await verifyAudioUnitBundle(installedPath)
+    : null;
   if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
-    return { status: "seed_missing" };
+    return installed
+      ? { status: "already_installed", installedVersion: installed.version }
+      : { status: "seed_missing" };
   }
 
-  const sourceMetadata = await verifyAudioUnitBundle(bundlePath);
+  const bundled = await verifyAudioUnitBundle(bundlePath);
+  if (installed && compareReleaseVersions(bundled.version, installed.version) <= 0) {
+    return { status: "already_installed", installedVersion: installed.version };
+  }
+
   await mkdir(AU_DIRECTORY, { recursive: true, mode: 0o755 });
   const backupDirectory = join(appDataPath, "plugin-backups");
   await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
   const stagingRoot = await mkdtemp(join(AU_DIRECTORY, ".272musicrecords-au-seed-"));
   const stagedBundle = join(stagingRoot, AU_BUNDLE);
-  const backupPath = join(backupDirectory, "previous-" + sourceMetadata.version + "-" + Date.now() + ".component");
-  const hadPrevious = await pathExists(installedPath);
+  const backupPath = join(
+    backupDirectory,
+    "previous-auv2-" + (installed?.version ?? "none") + "-" + Date.now() + ".component"
+  );
   try {
     await cp(bundlePath, stagedBundle, {
       recursive: true,
@@ -233,83 +240,20 @@ export async function installBundledAudioUnitIfMissing({
       dereference: false,
     });
     await verifyAudioUnitBundle(stagedBundle);
-    if (hadPrevious) await rename(installedPath, backupPath);
+    if (installed) await rename(installedPath, backupPath);
     try {
       await rename(stagedBundle, installedPath);
     } catch (error) {
-      if (hadPrevious) await rename(backupPath, installedPath).catch(() => {});
+      if (installed) await rename(backupPath, installedPath).catch(() => {});
       throw error;
     }
     return {
-      status: "installed_bundled",
-      installedVersion: sourceMetadata.version,
+      status: installed ? "updated_bundled" : "installed_bundled",
+      installedVersion: bundled.version,
+      previousVersion: installed?.version ?? null,
       installedPath,
-      previousVersionRetained: hadPrevious,
+      previousVersionRetained: Boolean(installed),
     };
-  } finally {
-    await rm(stagingRoot, { recursive: true, force: true });
-  }
-}
-
-async function installBundle(stagedBundle, appDataPath, releaseVersion) {
-  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
-  const installPath = join(VST3_DIRECTORY, VST3_BUNDLE);
-  const backupDirectory = join(appDataPath, "plugin-backups");
-  await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
-  const backupPath = join(backupDirectory, "previous-" + releaseVersion + "-" + Date.now() + ".vst3");
-  const hadPrevious = await pathExists(installPath);
-  if (hadPrevious) await rename(installPath, backupPath);
-  try {
-    await rename(stagedBundle, installPath);
-  } catch (error) {
-    if (hadPrevious) await rename(backupPath, installPath).catch(() => {});
-    throw error;
-  }
-  return { installedPath: installPath, previousVersionRetained: hadPrevious };
-}
-
-export async function installBundledPluginIfMissing({
-  bundlePath,
-  appDataPath,
-} = {}) {
-  if (process.platform !== "darwin") {
-    throw new Error("Die VST3-Installation ist derzeit nur für macOS verfügbar.");
-  }
-  if (typeof appDataPath !== "string" || !appDataPath) {
-    throw new Error("Lokaler Anwendungsordner fehlt.");
-  }
-
-  const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
-  if (await pathExists(installedPath)) {
-    const plist = await readFile(join(installedPath, "Contents", "Info.plist"), "utf8");
-    return {
-      status: "already_installed",
-      installedVersion: readBundleVersion(plist) ?? "0.0.0",
-    };
-  }
-  if (typeof bundlePath !== "string" || !bundlePath || !(await pathExists(bundlePath))) {
-    return { status: "seed_missing" };
-  }
-
-  const plist = await readFile(join(bundlePath, "Contents", "Info.plist"), "utf8");
-  const version = readBundleVersion(plist);
-  if (!parseReleaseVersion(version)) {
-    throw new Error("Die mitgelieferte VST3-Version ist ungültig.");
-  }
-
-  await mkdir(VST3_DIRECTORY, { recursive: true, mode: 0o755 });
-  const stagingRoot = await mkdtemp(join(VST3_DIRECTORY, ".272musicrecords-vst3-seed-"));
-  const stagedBundle = join(stagingRoot, VST3_BUNDLE);
-  try {
-    await cp(bundlePath, stagedBundle, {
-      recursive: true,
-      errorOnExist: true,
-      force: false,
-      dereference: false,
-    });
-    await verifyBundle(stagedBundle, version);
-    const install = await installBundle(stagedBundle, appDataPath, version);
-    return { status: "installed_bundled", installedVersion: version, ...install };
   } finally {
     await rm(stagingRoot, { recursive: true, force: true });
   }
