@@ -61,21 +61,39 @@ function renderSpectrum(report) {
   const status = byId("spectrum-status");
   const source = byId("spectrum-source-legend");
   const footnote = byId("spectrum-footnote");
-  const bands = Array.isArray(spectrum?.bands)
-    ? spectrum.bands.filter((band) => band?.valid === true &&
-      Number.isFinite(band.center_hz) && band.center_hz >= 20 && band.center_hz <= 20000 &&
-      Number.isFinite(band.rms_dbfs))
-    : [];
+  const allBands = Array.isArray(spectrum?.bands) ? spectrum.bands : [];
+  const isValidBand = (band) => band?.valid === true &&
+    Number.isFinite(band.center_hz) && band.center_hz >= 20 && band.center_hz <= 20000 &&
+    Number.isFinite(band.rms_dbfs);
+  const validBandCount = allBands.filter(isValidBand).length;
 
-  if (bands.length < 2) {
+  // Preserve missing/invalid frequency bands as gaps. Never draw a line across
+  // a range for which the analyzer did not produce valid DSP evidence.
+  const segments = [];
+  let currentSegment = [];
+  for (const band of allBands) {
+    if (isValidBand(band)) {
+      currentSegment.push(band);
+    } else {
+      if (currentSegment.length >= 2) segments.push(currentSegment);
+      currentSegment = [];
+    }
+  }
+  if (currentSegment.length >= 2) segments.push(currentSegment);
+
+  if (segments.length === 0) {
     trace.setAttribute("d", "");
     trace.hidden = true;
     empty.hidden = false;
-    status.textContent = spectrum?.error === "insufficient_samples"
-      ? "Zu wenig Samples"
-      : "Spektrum nicht verfügbar";
-    source.textContent = "Quelle: keine";
-    footnote.textContent = "Keine ausreichenden validen FFT-Bänder";
+    status.textContent = validBandCount >= 2
+      ? "Zu wenige zusammenhängende valide Bänder"
+      : spectrum?.error === "insufficient_samples"
+        ? "Zu wenig Samples"
+        : "Spektrum nicht verfügbar";
+    source.textContent = validBandCount >= 2 ? "Quelle: lückenhafte Bandmessung" : "Quelle: keine";
+    footnote.textContent = validBandCount >= 2
+      ? "Valide Messbereiche sind durch Datenlücken getrennt; es wird keine Kurve über fehlende Bänder verbunden."
+      : "Keine ausreichenden validen 1/3-Oktav-Bänder";
     return;
   }
 
@@ -86,20 +104,23 @@ function renderSpectrum(report) {
   const top = 12;
   const bottom = 222;
   const logRange = Math.log(maxFrequency / minFrequency);
-  const commands = bands.map((band, index) => {
-    const x = left + (Math.log(band.center_hz / minFrequency) / logRange) * (right - left);
-    const db = Math.max(-96, Math.min(0, band.rms_dbfs));
-    const y = top + ((0 - db) / 96) * (bottom - top);
-    return (index === 0 ? "M " : "L ") + x.toFixed(2) + " " + y.toFixed(2);
-  });
+  const commands = [];
+  for (const segment of segments) {
+    segment.forEach((band, index) => {
+      const x = left + (Math.log(band.center_hz / minFrequency) / logRange) * (right - left);
+      const db = Math.max(-96, Math.min(0, band.rms_dbfs));
+      const y = top + ((0 - db) / 96) * (bottom - top);
+      commands.push((index === 0 ? "M " : "L ") + x.toFixed(2) + " " + y.toFixed(2));
+    });
+  }
   trace.setAttribute("d", commands.join(" "));
   trace.hidden = false;
   empty.hidden = true;
-  status.textContent = "1/3-Oktav · " + bands.length + " valide Bänder";
+  status.textContent = "1/3-Oktav · " + validBandCount + " valide Bänder";
   source.textContent = "Quelle: Kanal-Mittelwert";
   footnote.textContent =
     "Gemittelte Bandenergie · bis zu " + String(spectrum.windows_analyzed_per_channel) +
-    " Fenster je Kanal · kein zeitaufgelöstes Spektrogramm";
+    " Fenster je Kanal · Datenlücken bleiben getrennt · kein zeitaufgelöstes Spektrogramm";
 }
 
 function renderAudioReport(report) {
