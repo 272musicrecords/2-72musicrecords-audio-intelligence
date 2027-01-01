@@ -1,0 +1,75 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+
+function assertSymlinksResolve(root) {
+  const pending = [root];
+  const broken = [];
+
+  while (pending.length > 0) {
+    const current = pending.pop();
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const entryPath = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) {
+        try {
+          fs.realpathSync(entryPath);
+        } catch (error) {
+          broken.push(`${entryPath} -> ${fs.readlinkSync(entryPath)} (${error.message})`);
+        }
+      } else if (entry.isDirectory()) {
+        pending.push(entryPath);
+      }
+    }
+  }
+
+  if (broken.length > 0) {
+    throw new Error(`Packaged PyInstaller runtime contains broken symlinks:\\n${broken.join("\\n")}`);
+  }
+}
+
+module.exports = async function verifyMacOSApp(context) {
+  if (process.platform !== "darwin") {
+    return;
+  }
+
+  const appOutDir = context.appOutDir;
+  const appBundles = fs.readdirSync(appOutDir).filter((name) => name.endsWith(".app"));
+  if (appBundles.length !== 1) {
+    throw new Error(`Expected exactly one macOS app bundle in ${appOutDir}; found ${appBundles.length}`);
+  }
+
+  const appPath = path.join(appOutDir, appBundles[0]);
+  const reviewRuntimeDir = path.join(
+    appPath,
+    "Contents",
+    "Resources",
+    "review",
+    "aia_review_bridge"
+  );
+  const reviewExecutable = path.join(reviewRuntimeDir, "aia_review_bridge");
+  const internalDir = path.join(reviewRuntimeDir, "_internal");
+
+  fs.accessSync(reviewExecutable, fs.constants.X_OK);
+  fs.accessSync(internalDir, fs.constants.R_OK);
+  assertSymlinksResolve(internalDir);
+
+  execFileSync(
+    "codesign",
+    ["--verify", "--deep", "--strict", "--verbose=2", appPath],
+    { stdio: "inherit" }
+  );
+
+  const signature = execFileSync(
+    "codesign",
+    ["-dv", "--verbose=4", appPath],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+  );
+  const signatureDetails = `${signature.stdout || ""}\n${signature.stderr || ""}`;
+  if (!/Signature=adhoc/i.test(signatureDetails)) {
+    throw new Error("The macOS Companion is not ad-hoc signed as expected.");
+  }
+
+  console.log("Verified macOS Companion signature and bundled Python runtime.");
+};
