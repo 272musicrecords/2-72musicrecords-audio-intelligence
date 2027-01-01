@@ -129,6 +129,29 @@ jobs:
             echo "VST3 bundle missing."
             exit 1
           fi
+          plutil -lint "$PLUGIN_BUNDLE/Contents/Info.plist"
+          python3 - "$PLUGIN_BUNDLE/Contents/Info.plist" <<'PY'
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          expected = {
+              "CFBundleIdentifier": "com.272musicrecords.audio-intelligence",
+              "CFBundleExecutable": "272MusicRecordsAudioIntelligence",
+          }
+          for key, value in expected.items():
+              if info.get(key) != value:
+                  raise SystemExit(f"Invalid VST3 metadata: {key}")
+          short = info.get("CFBundleShortVersionString")
+          bundle = info.get("CFBundleVersion")
+          if not isinstance(short, str) or not re.fullmatch(r"0|[1-9]\\d*\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)", short):
+              raise SystemExit("VST3 short version is not semantic MAJOR.MINOR.PATCH")
+          if bundle != short:
+              raise SystemExit("VST3 bundle version differs from short version")
+          print(f"Verified VST3 bundle metadata: {info['CFBundleIdentifier']} {short}")
+          PY
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
           if [[ -z "$PLUGIN_BINARY" ]]; then
             echo "VST3 binary missing."
