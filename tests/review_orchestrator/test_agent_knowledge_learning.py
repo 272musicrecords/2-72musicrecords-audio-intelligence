@@ -232,7 +232,7 @@ class AgentKnowledgeLearningTests(unittest.TestCase):
                         "source_refs": [{"source_id": "BAD"}],
                         "validation_status": "approved_by_department_lead_and_chief",
                     },
-                ]
+                ],
                 "SPEC-002": [
                     {
                         "note_id": "SPEC-002-N01",
