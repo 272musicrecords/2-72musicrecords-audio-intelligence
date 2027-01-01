@@ -478,16 +478,19 @@ public:
 
         const int32 inputChannels = SpeakerArr::getChannelCount(inputs[0]);
         const int32 outputChannels = SpeakerArr::getChannelCount(outputs[0]);
+        // Reject unsupported arrangements before mutating the accepted
+        // topology. Some hosts probe several invalid layouts during setup.
+        if (inputChannels != outputChannels ||
+            (inputChannels != 1 && inputChannels != 2)) {
+            return kResultFalse;
+        }
+
         const std::uint32_t previousChannels =
             configuredChannels_.exchange(static_cast<std::uint32_t>(inputChannels),
                                          std::memory_order_acq_rel);
         if (previousChannels != 0U &&
             previousChannels != static_cast<std::uint32_t>(inputChannels)) {
             resetRequested_.store(true, std::memory_order_release);
-        }
-        if (inputChannels != outputChannels ||
-            (inputChannels != 1 && inputChannels != 2)) {
-            return kResultFalse;
         }
 
         getAudioInput(0)->setArrangement(inputs[0]);

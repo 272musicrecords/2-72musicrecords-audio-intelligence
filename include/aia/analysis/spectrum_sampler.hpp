@@ -1,10 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace aia::analysis {
 
@@ -22,9 +22,10 @@ struct SpectrumWindowSnapshot {
     std::uint64_t reset_generation{0};
 };
 
-// Fixed-memory, deterministic reservoir sampler for live spectrum analysis.
-// append() is safe for an audio callback: it performs no allocation, locks,
-// I/O, FFT, or provider work. Captured windows remain in memory only.
+// Fixed-memory reservoir sampler for live spectrum analysis.
+// A selected window is written sample-by-sample as host blocks arrive. The
+// audio callback never performs a full 16,384-sample window copy at a block
+// boundary. All cross-thread sample storage is lock-free atomic float data.
 class SpectrumWindowSampler {
 public:
     static_assert(std::atomic<float>::is_always_lock_free,
@@ -35,16 +36,23 @@ public:
     SpectrumWindowSampler& operator=(const SpectrumWindowSampler&) = delete;
 
     void reset() noexcept {
-        reset_sequence_.fetch_add(1, std::memory_order_acq_rel);
-        fill_count_ = 0;
-        candidate_window_count_ = 0;
-        active_channel_count_ = 0;
-        stored_window_count_.store(0, std::memory_order_relaxed);
-        channel_count_.store(0, std::memory_order_relaxed);
-        published_candidate_window_count_.store(0, std::memory_order_relaxed);
+        reset_sequence_.fetch_add(1, std::memory_order_seq_cst);
+        if (pending_slot_ < kSpectrumCaptureMaxWindows) {
+            // A reset can interrupt a partially filled candidate window.
+            // Close its slot before publishing the empty capture state.
+            slot_sequences_[pending_slot_].fetch_add(1, std::memory_order_seq_cst);
+        }
+        pending_slot_ = kSpectrumCaptureMaxWindows;
+        pending_candidate_ = 0U;
+        fill_count_ = 0U;
+        candidate_window_count_ = 0U;
+        active_channel_count_ = 0U;
+        stored_window_count_.store(0U, std::memory_order_relaxed);
+        channel_count_.store(0U, std::memory_order_relaxed);
+        published_candidate_window_count_.store(0U, std::memory_order_relaxed);
         ++reset_generation_;
         published_reset_generation_.store(reset_generation_, std::memory_order_relaxed);
-        reset_sequence_.fetch_add(1, std::memory_order_release);
+        reset_sequence_.fetch_add(1, std::memory_order_seq_cst);
     }
 
     template <typename Sample>
@@ -68,38 +76,48 @@ public:
         }
 
         for (std::size_t sample = 0; sample < sample_count; ++sample) {
-            partial_[0][fill_count_] = static_cast<float>(channel0[sample]);
-            if (channels == 2U) {
-                partial_[1][fill_count_] = static_cast<float>(channel1[sample]);
+            if (fill_count_ == 0U) {
+                beginCandidateWindow();
             }
+
+            if (pending_slot_ < kSpectrumCaptureMaxWindows) {
+                windows_[pending_slot_][0][fill_count_].store(
+                    static_cast<float>(channel0[sample]), std::memory_order_relaxed);
+                if (channels == 2U) {
+                    windows_[pending_slot_][1][fill_count_].store(
+                        static_cast<float>(channel1[sample]), std::memory_order_relaxed);
+                }
+            }
+
             ++fill_count_;
             if (fill_count_ == kSpectrumCaptureFrameSize) {
-                retainCompletedWindow();
+                completeCandidateWindow();
                 fill_count_ = 0U;
             }
         }
         return resetForChannelChange;
     }
 
-    // Large window copies are protected per slot, not by the audio processor's
-    // short meter snapshot sequence. A replaced reservoir slot can therefore
-    // be copied safely without making the audio callback wait.
+    // The worker may wait for a slot being replaced, but the audio callback
+    // never waits for the worker. Per-slot sequence counters prevent a reader
+    // from accepting a mixture of two reservoir windows.
     void copyTo(SpectrumWindowSnapshot& destination) const noexcept {
         for (;;) {
-            const std::uint64_t resetBefore = reset_sequence_.load(std::memory_order_acquire);
+            const std::uint64_t resetBefore =
+                reset_sequence_.load(std::memory_order_seq_cst);
             if ((resetBefore & 1U) != 0U) continue;
 
-            const std::size_t count = stored_window_count_.load(std::memory_order_relaxed);
+            const std::size_t count = stored_window_count_.load(std::memory_order_acquire);
             const std::size_t channels = channel_count_.load(std::memory_order_relaxed);
             const std::uint64_t candidates =
-                published_candidate_window_count_.load(std::memory_order_relaxed);
+                published_candidate_window_count_.load(std::memory_order_acquire);
             const std::uint64_t generation =
                 published_reset_generation_.load(std::memory_order_relaxed);
 
             for (std::size_t window = 0; window < count; ++window) {
                 for (;;) {
                     const std::uint64_t slotBefore =
-                        slot_sequences_[window].load(std::memory_order_acquire);
+                        slot_sequences_[window].load(std::memory_order_seq_cst);
                     if ((slotBefore & 1U) != 0U) continue;
 
                     for (std::size_t channel = 0; channel < channels; ++channel) {
@@ -110,12 +128,13 @@ public:
                     }
 
                     const std::uint64_t slotAfter =
-                        slot_sequences_[window].load(std::memory_order_acquire);
+                        slot_sequences_[window].load(std::memory_order_seq_cst);
                     if (slotBefore == slotAfter && (slotAfter & 1U) == 0U) break;
                 }
             }
 
-            const std::uint64_t resetAfter = reset_sequence_.load(std::memory_order_acquire);
+            const std::uint64_t resetAfter =
+                reset_sequence_.load(std::memory_order_seq_cst);
             if (resetBefore == resetAfter && (resetAfter & 1U) == 0U) {
                 destination.window_count = count;
                 destination.channel_count = channels;
@@ -138,40 +157,46 @@ private:
         return value ^ (value >> 31U);
     }
 
-    void retainCompletedWindow() noexcept {
+    void beginCandidateWindow() noexcept {
+        pending_slot_ = kSpectrumCaptureMaxWindows;
+        pending_candidate_ = 0U;
         if (candidate_window_count_ == UINT64_MAX) return;
-        const std::uint64_t candidate = ++candidate_window_count_;
-        published_candidate_window_count_.store(candidate, std::memory_order_relaxed);
-        std::size_t slot = kSpectrumCaptureMaxWindows;
 
-        if (candidate <= kSpectrumCaptureMaxWindows) {
-            slot = static_cast<std::size_t>(candidate - 1U);
+        pending_candidate_ = candidate_window_count_ + 1U;
+        if (pending_candidate_ <= kSpectrumCaptureMaxWindows) {
+            pending_slot_ = static_cast<std::size_t>(pending_candidate_ - 1U);
         } else {
-            const std::uint64_t selected = mix(candidate) % candidate;
+            const std::uint64_t selected = mix(pending_candidate_) % pending_candidate_;
             if (selected < kSpectrumCaptureMaxWindows) {
-                slot = static_cast<std::size_t>(selected);
+                pending_slot_ = static_cast<std::size_t>(selected);
             }
         }
 
-        if (slot >= kSpectrumCaptureMaxWindows) return;
-        slot_sequences_[slot].fetch_add(1, std::memory_order_acq_rel);
-        const std::size_t channels = channel_count_.load(std::memory_order_relaxed);
-        for (std::size_t channel = 0; channel < channels; ++channel) {
-            for (std::size_t sample = 0; sample < kSpectrumCaptureFrameSize; ++sample) {
-                windows_[slot][channel][sample].store(
-                    partial_[channel][sample], std::memory_order_relaxed);
-            }
+        if (pending_slot_ < kSpectrumCaptureMaxWindows) {
+            // Mark the slot busy for the entire candidate window. These
+            // sequence operations happen once per 16,384-sample window;
+            // sample writes themselves are spread over normal host callbacks.
+            slot_sequences_[pending_slot_].fetch_add(1, std::memory_order_seq_cst);
         }
-        slot_sequences_[slot].fetch_add(1, std::memory_order_release);
-
-        const std::size_t stored = candidate < kSpectrumCaptureMaxWindows
-            ? static_cast<std::size_t>(candidate)
-            : kSpectrumCaptureMaxWindows;
-        stored_window_count_.store(stored, std::memory_order_relaxed);
     }
 
-    std::array<std::array<float, kSpectrumCaptureFrameSize>,
-               kSpectrumCaptureMaxChannels> partial_{};
+    void completeCandidateWindow() noexcept {
+        if (pending_candidate_ != 0U) {
+            candidate_window_count_ = pending_candidate_;
+            published_candidate_window_count_.store(
+                candidate_window_count_, std::memory_order_release);
+            if (pending_slot_ < kSpectrumCaptureMaxWindows) {
+                slot_sequences_[pending_slot_].fetch_add(1, std::memory_order_seq_cst);
+                const std::size_t stored = std::min<std::size_t>(
+                    static_cast<std::size_t>(candidate_window_count_),
+                    kSpectrumCaptureMaxWindows);
+                stored_window_count_.store(stored, std::memory_order_release);
+            }
+        }
+        pending_slot_ = kSpectrumCaptureMaxWindows;
+        pending_candidate_ = 0U;
+    }
+
     std::array<std::array<std::array<std::atomic<float>, kSpectrumCaptureFrameSize>,
                           kSpectrumCaptureMaxChannels>,
                kSpectrumCaptureMaxWindows> windows_{};
@@ -184,7 +209,9 @@ private:
     std::size_t active_channel_count_{0};
     std::size_t fill_count_{0};
     std::uint64_t candidate_window_count_{0};
+    std::uint64_t pending_candidate_{0};
     std::uint64_t reset_generation_{0};
+    std::size_t pending_slot_{kSpectrumCaptureMaxWindows};
 };
 
 } // namespace aia::analysis

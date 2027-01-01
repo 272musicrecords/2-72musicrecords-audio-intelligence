@@ -8,6 +8,9 @@ const plugin = readFileSync(resolve(root, "src/vst3/AudioIntelligenceVST3.cpp"),
 const processorPackageStart = plugin.indexOf("std::string buildEvidencePackage(");
 const processorPackageEnd = plugin.indexOf("void updateStatusFromResponse(", processorPackageStart);
 const evidenceBuilder = plugin.slice(processorPackageStart, processorPackageEnd);
+const busArrangementStart = plugin.indexOf("tresult PLUGIN_API setBusArrangements");
+const busArrangementEnd = plugin.indexOf("tresult PLUGIN_API canProcessSampleSize", busArrangementStart);
+const busArrangement = plugin.slice(busArrangementStart, busArrangementEnd);
 const processStart = plugin.indexOf("tresult PLUGIN_API process(ProcessData& data)");
 const processEnd = plugin.indexOf("\nprivate:", processStart);
 const audioCallback = plugin.slice(processStart, processEnd);
@@ -54,4 +57,12 @@ test("VST3 bridge validates the private Companion descriptor and 0700 socket dir
   assert.match(plugin, /directoryStatus\.st_mode & 077U/);
   assert.match(plugin, /isHexToken\(token\)/);
   assert.match(plugin, /socketPath\.substr\(directoryEnd\) != \"\/bridge\.sock\"/);
+});
+
+
+test("VST3 rejects invalid bus layouts before changing the accepted channel topology", () => {
+  assert.ok(busArrangementStart >= 0 && busArrangementEnd > busArrangementStart);
+  const validation = busArrangement.indexOf("if (inputChannels != outputChannels");
+  const mutation = busArrangement.indexOf("configuredChannels_.exchange");
+  assert.ok(validation >= 0 && mutation > validation);
 });

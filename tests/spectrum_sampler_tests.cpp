@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -103,6 +105,62 @@ int main() {
     sampler.copyTo(snapshot);
     require(snapshot.window_count == 0U && snapshot.candidate_window_count == 0U,
             "reset clears the visible spectrum capture state");
+
+    // A worker may snapshot while the audio thread is filling/replacing slots.
+    // Every visible window must remain a coherent pair from one source window.
+    sampler.reset();
+    constexpr std::size_t concurrentCandidates = 32U;
+    constexpr std::size_t hostBlock = 128U;
+    std::array<float, hostBlock> concurrentLeft{};
+    std::array<float, hostBlock> concurrentRight{};
+    std::atomic<bool> writerDone{false};
+    std::atomic<bool> readerConsistent{true};
+
+    std::thread reader([&]() {
+        SpectrumWindowSnapshot observed{};
+        const auto validateSnapshot = [&]() {
+            if (observed.window_count > aia::analysis::kSpectrumCaptureMaxWindows ||
+                (observed.window_count > 0U && observed.channel_count != 2U)) {
+                readerConsistent.store(false, std::memory_order_relaxed);
+                return;
+            }
+            for (std::size_t window = 0; window < observed.window_count; ++window) {
+                const float expected = observed.windows[window][0][0];
+                for (std::size_t sample = 0; sample < frame; ++sample) {
+                    if (observed.windows[window][0][sample] != expected ||
+                        observed.windows[window][1][sample] != -expected) {
+                        readerConsistent.store(false, std::memory_order_relaxed);
+                        return;
+                    }
+                }
+            }
+        };
+
+        do {
+            sampler.copyTo(observed);
+            validateSnapshot();
+            std::this_thread::yield();
+        } while (!writerDone.load(std::memory_order_acquire));
+        sampler.copyTo(observed);
+        validateSnapshot();
+    });
+
+    for (std::size_t candidate = 0; candidate < concurrentCandidates; ++candidate) {
+        const float value = static_cast<float>(candidate + 1U) * 0.01F;
+        concurrentLeft.fill(value);
+        concurrentRight.fill(-value);
+        for (std::size_t offset = 0; offset < frame; offset += hostBlock) {
+            sampler.append(concurrentLeft.data(), concurrentRight.data(), 2U, hostBlock);
+        }
+    }
+    writerDone.store(true, std::memory_order_release);
+    reader.join();
+    require(readerConsistent.load(std::memory_order_relaxed),
+            "concurrent snapshots never mix samples or stereo channels across windows");
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == aia::analysis::kSpectrumCaptureMaxWindows &&
+            snapshot.candidate_window_count == concurrentCandidates,
+            "concurrent reservoir retains its fixed capacity and full candidate count");
 
     std::cout << "All spectrum sampler tests passed.\\n";
     return EXIT_SUCCESS;
