@@ -356,9 +356,15 @@ def validate_specialist_bundle(payload: dict[str, Any], department: dict[str, An
     # Preserve complete team accounting by recording omitted roles as empty,
     # rather than discarding the entire learning cycle or inventing a note.
     rows_by_role: dict[str, dict[str, Any]] = {}
+    malformed_role_entry_count = 0
     for row in rows:
+        # A local model may occasionally emit null/string/array placeholders in
+        # a long JSON list. Such entries cannot be attributed to a role, so drop
+        # them and leave the unmatched manifest roles explicitly empty below.
+        # Unknown and duplicate role IDs remain hard errors.
         if not isinstance(row, dict):
-            raise ValueError("Specialist bundle contains a non-object role entry.")
+            malformed_role_entry_count += 1
+            continue
         role_id = row.get("role_id")
         if role_id not in expected:
             raise ValueError(f"Specialist bundle contains an unknown role: {role_id!r}.")
@@ -416,6 +422,7 @@ def validate_specialist_bundle(payload: dict[str, Any], department: dict[str, An
         "department_id": department["department_id"],
         "specialists": normalized,
         "omitted_role_ids": omitted_role_ids,
+        "malformed_role_entry_count": malformed_role_entry_count,
     }
 
 
@@ -476,8 +483,8 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
         raise ValueError("The learning engine requires exactly 90 specialist roles.")
 
     print(
-        "[learning] All 90 specialist roles are kept in the cycle; missing model rows are empty, "
-        "and unknown or duplicate role IDs are rejected.",
+        "[learning] All 90 specialist roles are kept in the cycle; malformed non-object rows are ignored, "
+        "missing model rows remain empty, and unknown or duplicate role IDs are rejected.",
         flush=True,
     )
     print(f"[learning] Starting 101-role cycle with {len(catalog)} curated sources.", flush=True)
@@ -558,6 +565,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "department_name": department["name"],
                 "specialists": [{"role_id": role["role_id"], "notes": []} for role in department["specialists"]],
                 "omitted_role_ids": [],
+                "malformed_role_entry_count": 0,
                 "source_ids": [],
             })
             lead_audits.append({
@@ -659,7 +667,8 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
         lead_audits.append(lead_audit)
         print(
             f"[learning] Department {department['department_id']}: "
-            f"{len(note_ids)} proposals, {len(specialist_result['omitted_role_ids'])} omitted role rows, "
+            f"{len(note_ids)} proposals, {len(specialist_result['omitted_role_ids'])} omitted roles, "
+            f"{specialist_result['malformed_role_entry_count']} malformed rows ignored, "
             f"{len(lead_result['approved_note_ids']) if note_ids else 0} lead-approved notes.",
             flush=True,
         )
@@ -668,6 +677,7 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "department_name": department["name"],
             "specialists": specialist_result["specialists"],
             "omitted_role_ids": specialist_result["omitted_role_ids"],
+            "malformed_role_entry_count": specialist_result["malformed_role_entry_count"],
             "source_ids": [s["source_id"] for s in context],
         })
 
