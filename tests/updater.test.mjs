@@ -31,7 +31,7 @@ test("selects the exact VST3 release asset for the current Mac architecture", ()
 
 test("accepts only VST3 bundle metadata the updater can install", () => {
   const validPlist = `
-    <key>CFBundleIdentifier</key><string>com.272musicrecords.audio-intelligence</string>
+    <key>CFBundleIdentifier</key><string>com.272musicrecords.audio-intelligence.vst3</string>
     <key>CFBundleExecutable</key><string>272MusicRecordsAudioIntelligence</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>0.1.0</string>
