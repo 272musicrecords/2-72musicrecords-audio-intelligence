@@ -52,12 +52,17 @@ module.exports = async function verifyMacOSApp(context) {
     "aia_review_bridge"
   );
   const reviewExecutable = path.join(reviewRuntimeDir, "aia_review_bridge");
-  const internalDir = path.join(reviewRuntimeDir, "_internal");
-
+  const runtimeStat = fs.statSync(reviewExecutable);
+  if (!runtimeStat.isFile() || runtimeStat.size === 0) {
+    throw new Error("The packaged review bridge must be a non-empty standalone executable.");
+  }
   fs.accessSync(reviewExecutable, fs.constants.X_OK);
-  fs.accessSync(internalDir, fs.constants.R_OK);
-  assertSymlinksResolve(internalDir, appPath);
+  if (fs.existsSync(path.join(reviewRuntimeDir, "_internal"))) {
+    throw new Error("The packaged review bridge contains an unexpected onedir runtime; expected a single-file build.");
+  }
 
+  execFileSync("lipo", [reviewExecutable, "-verify_arch", "arm64"], { stdio: "inherit" });
+  execFileSync("codesign", ["--verify", "--strict", "--verbose=2", reviewExecutable], { stdio: "inherit" });
   execFileSync(
     "codesign",
     ["--verify", "--deep", "--strict", "--verbose=2", appPath],
