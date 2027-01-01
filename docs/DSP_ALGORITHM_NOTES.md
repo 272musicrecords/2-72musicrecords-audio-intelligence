@@ -19,7 +19,7 @@ The local C++ reader currently accepts little-endian RIFF/WAVE files with:
 
 The reader separates channels and does not downmix stereo. It validates RIFF/chunk boundaries, format metadata, block alignment, complete sample frames and configured file/sample limits before decoding. The initial limits are 512 MiB per file and 100 million decoded sample values. Non-finite IEEE-float samples remain in the decoded channel data so the existing DSP can count and flag them.
 
-AIFF, RF64, WAVE_FORMAT_EXTENSIBLE, compressed WAVE codecs, 64-bit float, MP3, AAC and FLAC are not supported by this initial reader. Unsupported or malformed input returns an explicit error. The `aia_audio_analyze` command-line tool emits JSON containing per-channel sample peak and unweighted sample RMS. It does not emit LUFS, true peak, phase, stereo width, masking or mastering-readiness results.
+AIFF, RF64, WAVE_FORMAT_EXTENSIBLE, compressed WAVE codecs, 64-bit float, MP3, AAC and FLAC are not supported by this initial reader. Unsupported or malformed input returns an explicit error. The `aia_audio_analyze` command-line tool emits JSON containing per-channel sample peak and unweighted sample RMS. For exactly two channels it also emits a stereo summary with left/right RMS, mid/side RMS, side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These indicators do not establish perceptual stereo width, frequency-dependent phase coherence or mono compatibility. The tool does not emit LUFS, true peak, masking or mastering-readiness results.
 
 Example after building with CMake:
 
