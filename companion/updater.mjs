@@ -235,8 +235,10 @@ export async function checkAndInstallPluginUpdate({
 
   const assetName = pluginAssetName(arch);
   const installedPath = join(VST3_DIRECTORY, VST3_BUNDLE);
+  let bundledInstalled = false;
   if (!(await pathExists(installedPath)) && bundlePath) {
-    await installBundledPluginIfMissing({ bundlePath, appDataPath });
+    const bundled = await installBundledPluginIfMissing({ bundlePath, appDataPath });
+    bundledInstalled = bundled.status === "installed_bundled";
   }
   let installedVersion = "0.0.0";
   if (await pathExists(installedPath)) {
