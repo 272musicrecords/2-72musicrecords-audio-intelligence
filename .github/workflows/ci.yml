@@ -2,7 +2,7 @@ name: VST3 Core CI
 
 on:
   push:
-    branches: [main, "codex/**"]
+    branches: [main]
   pull_request:
     branches: [main, "codex/**"]
   workflow_dispatch:
