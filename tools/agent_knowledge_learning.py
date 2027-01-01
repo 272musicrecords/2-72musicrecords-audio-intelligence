@@ -684,7 +684,8 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             },
             "rules": [
                 "Return exactly all nine specialist role IDs, once each, in the supplied order.",
-                f"Return no more than {MAX_NOTES_PER_SPECIALIST} notes for each role; an empty list is correct when sources do not support a useful claim.",
+                f"Return no more than {MAX_NOTES_PER_SPECIALIST} very short notes for each role; an empty list is correct when sources do not support a useful claim.",
+                "Keep each title under 80 characters and each claim under 250 characters. Use no more than two short limitations.",
                 "Use only source IDs included in source_material.",
                 "Do not copy long passages. Paraphrase in your own words.",
                 "Do not make up parameter settings or universal targets.",
@@ -730,7 +731,19 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
             "department": {"department_id": department["department_id"], "name": department["name"],
                            "lead": department["lead"], "specialists": department["specialists"]},
             "specialist_knowledge_notes": [
-                note for row in specialist_result["specialists"] for note in row["notes"]
+                {
+                    "note_id": note["note_id"],
+                    "role_id": note["role_id"],
+                    "title": note["title"][:80],
+                    "claim": note["claim"][:250],
+                    "domain": note["domain"],
+                    "source_refs": [
+                        {"source_id": ref["source_id"], "title": ref["title"]}
+                        for ref in note["source_refs"][:2]
+                    ],
+                }
+                for row in specialist_result["specialists"]
+                for note in row["notes"]
             ],
             "source_material": [{"source_id": s["source_id"], "title": s["title"], "url": s["url"],
                                  "authority": s["authority"], "retrieved_at_utc": s["retrieved_at_utc"]}
@@ -747,12 +760,14 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "Approve only claims directly supported by at least one cited source.",
                 "Reject duplicate, speculative, unsupported or overly prescriptive claims.",
                 "Every submitted note ID must appear exactly once in approved_note_ids or rejected_note_ids.",
+                "Keep the response compact. Put only note IDs in the approval/rejection arrays; do not restate claims.",
+                "Use a summary of at most 80 words and rejection reasons of at most 120 characters each.",
                 "Do not invent new facts. Return JSON only."
             ]
         }
         if note_ids:
             try:
-                lead_result = model_json(model, system, json.dumps(lead_brief, ensure_ascii=False), max_tokens=1000)
+                lead_result = model_json(model, system, json.dumps(lead_brief, ensure_ascii=False), max_tokens=2200)
                 lead_audit = validate_lead_audit(lead_result, department, set(note_ids))
             except (ValueError, KeyError, TypeError) as error:
                 # A truncated/invalid lead reply must never approve notes.
@@ -839,12 +854,13 @@ def run_learning(source_path: Path, manifest_path: Path, model_path: str) -> dic
                 "Do not transform a broadcast target into a universal music-mastering target.",
                 "Do not infer listening results or audio measurements from public reading material.",
                 "Account for every department-approved note exactly once.",
+                "Keep the summary under 120 words. Put only IDs in the approval/rejection arrays. Keep conflicts as short labels.",
                 "Return JSON only."
             ]
         }
         try:
             chief_audit = validate_chief_audit(
-                model_json(model, system, json.dumps(chief_brief, ensure_ascii=False), max_tokens=1400),
+                model_json(model, system, json.dumps(chief_brief, ensure_ascii=False), max_tokens=2000),
                 set(all_notes),
                 lead_approved_ids,
             )
