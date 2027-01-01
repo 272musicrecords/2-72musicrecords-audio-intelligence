@@ -5,6 +5,7 @@ import {
   parseReleaseVersion,
   pluginAssetName,
   validateArchiveEntryNames,
+  validateAudioUnitBundleMetadata,
 } from "../companion/updater.mjs";
 
 test("parses stable semantic plugin versions", () => {
@@ -25,6 +26,27 @@ test("selects the exact VST3 release asset for the current Mac architecture", ()
   assert.equal(pluginAssetName("arm64"), "272musicrecords-audio-intelligence-vst3-macos-arm64.zip");
   assert.equal(pluginAssetName("x64"), "272musicrecords-audio-intelligence-vst3-macos-x64.zip");
   assert.throws(() => pluginAssetName("ia32"));
+});
+
+test("accepts only the expected Logic Pro AUv2 bundle metadata", () => {
+  const validPlist = `
+    <key>CFBundleIdentifier</key><string>com.272musicrecords.audio-intelligence.au</string>
+    <key>CFBundleExecutable</key><string>AIAudioUnit</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  `;
+  assert.deepEqual(validateAudioUnitBundleMetadata(validPlist), {
+    identifier: "com.272musicrecords.audio-intelligence.au",
+    executableName: "AIAudioUnit",
+    version: "0.1.0",
+  });
+  assert.throws(() => validateAudioUnitBundleMetadata(validPlist.replace(
+    "com.272musicrecords.audio-intelligence.au",
+    "com.untrusted.audio"
+  )));
+  assert.throws(() => validateAudioUnitBundleMetadata(validPlist.replace(
+    "AIAudioUnit", "../AIAudioUnit"
+  )));
+  assert.throws(() => validateAudioUnitBundleMetadata(validPlist.replace("0.1.0", "latest")));
 });
 
 test("accepts only a self-contained macOS VST3 bundle archive", () => {
