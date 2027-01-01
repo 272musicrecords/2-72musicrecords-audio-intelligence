@@ -57,6 +57,9 @@ const knowledgePath = join(userData, "knowledge.db");
 const preferencesPath = join(userData, "preferences.json");
 const startupLogPath = join(userData, "startup.log");
 
+let startupLogReady = false;
+const pendingStartupLogs = [];
+
 function logStartup(event, details = {}) {
   const line = JSON.stringify({
     timestamp: new Date().toISOString(),
@@ -68,7 +71,22 @@ function logStartup(event, details = {}) {
   } catch {
     // Diagnostic output must never interfere with startup.
   }
-  void appendFile(startupLogPath, line, { mode: 0o600 }).catch(() => {});
+  if (startupLogReady) {
+    void appendFile(startupLogPath, line, { mode: 0o600 }).catch(() => {});
+  } else {
+    pendingStartupLogs.push(line);
+  }
+}
+
+async function initializeUserData() {
+  await mkdir(userData, { recursive: true, mode: 0o700 });
+  await chmod(userData, 0o700);
+  startupLogReady = true;
+  if (pendingStartupLogs.length) {
+    const queued = pendingStartupLogs.splice(0).join("");
+    await appendFile(startupLogPath, queued, { mode: 0o600 });
+    await chmod(startupLogPath, 0o600);
+  }
 }
 
 function publish() {
@@ -954,7 +972,7 @@ async function createWindow() {
     minWidth: 620,
     minHeight: 560,
     title: APP_NAME,
-    show: false,
+    show: true,
     backgroundColor: "#050507",
     webPreferences: {
       preload: preloadPath,
@@ -979,25 +997,28 @@ async function createWindow() {
   mainWindow.on("unresponsive", () => logStartup("window:unresponsive"));
   mainWindow.on("responsive", () => logStartup("window:responsive"));
   mainWindow.once("ready-to-show", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    logStartup("window:ready-to-show");
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
       mainWindow.show();
-      logStartup("window:ready-to-show");
     }
   });
   mainWindow.on("closed", () => {
     logStartup("window:closed");
     mainWindow = undefined;
   });
-  try {
-    await mainWindow.loadFile(htmlPath);
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
-      mainWindow.show();
-    }
-    logStartup("window:load-complete");
-  } catch (error) {
-    logStartup("window:load-rejected", { message: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
+
+  // Show the native window synchronously. Renderer loading must never gate
+  // window visibility or background service initialization.
+  mainWindow.show();
+  logStartup("window:shown");
+
+  void mainWindow.loadFile(htmlPath)
+    .then(() => logStartup("window:load-complete"))
+    .catch((error) => {
+      logStartup("window:load-rejected", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
 }
 
 async function cleanup() {
@@ -1012,7 +1033,7 @@ async function cleanup() {
 
 app.on("before-quit", () => { void cleanup(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
+app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow().catch((error) => logStartup("window:recreate-failed", { message: error instanceof Error ? error.message : String(error) })); });
 
 await app.whenReady();
 requireMacOS();
@@ -1022,38 +1043,47 @@ logStartup("app:ready", {
   electron: process.versions.electron,
   packaged: app.isPackaged,
 });
-await mkdir(userData, { recursive: true, mode: 0o700 });
-await chmod(userData, 0o700);
-await readPreferences();
 
-// Create and display the UI before probing optional services. A local LM Studio
-// timeout or a delayed Unix-socket setup must never prevent the Companion window
-// from appearing on launch.
+// Register the UI bridge and create/show the native window before filesystem
+// setup, preferences reads, local AI checks, sockets, or plugin updates.
 installIpc();
 await createWindow();
 
-// Background initialization updates the visible status as each service becomes ready.
-void refreshLocalAI().catch((error) => {
-  currentState.notice = safeError(error);
-  logStartup("local-ai:init-failed", { message: safeError(error) });
-  publish();
-});
-void startLocalSocket().catch((error) => {
-  currentState.localService = { status: "error" };
-  currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
-  logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
-  publish();
-});
+// All non-visual initialization is deferred until after the window is visible.
+void (async () => {
+  try {
+    await initializeUserData();
+    await readPreferences();
+    publish();
+  } catch (error) {
+    currentState.notice = "Der lokale Benutzerbereich konnte nicht eingerichtet werden.";
+    logStartup("user-data:init-failed", { message: error instanceof Error ? error.message : String(error) });
+    publish();
+    return;
+  }
 
-// Check GitHub releases at startup and every six hours. On macOS, closing the
-// window does not quit the companion, so it can finish checks while Studio One runs.
-void checkPluginUpdates().catch((error) => {
-  logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
-});
-const pluginUpdateTimer = setInterval(() => {
-  void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
-    message: error instanceof Error ? error.message : String(error),
-  }));
-}, 6 * 60 * 60 * 1000);
-pluginUpdateTimer.unref?.();
+  void refreshLocalAI().catch((error) => {
+    currentState.notice = safeError(error);
+    logStartup("local-ai:init-failed", { message: safeError(error) });
+    publish();
+  });
+  void startLocalSocket().catch((error) => {
+    currentState.localService = { status: "error" };
+    currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
+    logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
+    publish();
+  });
+
+  // Check GitHub releases at startup and every six hours. On macOS, closing the
+  // window does not quit the companion, so it can finish checks while Studio One runs.
+  void checkPluginUpdates().catch((error) => {
+    logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
+  });
+  const pluginUpdateTimer = setInterval(() => {
+    void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
+      message: error instanceof Error ? error.message : String(error),
+    }));
+  }, 6 * 60 * 60 * 1000);
+  pluginUpdateTimer.unref?.();
+})();
 
