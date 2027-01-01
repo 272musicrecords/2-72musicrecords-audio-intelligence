@@ -1,6 +1,7 @@
 import asyncio
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from knowledge_store import KnowledgeStore
@@ -123,12 +124,45 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 covered_domains.add(domain)
         calls = []
         progress_events = []
+        public_role_id = manifest["departments"][2]["specialists"][0]["role_id"]
+        public_note = {
+            "note_id": "PUBLIC-D03-001",
+            "role_id": public_role_id,
+            "title": "Source-grounded vocal analysis note",
+            "claim": "Treat the cited reference as background knowledge and verify the actual signal with measured evidence.",
+            "domain": "vocal_tonality",
+            "confidence": 0.9,
+            "limitations": ["This note does not replace listening or measurement."],
+            "source_refs": [{
+                "source_id": "EBU-R128",
+                "title": "EBU R 128",
+                "url": "https://tech.ebu.ch/publications/r128",
+            }],
+        }
+        research_fixture = {
+            "status": "loaded",
+            "generated_at_utc": "2027-01-01T00:00:00Z",
+            "model_name": "Qwen3-4B-GGUF-Q4_K_M",
+            "source_count": 1,
+            "approved_note_count": 1,
+            "role_knowledge": {public_role_id: [public_note]},
+            "references": [{
+                "source_id": "EBU-R128",
+                "url": "https://tech.ebu.ch/publications/r128",
+                "content_sha256": "fixture",
+            }],
+        }
 
         async def fake_provider(request):
             calls.append(request["role"]["role_id"])
             phase = request["phase"]
             role = request["role"]
             if phase == "specialist":
+                if role["role_id"] == public_role_id:
+                    self.assertEqual(
+                        request["payload"]["public_research_knowledge"][0]["note_id"],
+                        "PUBLIC-D03-001",
+                    )
                 scoped_items = request["payload"]["evidence_package"]["evidence_items"]
                 valid_ids = set(request["payload"]["valid_measurement_evidence_ids"])
                 supported_items = [
@@ -146,6 +180,11 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 }
             if phase == "department_lead":
                 dept = next(d for d in manifest["departments"] if d["department_id"] == role["department_id"])
+                if role["department_id"] == "D03":
+                    self.assertTrue(any(
+                        item["note_id"] == "PUBLIC-D03-001"
+                        for item in request["payload"]["public_research_knowledge"]
+                    ))
                 return {
                     "role_id": role["role_id"], "department_id": role["department_id"],
                     "status": "completed",
@@ -159,6 +198,10 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "evidence_ids": [], "limitations": [],
                 }
             counts = request["payload"]["expected_completion_if_final_review_succeeds"]
+            self.assertTrue(any(
+                item["note_id"] == "PUBLIC-D03-001"
+                for item in request["payload"]["public_research_knowledge"]
+            ))
             return {
                 "role_id": "CHIEF-001", "status": "completed",
                 "department_lead_role_ids": [d["lead"]["role_id"] for d in manifest["departments"]],
@@ -193,10 +236,11 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             })
             knowledge_store.approve("P-RUNTIME-001", "local-user")
 
-            result = await run_review_team(
-                package, fake_provider, manifest=manifest, max_concurrency=3,
-                knowledge_store=knowledge_store, progress_callback=progress_events.append,
-            )
+            with patch("review_runtime._load_public_research", return_value=research_fixture):
+                result = await run_review_team(
+                    package, fake_provider, manifest=manifest, max_concurrency=3,
+                    knowledge_store=knowledge_store, progress_callback=progress_events.append,
+                )
             expected_role_ids = {manifest['chief']['role_id']}
             for department in manifest['departments']:
                 expected_role_ids.add(department['lead']['role_id'])
@@ -216,6 +260,10 @@ class ReviewRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["knowledge_retrieval"]["status"], "loaded")
             self.assertEqual(result["knowledge_retrieval"]["unique_versions_presented"], 1)
             self.assertEqual(result["knowledge_retrieval"]["references"][0]["knowledge_id"], "vocal-fundamental-baseline")
+            public_metadata = result["knowledge_retrieval"]["public_research"]
+            self.assertEqual(public_metadata["status"], "loaded")
+            self.assertEqual(public_metadata["approved_note_count"], 1)
+            self.assertEqual(public_metadata["references"][0]["source_id"], "EBU-R128")
 
 
     async def test_missing_alignment_prevents_beat_vocal_specialists(self):

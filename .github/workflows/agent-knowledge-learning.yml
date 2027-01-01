@@ -1,0 +1,91 @@
+name: 101-agent free knowledge learning
+
+on:
+  schedule:
+    - cron: "23 3 * * 1,4"
+  workflow_dispatch:
+  # Push automation is enabled on main. Feature branches use the manual
+  # workflow_dispatch trigger to avoid expensive duplicate CPU learning runs.
+  push:
+    # Also validate deliberate changes on the learning feature branch without
+    # waiting for a merge into main.
+    branches: [main, "codex/agent-free-learning-2027-01-01"]
+    paths:
+      - "tools/agent_knowledge_learning.py"
+      - "config/learning-sources.json"
+      - "config/review-team.json"
+      - ".github/workflows/agent-knowledge-learning.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-knowledge-learning-${{ github.ref }}
+  # Newer knowledge-learning code supersedes an older CPU inference cycle.
+  cancel-in-progress: true
+
+jobs:
+  research-and-learn:
+    name: Research and update the 101-agent knowledge base
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU inference build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake libopenblas-dev
+          python -m pip install --upgrade pip
+          CMAKE_ARGS="-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS -DGGML_NATIVE=OFF" \
+            python -m pip install "llama-cpp-python>=0.3.16,<0.4" "huggingface_hub>=0.30,<2"
+
+      - name: Download the open-weight research model to this temporary runner
+        run: |
+          mkdir -p "$RUNNER_TEMP/aia-model"
+          hf download Qwen/Qwen3-4B-GGUF Qwen3-4B-Q4_K_M.gguf \
+            --local-dir "$RUNNER_TEMP/aia-model"
+          test -s "$RUNNER_TEMP/aia-model/Qwen3-4B-Q4_K_M.gguf"
+
+      - name: Run specialist, department-lead and Chief learning cycle
+        env:
+          AIA_MODEL_PATH: ${{ runner.temp }}/aia-model/Qwen3-4B-Q4_K_M.gguf
+          AIA_MODEL_NAME: Qwen3-4B-GGUF-Q4_K_M
+          PYTHONPATH: tools
+        run: |
+          python tools/agent_knowledge_learning.py \
+            --sources config/learning-sources.json \
+            --manifest config/review-team.json \
+            --output knowledge/learned/latest.json
+
+      - name: Store versioned learning record
+        run: |
+          mkdir -p knowledge/learned/history
+          cp knowledge/learned/latest.json "knowledge/learned/history/$(date -u +%Y-%m-%d).json"
+
+      - name: Commit only validated knowledge updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add knowledge/learned/latest.json knowledge/learned/history/
+          if git diff --cached --quiet; then
+            echo "No new validated knowledge; nothing to commit."
+            exit 0
+          fi
+          git commit -m "knowledge: refresh agent research base"
+          # The research run can take a while. Rebase its generated knowledge
+          # onto the current branch tip so unrelated code commits made while
+          # inference was running do not cause a non-fast-forward push failure.
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase FETCH_HEAD
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"

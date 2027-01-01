@@ -62,6 +62,10 @@
       {
         "from": "../build/companion-audio/review/aia_review_bridge",
         "to": "review/aia_review_bridge"
+      },
+      {
+        "from": "../knowledge/learned/latest.json",
+        "to": "knowledge/learned/latest.json"
       }
     ],
     "mac": {
