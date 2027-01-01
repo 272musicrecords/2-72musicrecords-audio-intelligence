@@ -114,6 +114,18 @@ if(AIA_BUILD_VST3_PLUGIN)
             BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence"
             COMPANY_NAME "272MusicRecords"
         )
+        # The pinned Steinberg bundle helper populates these Info.plist values
+        # only for Xcode generators. GitHub's standard macOS runner uses Unix
+        # Makefiles, so set the canonical bundle metadata explicitly here.
+        set_target_properties(${AIA_VST3_TARGET} PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.272musicrecords.audio-intelligence"
+            MACOSX_BUNDLE_BUNDLE_NAME "272MusicRecords Audio Intelligence"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${AIA_PLUGIN_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${AIA_PLUGIN_VERSION}"
+            MACOSX_BUNDLE_LONG_VERSION_STRING "${AIA_PLUGIN_VERSION}"
+            MACOSX_BUNDLE_INFO_STRING "${AIA_PLUGIN_VERSION}"
+            MACOSX_BUNDLE_COPYRIGHT "Copyright 2027 272MusicRecords"
+        )
     endif()
 endif()
 if(APPLE AND AIA_BUILD_AU_PLUGIN)
