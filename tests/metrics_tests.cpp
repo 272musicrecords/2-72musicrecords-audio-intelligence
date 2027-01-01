@@ -65,6 +65,20 @@ int main() {
     require(no_finite.non_finite_sample_count == 2, "all invalid samples counted");
     require(no_finite.rms_linear == 0.0, "no invalid samples included in RMS");
 
+    const std::vector<double> double_precision{0.25, -0.75, 0.5};
+    const auto double_result = measure_signal(double_precision);
+    require(double_result.sample_count == 3, "double-precision sample count");
+    require(near(double_result.sample_peak_linear, 0.75), "double-precision peak");
+    require(near(double_result.rms_linear, std::sqrt((0.25 * 0.25 + 0.75 * 0.75 + 0.5 * 0.5) / 3.0)),
+            "double-precision RMS");
+
+    const double double_nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<double> double_with_invalid{0.5, double_nan};
+    const auto double_invalid = measure_signal(double_with_invalid);
+    require(double_invalid.contains_non_finite_samples, "double non-finite flag");
+    require(double_invalid.finite_sample_count == 1, "double finite sample count");
+    require(double_invalid.non_finite_sample_count == 1, "double non-finite sample count");
+
     std::cout << "All metric tests passed.\n";
     return EXIT_SUCCESS;
 }

@@ -1,19 +1,17 @@
-name: C++ Core CI
+name: VST3 Core CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, "codex/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # v2 avoids stale pending runs created before the macOS runner change.
-  group: core-ci-v2-${{ github.workflow }}-${{ github.ref }}
-  # New commits supersede older CI attempts for the same PR/branch.
+  group: vst3-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -22,48 +20,225 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-26-intel avoids the currently constrained macOS ARM64 hosted pool.
-        # The ARM64 product binary is cross-compiled separately on this Intel host.
+        # The standard macOS ARM64 hosted pool is capacity-constrained.
+        # Build Universal 2 macOS bundles on the macos-26 Intel pool. This is
+        # required because moduleinfotool loads the VST3 in-process on the build host.
         os: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: Set up Python
+      - name: Set up Python (Linux)
+        if: runner.os == 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install signed universal2 Python (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="$RUNNER_TEMP/python-3.12.10-macos11-universal2.pkg"
+          curl --fail --location --retry 3 \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg \
+            --output "$PKG"
+          EXPECTED_MD5="8f4989592c9412e51fcad70273442c22"
+          ACTUAL_MD5="$(md5 -q "$PKG")"
+          test "$ACTUAL_MD5" = "$EXPECTED_MD5"
+          pkgutil --check-signature "$PKG"
+          sudo installer -pkg "$PKG" -target /
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12"
+          test -x "$PYTHON"
+          lipo "$PYTHON" -verify_arch x86_64 arm64
+          "$PYTHON" --version
+          echo "AIA_PYTHON=$PYTHON" >> "$GITHUB_ENV"
+      - name: Verify macOS ARM64 cross-target toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = "Darwin"
+          xcrun --sdk macosx --show-sdk-path
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          printf '%s\n' 'int main() { return 0; }' | clang -arch arm64 -x c++ -c - -o "$TEMP_DIR/arm64-probe.o"
+          lipo "$TEMP_DIR/arm64-probe.o" -verify_arch arm64
+
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON
+        shell: bash
+        run: |
+          ARCH_FLAGS=()
+          AIA_BUILD_TESTS=ON
+          AIA_BUILD_AU_PLUGIN=OFF
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            # Build SDK, VST3, AU and analyzer as Universal 2. moduleinfotool
+            # loads the VST3 in-process, so a thin arm64 bundle cannot be inspected
+            # by this x86_64 runner. The Companion and review runtime remain arm64.
+            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64")
+            AIA_BUILD_AU_PLUGIN=ON
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN="$AIA_BUILD_AU_PLUGIN" "${ARCH_FLAGS[@]}"
       - name: Build
-        run: cmake --build build --parallel
-      - name: Install JSON Schema validator
-        run: python3 -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
+        run: cmake --build build --parallel 2
+      - name: Sign the macOS VST3 bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
+          if [[ -z "$PLUGIN_BUNDLE" ]]; then
+            echo "VST3 bundle missing."
+            exit 1
+          fi
+          codesign --force --deep --sign - "$PLUGIN_BUNDLE"
+          codesign --verify --deep --strict "$PLUGIN_BUNDLE"
+      - name: Build standalone 101-role review runtime
+        shell: bash
+        run: |
+          PYTHON="python3"
+          PYI_ARCH_ARGS=()
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            PYTHON="$AIA_PYTHON"
+            PYI_ARCH_ARGS+=(--target-architecture arm64)
+          fi
+          "$PYTHON" -m venv build/review-venv
+          build/review-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7"
+          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work "${PYI_ARCH_ARGS[@]}" tools/review_bridge.py
+      - name: Install JSON Schema validator for tests
+        run: build/review-venv/bin/python -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
+
+      - name: Smoke-test the bundled 101-role runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
+          test -x "$REVIEW_RUNTIME"
+          if [[ "$RUNNER_OS" == "macOS" && "$(uname -m)" == "x86_64" ]]; then
+            # The frozen deliverable is ARM64 and cannot execute on this Intel host.
+            # Exercise the identical bridge source on Intel and validate the frozen
+            # executable's target architecture; the M2 host test remains required.
+            lipo "$REVIEW_RUNTIME" -verify_arch arm64
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | build/review-venv/bin/python tools/review_bridge.py)"
+            REVIEW_EXIT=$?
+            set -e
+          else
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+            REVIEW_EXIT=$?
+            set -e
+          fi
+          test "$REVIEW_EXIT" -eq 2
+          printf '%s\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
+      - name: Stage assets for the macOS Companion
+        run: node companion/scripts/stage-audio-assets.mjs
+      - name: Install Companion dependencies
+        if: runner.os == 'macOS'
+        working-directory: companion
+        run: npm install --no-audit --no-fund
+      - name: Package native macOS Companion DMG
+        if: runner.os == 'macOS'
+        working-directory: companion
+        run: ./node_modules/.bin/electron-builder --mac dmg --arm64
+      - name: Verify Apple Silicon VST3 and review runtime
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
+          if [[ -z "$PLUGIN_BUNDLE" ]]; then
+            echo "VST3 bundle missing."
+            exit 1
+          fi
+          plutil -lint "$PLUGIN_BUNDLE/Contents/Info.plist"
+          python3 - "$PLUGIN_BUNDLE/Contents/Info.plist" <<'PY'
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          expected = {
+              "CFBundleIdentifier": "com.272musicrecords.audio-intelligence.vst3",
+              "CFBundleExecutable": "272MusicRecordsAudioIntelligence",
+          }
+          for key, value in expected.items():
+              if info.get(key) != value:
+                  raise SystemExit(f"Invalid VST3 metadata: {key}")
+          short = info.get("CFBundleShortVersionString")
+          bundle = info.get("CFBundleVersion")
+          if not isinstance(short, str) or not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", short):
+              raise SystemExit("VST3 short version is not semantic MAJOR.MINOR.PATCH")
+          if bundle != short:
+              raise SystemExit("VST3 bundle version differs from short version")
+          print(f"Verified VST3 bundle metadata: {info['CFBundleIdentifier']} {short}")
+          PY
+          PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
+          if [[ -z "$PLUGIN_BINARY" ]]; then
+            echo "VST3 binary missing."
+            exit 1
+          fi
+          lipo "$PLUGIN_BINARY" -verify_arch x86_64 arm64
+          AU_BUNDLE="build/272MusicRecordsAudioIntelligence.component"
+          test -d "$AU_BUNDLE"
+          plutil -lint "$AU_BUNDLE/Contents/Info.plist"
+          python3 - "$AU_BUNDLE/Contents/Info.plist" <<'PY'
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          assert info.get("CFBundleIdentifier") == "com.272musicrecords.audio-intelligence.au"
+          assert info.get("CFBundleExecutable") == "AIAudioUnit"
+          version = info.get("CFBundleShortVersionString")
+          assert isinstance(version, str) and re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version)
+          assert info.get("CFBundleVersion") == version
+          print(f"Verified AUv2 bundle metadata: {version}")
+          PY
+          codesign --verify --deep --strict "$AU_BUNDLE"
+          AU_BINARY="$AU_BUNDLE/Contents/MacOS/AIAudioUnit"
+          test -s "$AU_BINARY"
+          lipo "$AU_BINARY" -verify_arch x86_64 arm64
+          REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
+          test -x "$REVIEW_RUNTIME"
+          lipo "$REVIEW_RUNTIME" -verify_arch arm64
+          lipo build/aia_audio_analyze -verify_arch x86_64 arm64
+          file "$PLUGIN_BINARY" "$AU_BINARY" "$REVIEW_RUNTIME" build/aia_audio_analyze
+      - name: Package Logic Pro AUv2 archive
+        if: runner.os == 'macOS'
+        run: ditto -c -k --sequesterRsrc --keepParent build/272MusicRecordsAudioIntelligence.component build/272MusicRecordsAudioIntelligence-auv2-macos-universal2.zip
+      - name: Upload Logic Pro AUv2 package
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: 272musicrecords-audio-intelligence-auv2-macos-universal2
+          path: build/272MusicRecordsAudioIntelligence-auv2-macos-universal2.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate JSON configuration and schemas
         run: |
-          python3 -m json.tool config/review-team.json > /dev/null
-          python3 -m json.tool schemas/review-team.schema.json > /dev/null
-          python3 -m json.tool schemas/analysis-report.schema.json > /dev/null
-          python3 -m json.tool schemas/reviewer-result.schema.json > /dev/null
-          python3 -m json.tool schemas/knowledge-proposal.schema.json > /dev/null
-          python3 -m json.tool schemas/evidence-package.schema.json > /dev/null
-          python3 -m json.tool schemas/department-result.schema.json > /dev/null
-          python3 -m json.tool schemas/chief-result.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool config/review-team.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/review-team.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/analysis-report.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/reviewer-result.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/knowledge-proposal.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/evidence-package.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/department-result.schema.json > /dev/null
+          build/review-venv/bin/python -m json.tool schemas/chief-result.schema.json > /dev/null
       - name: Smoke-test bounded review-plan CLI
         env:
           PYTHONPATH: tools
         run: |
-          python3 tools/review_orchestrator.py --inputs full_mix vocal_stem beat_stem --alignment-verified --max-concurrency 3 --output build/review-plan.json
-          python3 -c "import json; p=json.load(open('build/review-plan.json', encoding='utf-8')); assert p['total_review_contexts'] == 101; assert all(len(b['role_ids']) <= 3 for b in p['specialist_batches'])"
+          build/review-venv/bin/python tools/review_orchestrator.py --inputs full_mix vocal_stem beat_stem --alignment-verified --max-concurrency 3 --output build/review-plan.json
+          build/review-venv/bin/python -c "import json; p=json.load(open('build/review-plan.json', encoding='utf-8')); assert p['total_review_contexts'] == 101; assert all(len(b['role_ids']) <= 3 for b in p['specialist_batches'])"
       - name: Test Python review orchestrator and JSON Schemas
         env:
           PYTHONPATH: tools
-        run: python3 -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
-      - name: Test C++ core
+        run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
+      - name: Test C++ core on the build host
         run: ctest --test-dir build --output-on-failure
       - name: Check Companion JavaScript syntax
         run: |
@@ -74,60 +249,71 @@ jobs:
           node --check companion/preview-server.mjs
           node --check companion/preview/mock-preload.js
           node --check companion/updater.mjs
+          node --check companion/scripts/stage-audio-assets.mjs
           node --test tests/*.test.mjs
           bash -n packaging/pkg-scripts/postinstall
           test -x packaging/pkg-scripts/postinstall
+      - name: Verify VST3 package
+        shell: bash
+        run: |
+          build/review-venv/bin/python - <<'PY'
+          from pathlib import Path
+          import plistlib
+          import sys
+          import tarfile
 
-      - name: Configure Apple Silicon cross-build
-        if: runner.os == 'macOS'
-        run: cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=OFF -DAIA_BUILD_AU_PLUGIN=ON -DCMAKE_OSX_ARCHITECTURES=arm64
-      - name: Build Apple Silicon analyzer and Audio Unit
-        if: runner.os == 'macOS'
-        run: cmake --build build-arm64 --parallel
-      - name: Validate Apple Silicon Audio Unit
-        if: runner.os == 'macOS'
-        run: |
-          plutil -lint build-arm64/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
-          codesign --verify --deep --strict build-arm64/272MusicRecordsAudioIntelligence.component
-          lipo build-arm64/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch arm64
-          file build-arm64/aia_audio_analyze | grep -E 'arm64|universal'
-
-      - name: Validate native Intel Audio Unit bundle
-        if: runner.os == 'macOS'
-        run: |
-          plutil -lint build/272MusicRecordsAudioIntelligence.component/Contents/Info.plist
-          codesign --verify --deep --strict build/272MusicRecordsAudioIntelligence.component
-          lipo build/272MusicRecordsAudioIntelligence.component/Contents/MacOS/AIAudioUnit -verify_arch x86_64
-      - name: Build macOS Audio Unit installer
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload'
-          ditto build/272MusicRecordsAudioIntelligence.component 'build/pkgroot/Library/Application Support/272MusicRecords/Audio Intelligence/InstallerPayload/272MusicRecordsAudioIntelligence.component'
-          sudo chown -R root:wheel build/pkgroot
-          pkgbuild --root build/pkgroot --scripts packaging/pkg-scripts --identifier com.272musicrecords.audio-intelligence.installer --version "0.1.0" --install-location / build/272MusicRecords-Audio-Intelligence.pkg
-      - name: Upload Intel Audio Unit installer
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+          bundles = [
+              path for path in Path("build").rglob("272MusicRecordsAudioIntelligence.vst3")
+              if path.is_dir()
+          ]
+          if not bundles:
+              raise SystemExit("VST3 bundle was not created")
+          bundle = bundles[0]
+          module_info = bundle / "Contents" / "Resources" / "moduleinfo.json"
+          if not module_info.is_file() or module_info.stat().st_size == 0:
+              raise SystemExit("The Steinberg SDK moduleinfo.json is missing or empty")
+          if sys.platform == "darwin":
+              info_path = bundle / "Contents" / "Info.plist"
+              if not info_path.is_file():
+                  raise SystemExit("macOS VST3 Info.plist is missing")
+              with info_path.open("rb") as handle:
+                  info = plistlib.load(handle)
+              expected = {
+                  "CFBundleIdentifier": "com.272musicrecords.audio-intelligence.vst3",
+                  "CFBundleExecutable": "272MusicRecordsAudioIntelligence",
+                  "CFBundleName": "272MusicRecords Audio Intelligence",
+                  "CFBundlePackageType": "BNDL",
+                  "CFBundleShortVersionString": "0.1.0",
+                  "CFBundleVersion": "0.1.0",
+              }
+              for key, value in expected.items():
+                  if info.get(key) != value:
+                      raise SystemExit(f"VST3 Info.plist {key} mismatch: {info.get(key)!r}")
+          binaries = [
+              path for path in bundle.rglob("*")
+              if path.is_file() and path.stat().st_size > 0
+          ]
+          if not binaries:
+              raise SystemExit(f"VST3 bundle is empty: {bundle}")
+          archive_path = Path("build/272MusicRecords-Audio-Intelligence-vst3.tar.gz")
+          with tarfile.open(archive_path, "w:gz") as archive:
+              archive.add(bundle, arcname=bundle.name)
+          print(f"Verified package: {bundle}")
+          print(f"Binary/resource files: {len(binaries)}")
+          print(f"Artifact archive: {archive_path}")
+          PY
+      - name: Upload VST3 plugin package
+        uses: actions/upload-artifact@v7
         with:
-          name: aia-audio-unit-installer-macos-x64
-          path: build/272MusicRecords-Audio-Intelligence.pkg
+          name: 272musicrecords-audio-intelligence-vst3-${{ runner.os }}-${{ runner.os == 'macOS' && 'universal2' || runner.arch }}
+          path: build/272MusicRecords-Audio-Intelligence-vst3.tar.gz
           if-no-files-found: error
           retention-days: 7
-      - name: Upload Intel WAV analyzer
+      - name: Upload macOS Companion DMG
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: aia-audio-analyzer-macos-x64
-          path: build/aia_audio_analyze
-          if-no-files-found: error
-          retention-days: 7
-      - name: Upload Apple Silicon Audio Unit and analyzer
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: aia-audio-unit-macos-arm64
-          path: |
-            build-arm64/272MusicRecordsAudioIntelligence.component
-            build-arm64/aia_audio_analyze
+          name: 272musicrecords-audio-intelligence-companion-macos-arm64
+          path: app-dist/*.dmg
           if-no-files-found: error
           retention-days: 7

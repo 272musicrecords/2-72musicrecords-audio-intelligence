@@ -1,13 +1,15 @@
 """Deterministic planning and validation for the 101-role audio review team."""
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import math
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "config" / "review-team.json"
+DEFAULT_ROOT = Path(os.environ.get("AIA_RESOURCE_ROOT", Path(__file__).resolve().parents[1])).resolve()
+DEFAULT_MANIFEST = DEFAULT_ROOT / "config" / "review-team.json"
 VALID_STATUSES = {"no_finding", "finding", "listening_required", "insufficient_input"}
 VALID_EVIDENCE_TYPES = {"measured", "inferred", "listening_required"}
 

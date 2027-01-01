@@ -13,16 +13,17 @@ constexpr double kDbFloor = -120.0;
     }
     return std::max(kDbFloor, 20.0 * std::log10(linear));
 }
-} // namespace
 
-SignalMetrics measure_signal(std::span<const float> samples) noexcept {
+template <typename Sample>
+[[nodiscard]] SignalMetrics measure_signal_impl(
+    std::span<const Sample> samples) noexcept {
     SignalMetrics result{};
     result.sample_count = samples.size();
 
     long double sum_squares = 0.0L;
     double peak = 0.0;
 
-    for (const float sample : samples) {
+    for (const Sample sample : samples) {
         if (!std::isfinite(sample)) {
             ++result.non_finite_sample_count;
             result.contains_non_finite_samples = true;
@@ -47,6 +48,15 @@ SignalMetrics measure_signal(std::span<const float> samples) noexcept {
     }
 
     return result;
+}
+} // namespace
+
+SignalMetrics measure_signal(std::span<const float> samples) noexcept {
+    return measure_signal_impl(samples);
+}
+
+SignalMetrics measure_signal(std::span<const double> samples) noexcept {
+    return measure_signal_impl(samples);
 }
 
 } // namespace aia::analysis

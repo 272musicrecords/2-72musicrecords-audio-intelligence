@@ -46,8 +46,8 @@
         <div class="connection-card">
           <span class="status-light" id="sidebar-account-light" aria-hidden="true"></span>
           <div class="connection-copy">
-            <strong id="sidebar-account-label">ChatGPT · wird geprüft</strong>
-            <small id="sidebar-account-detail">Kontostatus</small>
+            <strong id="sidebar-account-label">LM Studio · wird geprüft</strong>
+            <small id="sidebar-account-detail">Lokales KI-Modell</small>
           </div>
         </div>
         <div class="connection-card">
@@ -78,7 +78,7 @@
             <span id="bridge-summary">Lokaler Dienst startet</span>
           </div>
           <div class="top-status account-summary" id="account-summary" data-status="disconnected">
-            ChatGPT · Status wird geprüft
+            LM Studio · Status wird geprüft
           </div>
           <button class="project-control" id="project-select" type="button" disabled title="Projektverwaltung ist noch nicht implementiert">
             <span class="project-label">Projekt:</span>
@@ -118,20 +118,20 @@
                   <p class="instrument-kicker">01 / LOUDNESS</p>
                   <h3 id="loudness-title">Loudness (LUFS)</h3>
                 </div>
-                <span class="instrument-status">Nicht implementiert</span>
+                <span class="instrument-status" id="loudness-status">Keine Messung</span>
               </header>
               <div class="loudness-primary">
-                <span class="large-placeholder" aria-label="Keine Messung">—</span>
-                <span class="large-unit">LUFS</span>
+                <span class="large-placeholder" id="loudness-primary-value" aria-label="Keine integrierte Loudness-Messung">—</span>
+                <span class="large-unit">LUFS-I</span>
               </div>
               <div class="loudness-readouts" aria-label="Loudness-Messwerte">
-                <div><span>Integrated</span><strong>—</strong><small>LUFS-I</small></div>
-                <div><span>Short-Term</span><strong>—</strong><small>LUFS-S</small></div>
-                <div><span>Momentary</span><strong>—</strong><small>LUFS-M</small></div>
-                <div><span>LRA</span><strong>—</strong><small>LU</small></div>
+                <div><span>Integrated</span><strong id="loudness-integrated">—</strong><small>LUFS-I</small></div>
+                <div><span>Short-Term</span><strong id="loudness-short-term">—</strong><small>LUFS-S · nicht gemessen</small></div>
+                <div><span>Momentary</span><strong id="loudness-momentary">—</strong><small>LUFS-M · nicht gemessen</small></div>
+                <div><span>LRA</span><strong id="loudness-range">—</strong><small>LU · nicht gemessen</small></div>
               </div>
               <div class="empty-meter-line" aria-hidden="true"><span></span></div>
-              <p class="instrument-footnote">Keine Loudness-Daten · Messung nicht verfügbar</p>
+              <p class="instrument-footnote" id="loudness-footnote">Integrated LUFS wird nach ITU-R BS.1770-6 für Mono/Stereo bis 48 kHz berechnet.</p>
             </section>
 
             <section class="instrument spectrum-instrument" aria-labelledby="spectrum-title">
@@ -142,13 +142,14 @@
                 </div>
                 <div class="instrument-tools">
                   <span class="unit-chip">dBFS</span>
-                  <span class="source-legend"><i aria-hidden="true"></i> Quelle: keine</span>
+                  <span class="instrument-status" id="spectrum-status">Keine Daten</span>
+                  <span class="source-legend" id="spectrum-source-legend"><i aria-hidden="true"></i> Quelle: keine</span>
                 </div>
               </header>
               <div class="spectrum-frame">
                 <svg class="spectrum-chart" viewBox="0 0 760 254" role="img" aria-labelledby="spectrum-chart-title spectrum-chart-desc">
                   <title id="spectrum-chart-title">Leerer logarithmischer Frequenzplot</title>
-                  <desc id="spectrum-chart-desc">Achsen und Raster sind sichtbar. Es liegen keine Spektraldaten vor und es wird keine Kurve angezeigt.</desc>
+                  <desc id="spectrum-chart-desc">Logarithmische Frequenzachse von 20 Hz bis 20 kHz. Die Kurve zeigt valide 1/3-Oktav-Bandmessungen; fehlende oder ungültige Bänder bleiben als Datenlücken sichtbar.</desc>
                   <rect class="plot-surface" x="48" y="12" width="692" height="210"></rect>
                   <g class="plot-grid">
                     <line x1="48" y1="12" x2="740" y2="12"></line>
@@ -171,6 +172,7 @@
                     <line x1="671" y1="12" x2="671" y2="222"></line>
                     <line x1="740" y1="12" x2="740" y2="222"></line>
                   </g>
+                  <path id="spectrum-trace" class="spectrum-trace" d="" hidden aria-hidden="true"></path>
                   <g class="axis-labels">
                     <text x="40" y="16" text-anchor="end">0</text>
                     <text x="40" y="42" text-anchor="end">−12</text>
@@ -197,10 +199,10 @@
                 <div class="plot-empty" id="spectrum-empty">
                   <span class="empty-symbol" aria-hidden="true">∿</span>
                   <strong>Keine Spektraldaten</strong>
-                  <small>Eine FFT-Kurve erscheint nur mit validierter DSP-Evidenz.</small>
+                  <small>Eine 1/3-Oktav-Kurve erscheint nur mit validierter DSP-Evidenz.</small>
                 </div>
               </div>
-              <div class="instrument-footer"><span>Frequenz · logarithmische Achse</span><span>Keine Analysequelle</span></div>
+              <div class="instrument-footer"><span>Frequenz · logarithmische Achse</span><span id="spectrum-footnote">Keine Analysequelle</span></div>
             </section>
 
             <section class="instrument peak-instrument" aria-labelledby="peak-title">
@@ -235,9 +237,9 @@
                   <p class="instrument-kicker">04 / ZEITVERLAUF</p>
                   <h3 id="waveform-title">Waveform</h3>
                 </div>
-                <span class="instrument-status">Keine Daten</span>
+                <span class="instrument-status" id="waveform-status">Keine Daten</span>
               </header>
-              <div class="waveform-frame" role="img" aria-label="Leerer Waveform-Bereich; kein Audiopuffer geladen">
+              <div class="waveform-frame" role="img" aria-label="Waveform-Hüllkurve aus Min/Max-Samplewerten">
                 <svg class="waveform-grid" viewBox="0 0 1000 178" preserveAspectRatio="none" aria-hidden="true">
                   <rect x="1" y="1" width="998" height="176"></rect>
                   <line x1="1" y1="44" x2="999" y2="44"></line>
@@ -252,6 +254,8 @@
                   <line x1="700" y1="1" x2="700" y2="177"></line>
                   <line x1="800" y1="1" x2="800" y2="177"></line>
                   <line x1="900" y1="1" x2="900" y2="177"></line>
+                  <path id="waveform-trace-left" class="waveform-trace waveform-trace-left" d="" hidden></path>
+                  <path id="waveform-trace-right" class="waveform-trace waveform-trace-right" d="" hidden></path>
                 </svg>
                 <div class="waveform-empty" id="waveform-empty">
                   <span class="empty-symbol" aria-hidden="true">∿</span>
@@ -259,7 +263,7 @@
                   <small>Waveform und Zeitposition werden mit echten Audiodaten angezeigt.</small>
                 </div>
               </div>
-              <div class="timeline-ruler"><span>Zeit</span><span>Keine Zeitbasis</span></div>
+              <div class="timeline-ruler"><span id="waveform-time-start">Zeit</span><span id="waveform-time-end">Keine Zeitbasis</span></div>
             </section>
 
             <section class="instrument phase-instrument" aria-labelledby="phase-title">
@@ -365,14 +369,14 @@
 
         <section class="page-view secondary-view" id="review-team-view" aria-labelledby="review-team-title" hidden>
           <header class="secondary-heading">
-            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
+            <div><p class="instrument-kicker">AUSFÜHRUNGSSTATUS</p><h2 id="review-team-title">Review-Team</h2><p id="review-team-description">Eine lokale WAV-Analyse oder eine Messungsanfrage aus Studio One ist erforderlich. Fehlende Fach-Evidenz wird ausdrücklich als nicht verfügbar ausgewiesen.</p></div>
             <span class="instrument-status" id="review-team-status">Noch nicht gestartet</span>
           </header>
           <section class="instrument list-instrument" aria-label="Review-Ausführung">
             <div id="review-team-empty" class="large-empty-state">
               <span class="empty-symbol" aria-hidden="true">—</span>
               <strong>Keine Review-Ausführung</strong>
-              <p>Importiere im Analyzer eine WAV-Datei und starte anschließend das 101-Rollen-Review. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
+              <p>Importiere im Analyzer eine WAV-Datei oder starte das Review aus dem Studio-One-VST3. Die Rollen werden nicht als abgeschlossen gezählt, wenn Eingaben oder Messdaten fehlen.</p>
             </div>
             <div id="review-team-result" class="review-summary" hidden>
               <div class="review-summary-grid">
@@ -385,8 +389,13 @@
                 <small>CHIEF SENIOR ENGINEER</small>
                 <strong id="review-readiness">Keine Freigabe</strong>
                 <p id="review-chief-summary">Noch keine Chief-Bewertung vorhanden.</p>
+                <small id="review-knowledge-status" role="status">Öffentliche Lernbasis: noch nicht geprüft.</small>
               </div>
               <div class="review-department-list" id="review-department-list" aria-label="Fachbereichsstatus"></div>
+              <details class="review-role-details">
+                <summary>Alle 101 Prüfrollen anzeigen</summary>
+                <div class="review-role-list" id="review-role-list" aria-label="Einzelstatus aller 101 Prüfrollen"></div>
+              </details>
             </div>
           </section>
         </section>
@@ -410,17 +419,18 @@
           <div class="settings-grid">
             <section class="instrument settings-instrument account-settings" aria-labelledby="account-settings-title">
               <header class="instrument-header">
-                <div><p class="instrument-kicker">01 / KONTO</p><h3 id="account-settings-title">ChatGPT-Verbindung</h3></div>
-                <span id="status-pill" class="pill neutral">Prüfung</span>
+                <div><p class="instrument-kicker">01 / LOKALE KI</p><h3 id="account-settings-title">LM Studio</h3></div>
+                <span id="status-pill" class="pill neutral">Nicht geprüft</span>
               </header>
-              <p id="status-text" class="setting-status-copy">Verbindungsstatus wird geprüft …</p>
-              <p id="identity" class="identity-copy"></p>
+              <p id="status-text" class="setting-status-copy">Verbinde LM Studio direkt auf diesem Mac. Ein API-Schlüssel ist nicht erforderlich.</p>
+              <label class="field-label" for="local-ai-url">Lokale API-Adresse</label>
+              <input id="local-ai-url" class="local-ai-url-input" type="url" value="http://127.0.0.1:1234/v1" spellcheck="false" autocomplete="off">
               <div class="settings-actions">
-                <button id="sign-in" class="primary-action" type="button">Mit ChatGPT anmelden</button>
-                <button id="enable-plan" class="primary-action" type="button" hidden>ChatGPT-Plan-Nutzung erlauben</button>
-                <button id="disconnect" class="secondary-action" type="button" disabled>Trennen</button>
+                <button id="connect-local-ai" class="primary-action" type="button">LM Studio verbinden</button>
+                <button id="refresh-models" class="secondary-action" type="button" disabled>Modelle aktualisieren</button>
               </div>
-              <p class="setting-note">Anmeldung und Freigabe zur Plan-Nutzung sind getrennt. Es wird keine kostenpflichtige API als Ersatz aktiviert.</p>
+              <p id="identity" class="identity-copy">Nur localhost ist zugelassen. Die App verbindet sich nicht mit fremden KI-Servern.</p>
+              <p class="setting-note">Starte in LM Studio unter „Developer“ den lokalen Server. Lade dort ein Modell, zum Beispiel Qwen3.5, und wähle es anschließend unten aus. Die Modellgewichte werden einmal heruntergeladen; die Review-Anfragen laufen lokal auf deinem Mac.</p>
             </section>
 
             <section class="instrument settings-instrument model-settings" aria-labelledby="model-settings-title">
@@ -428,9 +438,9 @@
                 <div><p class="instrument-kicker">02 / MODELL</p><h3 id="model-settings-title">Modellauswahl</h3></div>
                 <button id="refresh-models" class="quiet-action" type="button">Modelle aktualisieren</button>
               </header>
-              <label class="field-label" for="model">Freigegebenes Modell</label>
-              <select id="model" disabled><option>Erst anmelden</option></select>
-              <p id="model-help" class="setting-note">Es werden nur Modelle angezeigt, die OpenAI für die angemeldete Verbindung freigibt.</p>
+              <label class="field-label" for="model">Geladenes lokales Modell</label>
+              <select id="model" disabled><option>LM Studio zuerst verbinden</option></select>
+              <p id="model-help" class="setting-note">Wähle ein Modell, das im LM-Studio-Server geladen ist. Die 101 Prüfkontexte verwenden dieses Modell nacheinander in ihren jeweiligen Fachrollen.</p>
             </section>
 
             <section class="instrument settings-instrument connection-settings" aria-labelledby="connection-settings-title">
@@ -439,7 +449,7 @@
                 <span id="local-pill" class="pill neutral">Startet</span>
               </header>
               <p id="local-text" class="setting-status-copy">Lokaler Dienst wird gestartet …</p>
-              <p class="setting-note">Der lokale Dienst verwendet einen geschützten Unix-Domain-Socket ohne offenen Netzwerk-Port. Die AU-Integration ist in diesem Build noch nicht implementiert.</p>
+              <p class="setting-note">Der lokale Dienst verwendet einen geschützten Unix-Domain-Socket ohne offenen Netzwerk-Port. Die Verbindung ist für das Studio-One-VST3 vorgesehen.</p>
             </section>
 
             <section class="instrument settings-instrument update-settings" aria-labelledby="update-settings-title">
@@ -448,7 +458,7 @@
                 <button id="check-updates" class="quiet-action" type="button">Jetzt prüfen</button>
               </header>
               <p id="update-status" class="setting-status-copy" role="status" aria-live="polite">Automatische GitHub-Prüfung beim Start und alle sechs Stunden.</p>
-              <p class="setting-note">Neue Versionen werden im Hintergrund geladen, per SHA-256 geprüft und lokal installiert. Bereits geladene Audio-Code-Versionen werden nicht live im Speicher ersetzt; Logic Pro verwendet das Update nach dem erneuten Laden.</p>
+              <p class="setting-note">Neue VST3-Versionen werden im Hintergrund geladen, per SHA-256 und Codesignatur geprüft und lokal installiert. Studio One muss danach neu gestartet werden.</p>
             </section>
 
             <section class="instrument settings-instrument privacy-settings" aria-labelledby="privacy-title">
@@ -461,12 +471,12 @@
                 <li>Freigegebenes Fachwissen wird lokal gespeichert und versioniert.</li>
                 <li>Messwerte werden niemals von der KI erfunden oder überschrieben.</li>
               </ul>
-              <p class="setting-note">Die Verbindung gibt keinen Zugriff auf ChatGPT-Unterhaltungen oder Erinnerungen.</p>
+              <p class="setting-note">Keine Cloud-KI und keine Gebühren pro Anfrage. Audio-Rohdaten bleiben lokal; an das Modell gehen nur die für die Prüfung benötigten Messwerte und technischen Angaben.</p>
             </section>
           </div>
 
           <footer class="settings-footer">
-            <button id="open-usage" class="quiet-action" type="button">ChatGPT-Nutzung verwalten ↗</button>
+            <span class="setting-note">Lokale Verarbeitung · keine laufenden KI-API-Kosten</span>
             <span id="notice" role="status" aria-live="polite"></span>
           </footer>
         </section>

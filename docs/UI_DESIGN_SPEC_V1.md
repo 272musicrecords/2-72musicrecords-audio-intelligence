@@ -1,7 +1,7 @@
 # 272MusicRecords Audio Intelligence — UI Design Specification v1
 
 Status: Design specification for the MeterLab-inspired Brand Edition.
-Target: Desktop Companion app (Electron) on macOS, with a matching compact AU plug-in surface later.
+Target: Desktop Companion app (Electron) on macOS, with a matching compact VST3 plug-in surface later.
 Branch: codex/meterlab-brand-ui-2026-12-30
 
 ## 1. Product and visual direction
@@ -91,7 +91,7 @@ B. Level Meter (5 columns, approximately 300 px high)
 C. Waveform / Timeline (7 columns, approximately 190–220 px high)
 - Time ruler and waveform region.
 - Markers for findings only when findings with valid timestamps exist.
-- Selecting a marker should select its matching finding; do not seek or control Logic until that transport integration exists.
+- Selecting a marker should select its matching finding; do not seek or control Studio One until that transport integration exists.
 - Empty state when no audio buffer or analysis result is available.
 
 D. Measurement strip (5 columns, compact instrument readouts)
@@ -128,18 +128,18 @@ Reports:
 - Export may be disabled until a real report export implementation exists.
 - Never create a “passed” or “mastering ready” status without all required checks completed and recorded.
 
-## 5. Compact AU plug-in surface (future, matching design system)
+## 5. Compact VST3 plug-in surface (future, matching design system)
 
-The AU surface is not the Companion app compressed. It is a focused instrument:
+The VST3 surface is not the Companion app compressed. It is a focused instrument:
 - Header with 272 mark, product name and local bridge state.
 - Source/analysis status.
 - Compact sample peak/RMS display only if live metering is implemented.
 - Start/stop analysis only when safe, supported host and backend actions exist.
 - Button to open the Companion report.
-- No large findings table in the AU window.
+- No large findings table in the VST3 window.
 - No audio processing controls: this product analyzes and recommends; it does not change or overwrite audio.
 
-The AU surface must not be presented as implemented until the Audio Unit target, host integration and Logic Pro validation exist.
+The VST3 surface must not be presented as implemented until its custom editor, host integration and Studio One validation exist.
 
 ## 6. Interaction and state rules
 
@@ -161,7 +161,7 @@ First pass is Companion renderer only:
 - Keep the current sign-in, plan-consent, model-selection, disconnect, usage and local-socket behavior intact and reachable in Settings.
 - Add the Analyzer, Projects, Findings, Review Team and Reports visual structure.
 - Where back-end functionality is not present, render truthful empty/disabled states. Do not invent backend behavior.
-- Do not touch DSP C++ code, Python orchestration, schemas, AU targets, OAuth internals, preload IPC contracts, or the GitHub Actions workflow.
+- Do not touch DSP C++ code, Python orchestration, schemas, VST3 targets, OAuth internals, preload IPC contracts, or the GitHub Actions workflow.
 - Do not merge this branch or alter main or PR #1.
 - Add UI tests or a documented manual verification checklist for navigation, responsive behavior, accessibility basics, CSP compatibility, and preservation of settings controls.
 - Run all available syntax/tests and report exactly what was and was not executed.

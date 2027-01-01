@@ -7,15 +7,13 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze aia_audio_unit_bundle --parallel",
-    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check evidence-package.mjs && node --test ../tests/*.test.mjs",
-    "dist:mac": "npm run build:audio && electron-builder --mac dmg"
+    "build:audio": "cmake -S .. -B ../build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=ON -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON && cmake --build ../build --target aia_audio_analyze 272MusicRecordsAudioIntelligence aia_audio_unit_bundle --parallel && npm run build:review-runtime && node ./scripts/stage-audio-assets.mjs",
+    "check": "node --check main.mjs && node --check preload.cjs && node --check renderer/renderer.js && node --check updater.mjs && node --check local-ai.mjs && node --check evidence-package.mjs && node --check plugin-capture.mjs && node --check wav-metadata.mjs && node --check scripts/stage-audio-assets.mjs && node --test ../tests/*.test.mjs",
+    "dist:mac": "npm run build:audio && electron-builder --mac dmg",
+    "build:review-runtime": "python3 -m venv ../build/review-venv && ../build/review-venv/bin/python -m pip install --disable-pip-version-check \"pyinstaller>=6.10,<7\" && ../build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath ../build/pyinstaller --workpath ../build/pyinstaller-work ../tools/review_bridge.py"
   },
   "engines": {
     "node": ">=22.12.0"
-  },
-  "dependencies": {
-    "@siwc/local": "file:../vendor/openai-sign-in-with-chatgpt-devkit/packages/local"
   },
   "devDependencies": {
     "electron": "42.11.4",
@@ -34,15 +32,22 @@
       "updater.mjs",
       "renderer/**/*",
       "package.json",
-      "evidence-package.mjs"
+      "local-ai.mjs",
+      "evidence-package.mjs",
+      "plugin-capture.mjs",
+      "wav-metadata.mjs"
     ],
     "extraResources": [
       {
-        "from": "../build/aia_audio_analyze",
+        "from": "../build/companion-audio/aia_audio_analyze",
         "to": "audio/aia_audio_analyze"
       },
       {
-        "from": "../build/272MusicRecordsAudioIntelligence.component",
+        "from": "../build/companion-audio/272MusicRecordsAudioIntelligence.vst3",
+        "to": "audio/272MusicRecordsAudioIntelligence.vst3"
+      },
+      {
+        "from": "../build/companion-audio/272MusicRecordsAudioIntelligence.component",
         "to": "audio/272MusicRecordsAudioIntelligence.component"
       },
       {
@@ -60,6 +65,10 @@
       {
         "from": "../prompts",
         "to": "prompts"
+      },
+      {
+        "from": "../build/companion-audio/review/aia_review_bridge",
+        "to": "review/aia_review_bridge"
       }
     ],
     "mac": {

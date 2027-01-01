@@ -1,12 +1,14 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
-import { createChatGPT, CHATGPT_USAGE_URL } from "@siwc/local";
-import { checkAndInstallPluginUpdate } from "./updater.mjs";
-import { buildEvidencePackage } from "./evidence-package.mjs";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { DEFAULT_BASE_URL, listLocalModels, normalizeLocalAIBaseUrl, requestLocalChatCompletion } from "./local-ai.mjs";
+import { checkAndInstallPluginUpdate, installBundledAudioUnitIfMissing } from "./updater.mjs";
+import { buildEvidencePackage, validateLoudnessResult, validateTruePeakResult } from "./evidence-package.mjs";
+import { summarizePluginCapture } from "./plugin-capture.mjs";
+import { validateWavMetadata } from "./wav-metadata.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -15,7 +17,9 @@ const APP_ID = "272musicrecords-audio-intelligence";
 const APP_ENTRY_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = app.isPackaged ? process.resourcesPath : resolve(APP_ENTRY_DIR, "..");
 const COMPANION_DIR = app.isPackaged ? APP_ENTRY_DIR : join(ROOT, "companion");
-const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build");
+const AUDIO_RESOURCES_DIR = app.isPackaged ? join(process.resourcesPath, "audio") : join(ROOT, "build", "companion-audio");
+const VST3_BUNDLE_NAME = "272MusicRecordsAudioIntelligence.vst3";
+const AU_BUNDLE_NAME = "272MusicRecordsAudioIntelligence.component";
 const MAX_SOCKET_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_BRIDGE_LINE_BYTES = 8 * 1024 * 1024;
 
@@ -24,18 +28,18 @@ app.setPath("userData", join(app.getPath("appData"), APP_NAME));
 app.setAppUserModelId("com.272musicrecords.audiointelligence");
 
 let mainWindow;
-let chatgpt;
 let socketServer;
 let socketPath;
+let socketDirectory;
 let descriptorPath;
 let activeReview;
 let reviewBusy = false;
+let pluginReviewStarting = false;
 let audioImportBusy = false;
 let lastAudioReport;
 let quitting = false;
 let currentState = {
-  session: { status: "disconnected", sharing: false },
-  profiles: [],
+  localAI: { status: "disconnected", baseUrl: DEFAULT_BASE_URL, message: "LM Studio wurde noch nicht geprüft." },
   models: [],
   selectedModel: "",
   accountBusy: false,
@@ -44,6 +48,7 @@ let currentState = {
   notice: "",
   updates: { status: "not_checked" },
   importedAudio: null,
+  livePluginCapture: null,
   lastReview: null,
 };
 
@@ -58,34 +63,14 @@ function publish() {
 }
 
 function safeError(error) {
-  if (error && typeof error.toJSON === "function") {
-    const safe = error.toJSON();
-    return typeof safe.message === "string" ? safe.message : "Die ChatGPT-Verbindung ist fehlgeschlagen.";
-  }
-  if (error instanceof Error && error.name === "AbortError") return "Der Vorgang wurde abgebrochen.";
-  return "Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfe Verbindung und Berechtigungen.";
-}
-
-function createCredentialEncryption() {
-  return {
-    id: "electron-safe-storage-v1",
-    isAvailable() {
-      return app.isReady() && safeStorage.isEncryptionAvailable();
-    },
-    encrypt(plaintext) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
-      return safeStorage.encryptString(plaintext);
-    },
-    decrypt(ciphertext) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error("macOS safe storage unavailable");
-      return safeStorage.decryptString(Buffer.from(ciphertext));
-    },
-  };
+  if (error instanceof Error && error.name === "AbortError") return "Der lokale KI-Vorgang wurde abgebrochen.";
+  if (error instanceof Error && error.message) return error.message;
+  return "Der lokale KI-Vorgang konnte nicht abgeschlossen werden. Prüfe LM Studio und den lokalen Modellserver.";
 }
 
 function requireMacOS() {
   if (process.platform !== "darwin") {
-    throw new Error("Dieser private Companion ist zunächst für macOS und Logic Pro auf Apple Silicon vorgesehen.");
+    throw new Error("Dieser private Companion ist zunächst für macOS und Studio One mit VST3 vorgesehen.");
   }
 }
 
@@ -101,26 +86,62 @@ async function readPreferences() {
   try {
     const value = JSON.parse(await readFile(preferencesPath, "utf8"));
     if (value && typeof value.selectedModel === "string") currentState.selectedModel = value.selectedModel;
+    if (value && typeof value.localAIBaseUrl === "string") {
+      currentState.localAI.baseUrl = normalizeLocalAIBaseUrl(value.localAIBaseUrl);
+    }
   } catch {
     currentState.selectedModel = "";
+    currentState.localAI.baseUrl = DEFAULT_BASE_URL;
   }
 }
 
 async function savePreferences() {
   const temp = preferencesPath + ".tmp";
-  await writeFile(temp, JSON.stringify({ version: 1, selectedModel: currentState.selectedModel }, null, 2), { mode: 0o600 });
+  await writeFile(temp, JSON.stringify({
+    version: 2,
+    selectedModel: currentState.selectedModel,
+    localAIBaseUrl: currentState.localAI.baseUrl,
+  }, null, 2), { mode: 0o600 });
   await chmod(temp, 0o600);
   await rename(temp, preferencesPath);
 }
 
-async function refreshModels() {
-  currentState.models = [];
-  if (currentState.session.status !== "connected" || !currentState.session.sharing) return;
-  const models = await chatgpt.listModels();
-  currentState.models = models.map((model) => ({ slug: model.slug, displayName: model.displayName }));
-  if (!currentState.models.some((model) => model.slug === currentState.selectedModel)) {
-    currentState.selectedModel = currentState.models[0]?.slug ?? "";
+async function refreshLocalAI({ baseUrl = currentState.localAI.baseUrl, strict = false } = {}) {
+  const normalizedBaseUrl = normalizeLocalAIBaseUrl(baseUrl);
+  currentState.localAI = {
+    status: "checking",
+    baseUrl: normalizedBaseUrl,
+    message: "Prüfe den lokalen LM-Studio-Server …",
+  };
+  publish();
+  try {
+    const models = await listLocalModels(normalizedBaseUrl);
+    currentState.models = models;
+    currentState.localAI = {
+      status: "connected",
+      baseUrl: normalizedBaseUrl,
+      message: models.length
+        ? "LM Studio ist lokal erreichbar. " + models.length + " Modell(e) verfügbar."
+        : "LM Studio ist erreichbar, aber es wurde kein geladenes Modell über die lokale API gemeldet.",
+    };
+    if (!models.some((model) => model.slug === currentState.selectedModel)) {
+      currentState.selectedModel = models[0]?.slug ?? "";
+    }
     await savePreferences();
+    currentState.notice = "";
+    publish();
+    return structuredClone(currentState);
+  } catch (error) {
+    currentState.models = [];
+    currentState.localAI = {
+      status: "disconnected",
+      baseUrl: normalizedBaseUrl,
+      message: safeError(error),
+    };
+    currentState.notice = currentState.localAI.message;
+    publish();
+    if (strict) throw new Error(currentState.localAI.message);
+    return structuredClone(currentState);
   }
 }
 
@@ -128,33 +149,64 @@ async function checkPluginUpdates() {
   if (currentState.updates?.status === "checking") return structuredClone(currentState.updates);
   currentState.updates = { status: "checking" };
   publish();
+
+  // Install the optional Logic Pro AUv2 seed independently from VST3 updates.
+  // An AU installation failure must not block a working Studio One VST3 install.
+  const audioUnit = await installBundledAudioUnitIfMissing({
+    bundlePath: join(AUDIO_RESOURCES_DIR, AU_BUNDLE_NAME),
+    appDataPath: userData,
+  }).catch((error) => ({
+    status: "error",
+    message: error instanceof Error ? error.message : "AUv2-Installation fehlgeschlagen.",
+  }));
+
   try {
-    currentState.updates = await checkAndInstallPluginUpdate({
+    const vst3 = await checkAndInstallPluginUpdate({
       appDataPath: userData,
-      bundlePath: join(AUDIO_RESOURCES_DIR, "272MusicRecordsAudioIntelligence.component"),
+      bundlePath: join(AUDIO_RESOURCES_DIR, VST3_BUNDLE_NAME),
       arch: process.arch,
     });
-    if (currentState.updates.status === "updated") {
-      currentState.notice = "Plugin-Version " + currentState.updates.installedVersion +
-        " wurde installiert. Logic Pro beim nächsten passenden Zeitpunkt neu starten, damit die geladene Audio Unit die neue Version verwendet.";
+    currentState.updates = {
+      ...vst3,
+      audioUnitStatus: audioUnit.status,
+      audioUnitVersion: audioUnit.installedVersion ?? null,
+      audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitUpdated: audioUnit.status === "updated_bundled",
+      audioUnitMessage: audioUnit.message ?? null,
+    };
+    const installedMessages = [];
+    if (vst3.status === "updated") {
+      installedMessages.push("VST3 aktualisiert – Studio One neu starten.");
+    } else if (vst3.bundledUpdated === true) {
+      installedMessages.push("VST3 aus der Companion-App aktualisiert – Studio One neu starten.");
+    } else if (vst3.bundledInstalled === true) {
+      installedMessages.push("VST3 installiert – Studio One neu starten.");
     }
+    if (audioUnit.status === "installed_bundled") {
+      installedMessages.push("AUv2 installiert – Logic Pro neu starten.");
+    } else if (audioUnit.status === "updated_bundled") {
+      installedMessages.push("AUv2 aktualisiert – Logic Pro neu starten.");
+    }
+    if (installedMessages.length) currentState.notice = installedMessages.join(" ");
   } catch (error) {
     currentState.updates = {
       status: "error",
       message: error instanceof Error ? error.message : "Plugin-Update-Prüfung fehlgeschlagen.",
+      audioUnitStatus: audioUnit.status,
+      audioUnitVersion: audioUnit.installedVersion ?? null,
+      audioUnitInstalled: audioUnit.status === "installed_bundled",
+      audioUnitUpdated: audioUnit.status === "updated_bundled",
+      audioUnitMessage: audioUnit.message ?? null,
+      bundledUpdated: false,
     };
+    if (audioUnit.status === "installed_bundled") {
+      currentState.notice = "AUv2 installiert – Logic Pro neu starten.";
+    }
   }
   publish();
   return structuredClone(currentState.updates);
 }
 
-async function refreshConnectionState() {
-  currentState.session = await chatgpt.getSession();
-  currentState.profiles = await chatgpt.listProfiles().catch(() => []);
-  await refreshModels().catch((error) => { currentState.notice = safeError(error); });
-  publish();
-  return structuredClone(currentState);
-}
 
 function safeEqualHex(expected, supplied) {
   if (typeof expected !== "string" || typeof supplied !== "string" || !/^[a-f0-9]{64}$/i.test(supplied)) return false;
@@ -176,23 +228,32 @@ async function handleSocketRequest(request, token) {
   if (typeof request.id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(request.id)) throw new Error("Ungültige Anfrage-ID.");
   if (request.type === "status") {
     return {
-      session: {
-        status: currentState.session.status,
-        sharing: currentState.session.sharing,
+      localAI: {
+        status: currentState.localAI.status,
+        baseUrl: currentState.localAI.baseUrl,
+        selectedModel: currentState.selectedModel,
       },
       service: currentState.localService,
+      reviewBusy: reviewBusy || pluginReviewStarting,
+      lastReview: currentState.lastReview ? {
+        status: currentState.lastReview.status,
+        completion: currentState.lastReview.completion,
+      } : null,
     };
   }
   if (request.type === "review") {
     if (!request.evidence_package || typeof request.evidence_package !== "object") throw new Error("DSP-Belegpaket fehlt.");
-    return runReview(request.evidence_package);
+    return startPluginReview(request.evidence_package);
   }
   throw new Error("Nicht unterstützter lokaler Befehl.");
 }
 
-function startLocalSocket() {
+async function startLocalSocket() {
   const token = randomBytes(32).toString("hex");
-  socketPath = join(userData, "bridge-" + randomBytes(12).toString("hex") + ".sock");
+  // Keep the AF_UNIX address short enough for macOS sockaddr_un.sun_path.
+  socketDirectory = join("/tmp", "272mr-" + randomBytes(8).toString("hex"));
+  await mkdir(socketDirectory, { mode: 0o700 });
+  socketPath = join(socketDirectory, "bridge.sock");
   descriptorPath = join(userData, "bridge.json");
   socketServer = createServer((socket) => {
     socket.setTimeout(60_000);
@@ -226,31 +287,43 @@ function startLocalSocket() {
     });
     socket.on("error", () => {});
   });
-  socketServer.listen(socketPath, async () => {
-    try {
-      await chmod(socketPath, 0o600);
-      const descriptor = { version: 1, socket_path: socketPath, token };
-      await writeFile(descriptorPath, JSON.stringify(descriptor), { mode: 0o600 });
-      await chmod(descriptorPath, 0o600);
-      currentState.localService = { status: "ready", transport: "unix-domain-socket" };
-    } catch {
+  await new Promise((resolveListen, rejectListen) => {
+    const onInitialError = (error) => {
       currentState.localService = { status: "error" };
-      socketServer.close();
-    }
-    publish();
-  });
-  socketServer.on("error", () => {
-    currentState.localService = { status: "error" };
-    publish();
+      publish();
+      rejectListen(error);
+    };
+    socketServer.once("error", onInitialError);
+    socketServer.listen(socketPath, async () => {
+      try {
+        await chmod(socketPath, 0o600);
+        const descriptor = { version: 1, socket_path: socketPath, token };
+        await writeFile(descriptorPath, JSON.stringify(descriptor), { mode: 0o600 });
+        await chmod(descriptorPath, 0o600);
+        socketServer.removeListener("error", onInitialError);
+        socketServer.on("error", () => {
+          currentState.localService = { status: "error" };
+          publish();
+        });
+        currentState.localService = { status: "ready", transport: "unix-domain-socket" };
+        publish();
+        resolveListen();
+      } catch (error) {
+        currentState.localService = { status: "error" };
+        publish();
+        socketServer.close();
+        rejectListen(error);
+      }
+    });
   });
 }
 
 async function askModelForReview(request, signal) {
-  if (!currentState.session.sharing || currentState.session.status !== "connected") {
-    throw new Error("ChatGPT-Plan-Nutzung ist nicht freigegeben. Es gibt keinen API-Abrechnungs-Fallback.");
+  if (currentState.localAI.status !== "connected") {
+    throw new Error("LM Studio ist nicht verbunden. Starte den lokalen Server in LM Studio und prüfe die Adresse.");
   }
   if (!currentState.selectedModel || !currentState.models.some((model) => model.slug === currentState.selectedModel)) {
-    throw new Error("Es ist kein für dieses Konto freigegebenes Modell ausgewählt.");
+    throw new Error("Bitte lade zuerst ein Modell in LM Studio und wähle es in der Companion-App aus.");
   }
   const phase = request?.phase;
   const schemas = {
@@ -268,50 +341,40 @@ async function askModelForReview(request, signal) {
     "The following JSON Schema is mandatory. Do not add properties or omit required fields:",
     schemaText,
   ].join("\n\n");
-  const input = JSON.stringify({
-    phase,
-    role: request.role,
-    payload: request.payload,
-  });
-  const result = await chatgpt.streamResponse({
+  const input = JSON.stringify({ phase, role: request.role, payload: request.payload });
+  return requestLocalChatCompletion({
+    baseUrl: currentState.localAI.baseUrl,
     model: currentState.selectedModel,
     instructions,
     input,
     signal,
+    maxTokens: phase === "specialist" ? 2048 : 4096,
   });
-  let parsed;
-  try {
-    parsed = JSON.parse(result.text);
-  } catch {
-    throw new Error("Die KI-Antwort war kein gültiges JSON und wurde verworfen.");
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Die KI-Antwort war kein JSON-Objekt und wurde verworfen.");
-  }
-  return parsed;
 }
 
 async function runReview(evidencePackage) {
   if (reviewBusy) throw new Error("Eine Analyse läuft bereits.");
-  const session = await chatgpt.getSession();
-  currentState.session = session;
-  if (session.status !== "connected" || !session.sharing) {
-    publish();
-    throw new Error("Bitte melde dich mit ChatGPT an und erteile ausdrücklich die Berechtigung zur Plan-Nutzung.");
+  await refreshLocalAI({ strict: true });
+  if (!currentState.selectedModel) {
+    throw new Error("Bitte wähle zuerst ein geladenes lokales Modell aus.");
   }
-  await refreshModels();
-  if (!currentState.selectedModel) throw new Error("Für dein Konto ist derzeit kein Modell verfügbar.");
   reviewBusy = true;
   currentState.reviewBusy = true;
   currentState.notice = "";
   publish();
 
-  const python = process.env.AIA_PYTHON || "python3";
+  const reviewRuntimeName = process.platform === "win32" ? "aia_review_bridge.exe" : "aia_review_bridge";
+  const reviewRuntime = app.isPackaged
+    ? join(process.resourcesPath, "review", "aia_review_bridge", reviewRuntimeName)
+    : join(ROOT, "build", "companion-audio", "review", "aia_review_bridge", reviewRuntimeName);
   const bridgeScript = join(ROOT, "tools", "review_bridge.py");
-  const child = spawn(python, [bridgeScript], {
+  const reviewCommand = app.isPackaged ? reviewRuntime : (process.env.AIA_PYTHON || "python3");
+  const reviewArguments = app.isPackaged ? [] : [bridgeScript];
+  const child = spawn(reviewCommand, reviewArguments, {
     cwd: ROOT,
     env: {
       ...process.env,
+      AIA_RESOURCE_ROOT: ROOT,
       PYTHONPATH: join(ROOT, "tools"),
       PYTHONUNBUFFERED: "1",
       PYTHONDONTWRITEBYTECODE: "1",
@@ -352,6 +415,8 @@ async function runReview(evidencePackage) {
     }
     if (message.type === "provider_request" && typeof message.id === "string") {
       void answerProvider(message);
+    } else if (message.type === "review_progress") {
+      applyReviewProgress(message.progress);
     } else if (message.type === "review_complete") {
       finished = true;
       resolveResult(message.result);
@@ -361,7 +426,11 @@ async function runReview(evidencePackage) {
     }
   });
   child.once("error", () => {
-    if (!finished) rejectResult(new Error("Python 3 konnte nicht gestartet werden. Installiere Python 3.11 oder neuer."));
+    if (!finished) rejectResult(new Error(
+      app.isPackaged
+        ? "Die gebündelte 101-Rollen-Laufzeit konnte nicht gestartet werden."
+        : "Python 3 konnte nicht gestartet werden. Installiere Python 3.11 oder neuer."
+    ));
   });
   child.once("close", (code) => {
     if (!finished) rejectResult(new Error(code === 0 ? "Die Review-Brücke wurde vorzeitig beendet." : "Die Review-Brücke ist fehlgeschlagen."));
@@ -372,7 +441,7 @@ async function runReview(evidencePackage) {
       type: "start_review",
       evidence_package: evidencePackage,
       knowledge_db_path: knowledgePath,
-      max_concurrency: 3,
+      max_concurrency: 1,
     }) + "\n");
     const result = await resultPromise;
     return result;
@@ -383,11 +452,217 @@ async function runReview(evidencePackage) {
     activeReview = undefined;
     reviewBusy = false;
     currentState.reviewBusy = false;
-    await refreshConnectionState().catch(() => {});
+    await refreshLocalAI().catch(() => {});
     publish();
   }
 }
 
+
+async function summarizeReviewResult(result) {
+  const specialistReviews = Object.values(result.specialist_reviews ?? {});
+  const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
+  const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
+  const roleCatalog = new Map();
+  roleCatalog.set(teamManifest.chief.role_id, {
+    title: teamManifest.chief.title,
+    roleType: teamManifest.chief.role_type,
+    department: "Chief",
+  });
+  for (const department of teamManifest.departments) {
+    roleCatalog.set(department.lead.role_id, {
+      title: department.lead.title,
+      roleType: department.lead.role_type,
+      department: department.name,
+    });
+    for (const specialist of department.specialists) {
+      roleCatalog.set(specialist.role_id, {
+        title: specialist.title,
+        roleType: specialist.role_type,
+        department: department.name,
+      });
+    }
+  }
+  const reviewRoles = (result.role_states ?? []).map((roleState) => {
+    const role = roleCatalog.get(roleState.role_id) ?? {};
+    return {
+      roleId: roleState.role_id,
+      title: role.title ?? roleState.role_id,
+      roleType: role.roleType ?? "unknown",
+      department: role.department ?? "Nicht zugeordnet",
+      status: roleState.status,
+      phase: roleState.phase,
+      missingInputs: roleState.missing_inputs ?? [],
+      reason: roleState.reason ?? "",
+    };
+  });
+  return {
+    analysisId: result.analysis_id,
+    status: result.status,
+    totalReviewContexts: result.total_review_contexts,
+    completion: result.completion,
+    readiness: result.chief_result?.readiness ?? "insufficient_data",
+    chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
+    findingCount,
+    reviewRoles,
+    departments: Object.values(result.departments ?? {}).map((item) => ({
+      roleId: item.role_id,
+      executionStatus: item.execution_status,
+      reviewStatus: item.result?.status ?? "not_returned",
+    })),
+    knowledgeRetrieval: {
+      status: result.knowledge_retrieval?.status ?? "not_configured",
+      publicResearch: {
+        status: result.knowledge_retrieval?.public_research?.status ?? "not_available",
+        generatedAtUtc: result.knowledge_retrieval?.public_research?.generated_at_utc ?? null,
+        modelName: result.knowledge_retrieval?.public_research?.model_name ?? null,
+        sourceCount: result.knowledge_retrieval?.public_research?.source_count ?? 0,
+        approvedNoteCount: result.knowledge_retrieval?.public_research?.approved_note_count ?? 0,
+      },
+    },
+  };
+}
+
+async function createPendingReviewSummary(evidencePackage) {
+  const teamManifest = JSON.parse(await readFile(join(ROOT, "config", "review-team.json"), "utf8"));
+  const roles = [];
+  roles.push({
+    roleId: teamManifest.chief.role_id,
+    title: teamManifest.chief.title,
+    roleType: teamManifest.chief.role_type,
+    department: "Chief",
+    status: "pending",
+    phase: "chief",
+  });
+  for (const department of teamManifest.departments) {
+    roles.push({
+      roleId: department.lead.role_id,
+      title: department.lead.title,
+      roleType: department.lead.role_type,
+      department: department.name,
+      status: "pending",
+      phase: "department_lead",
+    });
+    for (const specialist of department.specialists) {
+      roles.push({
+        roleId: specialist.role_id,
+        title: specialist.title,
+        roleType: specialist.role_type,
+        department: department.name,
+        status: "pending",
+        phase: "specialist",
+      });
+    }
+  }
+  return {
+    analysisId: evidencePackage.analysis_id,
+    status: "running",
+    totalReviewContexts: 101,
+    completion: {
+      completed: 0,
+      insufficient_input: 0,
+      failed: 0,
+      timed_out: 0,
+      skipped: 0,
+      total: 101,
+    },
+    readiness: "insufficient_data",
+    chiefSummary: "Die 101-Rollen-Prüfung läuft. Ergebnisse werden einzeln übernommen.",
+    findingCount: 0,
+    reviewRoles: roles,
+    departments: [],
+  };
+}
+
+function applyReviewProgress(progress) {
+  if (!progress || typeof progress.role_id !== "string" ||
+      !currentState.lastReview || !Array.isArray(currentState.lastReview.reviewRoles)) return;
+  const role = currentState.lastReview.reviewRoles.find((item) => item.roleId === progress.role_id);
+  if (!role) return;
+  const allowedStatuses = new Set(["completed", "insufficient_input", "failed", "timed_out", "skipped"]);
+  if (!allowedStatuses.has(progress.status)) return;
+  role.status = progress.status;
+  role.phase = typeof progress.phase === "string" ? progress.phase : role.phase;
+  role.missingInputs = Array.isArray(progress.missing_inputs) ? progress.missing_inputs : [];
+  role.reason = typeof progress.reason === "string" ? progress.reason : "";
+  const counts = {
+    completed: 0,
+    insufficient_input: 0,
+    failed: 0,
+    timed_out: 0,
+    skipped: 0,
+    total: currentState.lastReview.totalReviewContexts ?? 101,
+  };
+  for (const item of currentState.lastReview.reviewRoles) {
+    if (Object.hasOwn(counts, item.status)) counts[item.status] += 1;
+  }
+  currentState.lastReview.completion = counts;
+  currentState.lastReview.status = "running";
+  publish();
+}
+
+async function startPluginReview(evidencePackage) {
+  if (pluginReviewStarting || reviewBusy || audioImportBusy || currentState.accountBusy) {
+    throw new Error("Es läuft bereits ein Vorgang im Companion.");
+  }
+  const liveCapture = summarizePluginCapture(evidencePackage);
+  // Waveform min/max is a local display aid, not model-review evidence.
+  const reviewEvidencePackage = { ...evidencePackage };
+  delete reviewEvidencePackage.waveform_envelope;
+  pluginReviewStarting = true;
+  currentState.reviewBusy = true;
+  currentState.livePluginCapture = liveCapture;
+  currentState.importedAudio = null;
+  lastAudioReport = undefined;
+  currentState.notice = "VST3 hat eine 101-Rollen-Review angefordert.";
+  try {
+    currentState.lastReview = await createPendingReviewSummary(reviewEvidencePackage);
+  } catch (error) {
+    pluginReviewStarting = false;
+    currentState.reviewBusy = false;
+    throw error;
+  }
+  publish();
+  void runReview(reviewEvidencePackage)
+    .then(async (result) => {
+      currentState.lastReview = await summarizeReviewResult(result);
+      currentState.notice = result.status === "completed"
+        ? "Die 101-Rollen-Review wurde vollständig abgeschlossen."
+        : "Die Review ist unvollständig. Fehlende Eingaben und offene Rollen sind im Review-Team sichtbar.";
+    })
+    .catch((error) => {
+      currentState.notice = safeError(error);
+      const previousRoles = currentState.lastReview?.reviewRoles ?? [];
+      currentState.lastReview = {
+        ...(currentState.lastReview ?? {}),
+        status: "unavailable",
+        totalReviewContexts: 101,
+        completion: {
+          completed: previousRoles.filter((role) => role.status === "completed").length,
+          insufficient_input: previousRoles.filter((role) => role.status === "insufficient_input").length,
+          failed: previousRoles.filter((role) => role.status === "failed").length,
+          timed_out: previousRoles.filter((role) => role.status === "timed_out").length,
+          skipped: previousRoles.filter((role) => role.status === "skipped" || role.status === "pending").length,
+          total: 101,
+        },
+        reviewRoles: previousRoles.map((role) => role.status === "pending"
+          ? { ...role, status: "skipped", reason: "Die Review wurde vor Ausführung dieser Rolle abgebrochen." }
+          : role),
+        readiness: "insufficient_data",
+        chiefSummary: "Die Review konnte nicht vollständig ausgeführt werden. Offene Rollen wurden als übersprungen markiert.",
+        departments: currentState.lastReview?.departments ?? [],
+      };
+    })
+    .finally(() => {
+      pluginReviewStarting = false;
+      currentState.reviewBusy = false;
+      publish();
+    });
+  return {
+    accepted: true,
+    analysis_id: evidencePackage.analysis_id,
+    total_review_contexts: 101,
+  };
+}
 
 function validateAudioReport(report) {
   if (!report || typeof report !== "object" || Array.isArray(report) ||
@@ -401,6 +676,7 @@ function validateAudioReport(report) {
       !Number.isSafeInteger(source.frame_count) || source.frame_count < 1 ||
       !Number.isFinite(source.duration_seconds) || source.duration_seconds <= 0 ||
       !Number.isSafeInteger(source.bits_per_sample)) throw new Error("Ungültige Audio-Metadaten.");
+  validateWavMetadata(source);
   if (!Array.isArray(report.channels) || report.channels.length !== source.channel_count ||
       !Array.isArray(report.limitations) || !report.limitations.every((item) => typeof item === "string")) {
     throw new Error("Kanal-Messwerte fehlen.");
@@ -416,6 +692,40 @@ function validateAudioReport(report) {
         !Number.isFinite(channel.sample_peak_dbfs) || !Number.isFinite(channel.rms_linear) ||
         channel.rms_linear < 0 || !Number.isFinite(channel.rms_dbfs)) {
       throw new Error("Ein Kanal enthält ungültige Messwerte.");
+    }
+    validateTruePeakResult(channel, source);
+  }
+
+  if (report.loudness !== undefined) validateLoudnessResult(report.loudness, source);
+
+  if (report.waveform !== undefined) {
+    const waveform = report.waveform;
+    if (!waveform || typeof waveform !== "object" || Array.isArray(waveform) ||
+        waveform.method !== "min_max_envelope" ||
+        waveform.source !== "full_file" ||
+        waveform.continuous_time !== true ||
+        !Number.isSafeInteger(waveform.points_per_channel) ||
+        waveform.points_per_channel < 1 || waveform.points_per_channel > 512 ||
+        !Array.isArray(waveform.channels) ||
+        waveform.channels.length !== source.channel_count) {
+      throw new Error("Ungültige WAV-Waveform-Metadaten.");
+    }
+    for (let index = 0; index < waveform.channels.length; index += 1) {
+      const channel = waveform.channels[index];
+      if (!channel || channel.channel !== index + 1 ||
+          !Array.isArray(channel.points) ||
+          channel.points.length !== waveform.points_per_channel) {
+        throw new Error("Ungültige WAV-Waveform-Kanalzuordnung.");
+      }
+      for (const point of channel.points) {
+        if (!point || typeof point !== "object" || Array.isArray(point) ||
+            typeof point.valid !== "boolean" ||
+            (point.valid &&
+              (!Number.isFinite(point.min) || !Number.isFinite(point.max) || point.min > point.max)) ||
+            (!point.valid && (point.min !== null || point.max !== null))) {
+          throw new Error("Ungültiger WAV-Waveform-Punkt.");
+        }
+      }
     }
   }
 
@@ -437,6 +747,58 @@ function validateAudioReport(report) {
     }
   } else if (report.stereo_metrics !== null) {
     throw new Error("Unerwartete Stereo-Messwerte für Mono- oder Mehrkanal-Audio.");
+  }
+
+  if (report.spectrum !== undefined) {
+    const spectrum = report.spectrum;
+    if (!spectrum || typeof spectrum !== "object" || Array.isArray(spectrum) ||
+        !["available", "unavailable"].includes(spectrum.status) ||
+        spectrum.method !== "third_octave_mean_power" ||
+        !Number.isSafeInteger(spectrum.frame_size) || spectrum.frame_size < 0 ||
+        !Number.isSafeInteger(spectrum.windows_analyzed_per_channel) ||
+        spectrum.windows_analyzed_per_channel < 0 || spectrum.windows_analyzed_per_channel > 8 ||
+        spectrum.channel_aggregation !== "mean_power_across_channels" ||
+        typeof spectrum.contains_non_finite_samples !== "boolean" ||
+        !(spectrum.error === null || (typeof spectrum.error === "string" && spectrum.error.length <= 80)) ||
+        !Array.isArray(spectrum.bands) || spectrum.bands.length > 30) {
+      throw new Error("Ungültige Spektral-Metadaten.");
+    }
+    const seenCenters = new Set();
+    let validBandCount = 0;
+    for (const band of spectrum.bands) {
+      if (!band || typeof band !== "object" || Array.isArray(band) ||
+          !Number.isFinite(band.center_hz) || band.center_hz <= 0 ||
+          !Number.isFinite(band.low_hz) || band.low_hz < 0 ||
+          !Number.isFinite(band.high_hz) || band.high_hz <= band.low_hz ||
+          band.center_hz < band.low_hz || band.center_hz > band.high_hz ||
+          seenCenters.has(band.center_hz) ||
+          typeof band.valid !== "boolean" ||
+          !Number.isSafeInteger(band.valid_channel_count) || band.valid_channel_count < 0 ||
+          band.valid_channel_count > source.channel_count ||
+          !Number.isSafeInteger(band.valid_window_count) || band.valid_window_count < 0 ||
+          band.valid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel ||
+          !Number.isSafeInteger(band.invalid_window_count) || band.invalid_window_count < 0 ||
+          band.invalid_window_count > source.channel_count * spectrum.windows_analyzed_per_channel) {
+        throw new Error("Ungültiges Frequenzband im Spektrum.");
+      }
+      seenCenters.add(band.center_hz);
+      if (band.valid) {
+        if (!Number.isFinite(band.rms_linear) || band.rms_linear < 0 ||
+            !Number.isFinite(band.rms_dbfs) || band.reason !== null ||
+            band.valid_channel_count < 1 || band.valid_window_count < 1) {
+          throw new Error("Ein gültiges Spektralband enthält keine gültige Messung.");
+        }
+        validBandCount += 1;
+      } else if (band.rms_linear !== null || band.rms_dbfs !== null ||
+                 typeof band.reason !== "string" || band.reason.length > 80) {
+        throw new Error("Ein ungültiges Spektralband darf keinen Messwert enthalten.");
+      }
+    }
+    if ((spectrum.status === "available") !== (validBandCount > 0) ||
+        (spectrum.status === "unavailable" && spectrum.error === null && spectrum.bands.length === 0 &&
+          spectrum.frame_size !== 0)) {
+      throw new Error("Spektralstatus stimmt nicht mit den Bandmessungen überein.");
+    }
   }
 
   return report;
@@ -529,6 +891,7 @@ function installIpc() {
         channelCount: report.source.channel_count,
         durationSeconds: report.source.duration_seconds,
       };
+      currentState.livePluginCapture = null;
       currentState.lastReview = null;
       publish();
       return report;
@@ -540,83 +903,27 @@ function installIpc() {
     if (!lastAudioReport || !currentState.importedAudio) {
       throw new Error("Bitte zuerst eine WAV-Datei lokal analysieren.");
     }
-    if (currentState.accountBusy || audioImportBusy) {
+    if (currentState.accountBusy || audioImportBusy || pluginReviewStarting) {
       throw new Error("Bitte warte, bis der laufende Vorgang abgeschlossen ist.");
     }
     const evidencePackage = buildEvidencePackage(lastAudioReport, role);
     const result = await runReview(evidencePackage);
-    const specialistReviews = Object.values(result.specialist_reviews ?? {});
-    const findingCount = specialistReviews.reduce((sum, item) => sum + (item.result?.findings?.length ?? 0), 0);
-    const summary = {
-      analysisId: result.analysis_id,
-      status: result.status,
-      totalReviewContexts: result.total_review_contexts,
-      completion: result.completion,
-      readiness: result.chief_result?.readiness ?? "insufficient_data",
-      chiefSummary: result.chief_result?.summary ?? "Der Chief konnte wegen fehlender oder nicht verfügbarer Fachbereichsresultate keine abschließende Bewertung abgeben.",
-      findingCount,
-      departments: Object.values(result.departments ?? {}).map((item) => ({
-        roleId: item.role_id,
-        executionStatus: item.execution_status,
-        reviewStatus: item.result?.status ?? "not_returned",
-      })),
-    };
+    const summary = await summarizeReviewResult(result);
     currentState.lastReview = summary;
     publish();
     return summary;
   });
-  const performSignIn = async (reconsent) => {
-    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
-    currentState.accountBusy = true;
-    publish();
-    try {
-      await chatgpt.signIn(reconsent ? { reconsent: true } : {});
-      await refreshConnectionState();
-      if (currentState.session.sharing) currentState.notice = "ChatGPT-Plan-Nutzung ist freigegeben. Die Verfügbarkeit bleibt von deinen OpenAI-Kontingenten abhängig.";
-      else currentState.notice = reconsent
-        ? "Die Plan-Nutzung wurde von OpenAI für dieses Konto nicht freigegeben. Es erfolgt keine API-Abrechnung."
-        : "Anmeldung erfolgt. Die Nutzung des ChatGPT-Plans ist eine separate Berechtigung.";
-      return structuredClone(currentState);
-    } catch (error) {
-      currentState.notice = safeError(error);
-      throw new Error(currentState.notice);
-    } finally {
-      currentState.accountBusy = false;
-      publish();
-    }
-  };
-  handle("sign-in", () => performSignIn(false));
-  handle("enable-plan-usage", () => performSignIn(true));
-  handle("disconnect", async () => {
-    if (currentState.accountBusy || reviewBusy) throw new Error("Bitte zuerst den laufenden Vorgang beenden.");
-    currentState.accountBusy = true;
-    publish();
-    try {
-      await chatgpt.disconnect();
-      currentState.notice = "Lokale ChatGPT-Verbindung getrennt.";
-      await refreshConnectionState();
-    } finally {
-      currentState.accountBusy = false;
-      publish();
-    }
-    return structuredClone(currentState);
-  });
-  handle("refresh-models", async () => {
-    await refreshModels();
-    publish();
-    return structuredClone(currentState);
+  handle("refresh-local-ai", async (baseUrl) => {
+    return refreshLocalAI({ baseUrl: baseUrl ?? currentState.localAI.baseUrl, strict: true });
   });
   handle("select-model", async (slug) => {
     if (typeof slug !== "string" || !currentState.models.some((model) => model.slug === slug)) {
-      throw new Error("Bitte wähle ein Modell aus der aktuellen Kontoliste.");
+      throw new Error("Bitte wähle ein Modell aus der aktuellen LM-Studio-Modellliste.");
     }
     currentState.selectedModel = slug;
     await savePreferences();
     publish();
     return slug;
-  });
-  handle("open-usage", async () => {
-    await shell.openExternal(CHATGPT_USAGE_URL);
   });
 }
 
@@ -651,6 +958,7 @@ async function cleanup() {
   if (socketServer) socketServer.close();
   if (socketPath) await unlink(socketPath).catch(() => {});
   if (descriptorPath) await unlink(descriptorPath).catch(() => {});
+  if (socketDirectory) await rmdir(socketDirectory).catch(() => {});
 }
 
 app.on("before-quit", () => { void cleanup(); });
@@ -661,31 +969,14 @@ await app.whenReady();
 requireMacOS();
 await mkdir(userData, { recursive: true, mode: 0o700 });
 await chmod(userData, 0o700);
-chatgpt = createChatGPT({
-  appName: APP_NAME,
-  appId: APP_ID,
-  redirectPort: 0,
-  sendHostId: true,
-  storageDir: join(userData, "chatgpt-auth"),
-  credentialEncryption: createCredentialEncryption(),
-  openBrowser: async (url) => {
-    const target = new URL(url);
-    if (target.origin !== "https://auth.openai.com") throw new Error("Unerwartetes Anmeldeziel.");
-    await shell.openExternal(target.href);
-  },
-});
-chatgpt.subscribe((session) => {
-  currentState.session = session;
-  publish();
-});
 await readPreferences();
-await refreshConnectionState().catch((error) => { currentState.notice = safeError(error); });
-startLocalSocket();
+await refreshLocalAI().catch((error) => { currentState.notice = safeError(error); });
+await startLocalSocket();
 installIpc();
 await createWindow();
 
 // Check GitHub releases at startup and every six hours. On macOS, closing the
-// window does not quit the companion, so it can finish checks while Logic runs.
+// window does not quit the companion, so it can finish checks while Studio One runs.
 void checkPluginUpdates();
 const pluginUpdateTimer = setInterval(() => { void checkPluginUpdates(); }, 6 * 60 * 60 * 1000);
 pluginUpdateTimer.unref?.();

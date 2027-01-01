@@ -1,0 +1,286 @@
+name: VST3 Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Studio One VST3, Logic Pro AUv2 and Companion (${{ matrix.asset_arch }})
+    # Keep release builds on the Intel pool. ARM64 plugin bundles are built
+    # Universal 2 so Steinberg's moduleinfotool can load them on this host;
+    # the packaged review runtime and Companion remain ARM64.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cmake_arch: universal2
+            runner_arch: x86_64
+            runtime_arch: arm64
+            verify_archs: "x86_64 arm64"
+            asset_arch: arm64
+            os: macos-26-intel
+            run_native_tests: true
+          - cmake_arch: x86_64
+            runner_arch: x86_64
+            runtime_arch: x86_64
+            verify_archs: x86_64
+            asset_arch: x64
+            os: macos-26-intel
+            run_native_tests: true
+    steps:
+      - name: Checkout repository sources
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Verify release build runner architecture
+        shell: bash
+        run: |
+          EXPECTED_ARCH="${{ matrix.runner_arch }}"
+          ACTUAL_ARCH="$(uname -m)"
+          if [[ "$ACTUAL_ARCH" != "$EXPECTED_ARCH" ]]; then
+            echo "Runner architecture $ACTUAL_ARCH does not match expected build host $EXPECTED_ARCH."
+            exit 1
+          fi
+
+      - name: Install signed universal2 Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="$RUNNER_TEMP/python-3.12.10-macos11-universal2.pkg"
+          curl --fail --location --retry 3 \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg \
+            --output "$PKG"
+          EXPECTED_MD5="8f4989592c9412e51fcad70273442c22"
+          ACTUAL_MD5="$(md5 -q "$PKG")"
+          test "$ACTUAL_MD5" = "$EXPECTED_MD5"
+          pkgutil --check-signature "$PKG"
+          sudo installer -pkg "$PKG" -target /
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12"
+          test -x "$PYTHON"
+          lipo "$PYTHON" -verify_arch x86_64 arm64
+          echo "AIA_PYTHON=$PYTHON" >> "$GITHUB_ENV"
+
+      - name: Resolve release version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must use vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          echo "AIA_PLUGIN_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm install --no-audit --no-fund
+
+      - name: Set companion version
+        working-directory: companion
+        run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Configure release plugin architecture
+        shell: bash
+        run: |
+          TARGET_ARCHS="${{ matrix.cmake_arch }}"
+          if [[ "$TARGET_ARCHS" == "universal2" ]]; then
+            # The Intel slice lets moduleinfotool inspect the VST3 in-process;
+            # the shipped ARM64 package remains native on Apple Silicon.
+            TARGET_ARCHS="x86_64;arm64"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" "-DCMAKE_OSX_ARCHITECTURES=$TARGET_ARCHS"
+
+      - name: Build analyzer and VST3 plugin
+        run: cmake --build build --parallel 2
+
+      - name: Build standalone 101-role review runtime
+        shell: bash
+        run: |
+          "$AIA_PYTHON" -m venv build/review-venv
+          build/review-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7"
+          build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work --target-architecture ${{ matrix.runtime_arch }} tools/review_bridge.py
+
+      - name: Install JSON Schema validator for tests
+        run: build/review-venv/bin/python -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
+
+      - name: Smoke-test bundled review runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
+          test -x "$REVIEW_RUNTIME"
+          if [[ "${{ matrix.runtime_arch }}" == "arm64" && "$(uname -m)" == "x86_64" ]]; then
+            # The frozen ARM64 runtime cannot execute on this Intel build host.
+            # Exercise the identical bridge source on Intel and verify the
+            # frozen executable architecture in the verification step below.
+            lipo "$REVIEW_RUNTIME" -verify_arch arm64
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | build/review-venv/bin/python tools/review_bridge.py)"
+            REVIEW_EXIT=$?
+            set -e
+          else
+            set +e
+            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
+            REVIEW_EXIT=$?
+            set -e
+          fi
+          test "$REVIEW_EXIT" -eq 2
+          printf '%s\n' "$REVIEW_OUTPUT" | build/review-venv/bin/python -c "import json,sys; item=json.load(sys.stdin); assert item['type'] == 'review_error'"
+
+      - name: Test Python review system
+        env:
+          PYTHONPATH: tools
+        run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
+
+      - name: Test C++ and WAV CLI
+        if: matrix.run_native_tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Check JavaScript and updater
+        run: |
+          node --check companion/main.mjs
+          node --check companion/preload.cjs
+          node --check companion/renderer/renderer.js
+          node --check companion/updater.mjs
+          node --test tests/updater.test.mjs
+
+      - name: Validate VST3 and review-runtime architecture
+        shell: bash
+        run: |
+          PLUGIN_BUNDLE="$(find build -type d -name '272MusicRecordsAudioIntelligence.vst3' -print -quit)"
+          if [[ -z "$PLUGIN_BUNDLE" ]]; then
+            echo "VST3 bundle missing."
+            exit 1
+          fi
+          plutil -lint "$PLUGIN_BUNDLE/Contents/Info.plist"
+          python3 - "$PLUGIN_BUNDLE/Contents/Info.plist" <<'PY'
+          from pathlib import Path
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          assert info.get("CFBundleIdentifier") == "com.272musicrecords.audio-intelligence.vst3"
+          assert info.get("CFBundleExecutable") == "272MusicRecordsAudioIntelligence"
+          assert info.get("CFBundleName") == "272MusicRecords Audio Intelligence"
+          assert info.get("CFBundlePackageType") == "BNDL"
+          version = info.get("CFBundleShortVersionString")
+          assert isinstance(version, str) and re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version)
+          assert info.get("CFBundleVersion") == version
+          module_info = Path(sys.argv[1]).parent / "Resources" / "moduleinfo.json"
+          assert module_info.is_file() and module_info.stat().st_size > 0
+          print(f"Verified VST3 bundle metadata and moduleinfo: {version}")
+          PY
+          codesign --force --deep --sign - "$PLUGIN_BUNDLE"
+          codesign --verify --deep --strict "$PLUGIN_BUNDLE"
+          PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
+          test -n "$PLUGIN_BINARY"
+          lipo "$PLUGIN_BINARY" -verify_arch ${{ matrix.verify_archs }}
+          AU_BUNDLE="build/272MusicRecordsAudioIntelligence.component"
+          test -d "$AU_BUNDLE"
+          plutil -lint "$AU_BUNDLE/Contents/Info.plist"
+          python3 - "$AU_BUNDLE/Contents/Info.plist" <<'PY'
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          assert info.get("CFBundleIdentifier") == "com.272musicrecords.audio-intelligence.au"
+          assert info.get("CFBundleExecutable") == "AIAudioUnit"
+          version = info.get("CFBundleShortVersionString")
+          assert isinstance(version, str) and re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version)
+          assert info.get("CFBundleVersion") == version
+          print(f"Verified AUv2 bundle metadata: {version}")
+          PY
+          codesign --verify --deep --strict "$AU_BUNDLE"
+          AU_BINARY="$AU_BUNDLE/Contents/MacOS/AIAudioUnit"
+          test -s "$AU_BINARY"
+          lipo "$AU_BINARY" -verify_arch ${{ matrix.verify_archs }}
+          echo "AU_BUNDLE=$AU_BUNDLE" >> "$GITHUB_ENV"
+          REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
+          test -x "$REVIEW_RUNTIME"
+          lipo "$REVIEW_RUNTIME" -verify_arch ${{ matrix.runtime_arch }}
+          lipo build/aia_audio_analyze -verify_arch ${{ matrix.verify_archs }}
+          echo "PLUGIN_BUNDLE=$PLUGIN_BUNDLE" >> "$GITHUB_ENV"
+
+      - name: Stage Companion audio resources
+        run: node companion/scripts/stage-audio-assets.mjs
+
+      - name: Package VST3 archive
+        run: |
+          mkdir -p dist
+          ditto -c -k --norsrc --keepParent "$PLUGIN_BUNDLE" "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip"
+
+      - name: Package Logic Pro AUv2 archive
+        run: |
+          ditto -c -k --norsrc --keepParent "$AU_BUNDLE" "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip"
+
+      - name: Verify installable plugin ZIP archives
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import {
+            inspectZipArchive,
+            validateArchiveEntryNames,
+          } from "./companion/updater.mjs";
+
+          for (const path of [
+            "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip",
+          ]) {
+            const names = inspectZipArchive(await readFile(path));
+            validateArchiveEntryNames(names);
+            console.log("Verified installable VST3 ZIP:", path, names.length, "entries");
+          }
+          const auPath = "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip";
+          const auNames = inspectZipArchive(await readFile(auPath));
+          const prefix = "272MusicRecordsAudioIntelligence.component/";
+          if (!auNames.some((name) => name === prefix + "Contents/Info.plist") ||
+              !auNames.some((name) => /^272MusicRecordsAudioIntelligence\.component\/Contents\/MacOS\/[^/]+$/.test(name))) {
+            throw new Error("The AUv2 ZIP does not contain a complete component bundle.");
+          }
+          console.log("Verified Logic Pro AUv2 ZIP:", auPath, auNames.length, "entries");
+          JS
+      - name: Package companion installer
+        working-directory: companion
+        run: ./node_modules/.bin/electron-builder --mac dmg --${{ matrix.asset_arch }}
+
+      - name: Upload architecture packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-${{ matrix.asset_arch }}
+          path: |
+            dist/*.zip
+            app-dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download architecture VST3 and Companion packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-assets-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish VST3, AUv2 and Companion release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          shasum -a 256 *.zip *.dmg > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" *.zip *.dmg SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "272MusicRecords Audio Intelligence $GITHUB_REF_NAME" --generate-notes

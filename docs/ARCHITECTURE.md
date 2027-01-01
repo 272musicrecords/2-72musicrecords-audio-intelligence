@@ -3,11 +3,11 @@
 ## Design goals
 - Evidence-first, deterministic DSP core.
 - Host-independent analysis library.
-- AU integration for Logic Pro.
+- VST3 integration for Studio One using the official Steinberg VST3 SDK.
 - Explicit separation between measured facts, derived indicators, and expert interpretation.
 - Report output that can be audited and reproduced.
 - AI-assisted interpretation and knowledge retrieval without allowing model output to invent measurements or alter audio.
-- Private, local, noncommercial use; no public AI backend.
+- Local-first operation; no public AI backend or default cloud inference.
 
 ## Proposed layers
 
@@ -23,28 +23,28 @@ Compares beat and vocal inputs when both are available. Includes time-aligned sp
 ### 4. Finding engine
 Converts validated metrics into candidate findings. Rules must be testable and calibrated against reference material. Findings include evidence, confidence, severity, limits and recommended validation.
 
-### 5. Local ChatGPT companion and knowledge layer
-A local companion process uses OpenAI Sign in with ChatGPT for the user's private, noncommercial local installation. It requests optional ChatGPT-plan usage only after explicit user consent and only when OpenAI grants the required scopes.
+### 5. Local model Companion and knowledge layer
+The Companion connects to an OpenAI-compatible local LM Studio server bound to loopback (127.0.0.1). The user downloads and loads a model in LM Studio; inference requests remain on the same Mac. The current implementation does not use OpenAI Sign in with ChatGPT, a ChatGPT subscription or a cloud inference provider.
 
-- Use the documented OAuth/PKCE flow and a stable opaque host ID for this Mac.
-- Store credentials in macOS-protected local storage.
-- The C++ AU plugin talks to the companion through authenticated local IPC; tokens never enter the plugin UI or audio callback.
-- Do not deploy a public 272MusicRecords backend for this private-use configuration.
-- If the ChatGPT plan does not grant usage permission, show the restriction; never silently charge a separate API account.
+- Restrict the configured endpoint to loopback; reject remote hosts.
+- Show the connected local model and provider status in the Companion UI.
+- The VST3-to-Companion connection uses an owner-only descriptor in the private application-support directory and a random-token-authenticated Unix-domain socket inside a 0700 temporary directory. The VST3 reads the descriptor and performs IPC only on a dedicated worker thread. The audio callback never reads files, opens sockets or waits on the provider. Only measured numeric evidence and non-identifying technical metadata are submitted; raw audio buffers are never transmitted.
+- Do not deploy a public 272MusicRecords backend or silently switch to a cloud API.
 - The companion retrieves from a local approved knowledge library and sends only relevant snippets plus structured DSP evidence.
+- Model downloads and inference are local. Any commercial use or redistribution must be checked against the selected model's own license; do not assume every model has the same terms.
 
-The OpenAI DevKit is noncommercially licensed. This architecture is restricted to the user's stated personal, noncommercial purpose. Any future business/client/paid use requires a licensing and integration review before it occurs. See [private local ChatGPT integration](OPENAI_INTEGRATION.md).
+See [local LM Studio integration](LOCAL_AI_INTEGRATION.md).
 
 ### 6. Expert orchestration
-Planned architecture: 1 Chief Senior Audio Engineer, 10 Senior Audio Engineer department leads and 90 specialist Senior Audio Engineer instances (101 review contexts total). Each department lead audits its nine specialist outputs; the Chief consolidates ten domain reports, resolves or records cross-domain conflicts, validates evidence and issues the final report. Specialist outputs are structured proposals, not unquestionable facts. This orchestration is not yet implemented or deployed. See [90 specialist profiles](EXPERT_REVIEW_ROLES.md).
+Implemented orchestration: 1 Chief Senior Audio Engineer, 10 department leads and 90 specialist review contexts (101 total). The runtime plans specialist work from available input roles and evidence domains, validates provider responses against strict schemas, records each role's execution state, sends each department's specialist results to its lead, and sends the ten department results to the Chief. Contexts are invoked on demand through the selected authorized provider; they are not 101 separate foundation models or permanently running background processes. Missing evidence, provider failure, timeout and skipped work remain explicit in the ledger. See [90 specialist profiles](EXPERT_REVIEW_ROLES.md).
 
 ### 7. Report and UI
-Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include ChatGPT connection/permission status and a disconnect control.
+Presents overview, findings, timestamps, evidence, manual action suggestions and uncertainty. Audio remains unchanged. AI review completion, failures and source references must be visible and must not be presented as complete when any required review is missing. Include local model connection status, provider availability and whether any specialist review was incomplete.
 
 ## Suggested implementation direction
-Evaluate a modern C++ core with a thin AU adapter. A framework such as JUCE may reduce cross-platform plugin-host boilerplate, but licensing, Apple toolchain compatibility, sandboxing and host behavior must be reviewed before committing. Do not lock the implementation to a framework until a minimal AU prototype is built and validated on the user's Mac.
+Use the shared C++ DSP core with a thin VST3 adapter built against the pinned Steinberg SDK. Keep host-specific behavior outside the DSP core and validate the first VST3 build in Studio One.
 
-For the local ChatGPT companion, evaluate OpenAI's official local Sign in with ChatGPT DevKit. Keep its Node runtime out of the audio-rendering callback and isolate it from the AU process via an authenticated IPC boundary. Preserve the DevKit's noncommercial license and notices.
+The current Companion uses LM Studio on loopback. Keep its Node runtime out of the audio-rendering callback and isolate it from the VST3 process via the authenticated local IPC boundary. Check the selected model's own license before commercial deployment or redistribution.
 
 ## Data flow
 1. Receive audio and metadata.
@@ -55,4 +55,4 @@ For the local ChatGPT companion, evaluate OpenAI's official local Sign in with C
 6. Pass minimum necessary structured evidence through authenticated local IPC to the companion.
 7. The companion schedules the 90 specialist contexts in bounded batches, each of ten department leads audits its nine specialist results, and the Chief validates the ten domain reports and evidence IDs before final sign-off.
 8. Produce report with source provenance and explicit review completion state.
-9. User applies any changes manually in Logic Pro.
+9. User applies any changes manually in Studio One.

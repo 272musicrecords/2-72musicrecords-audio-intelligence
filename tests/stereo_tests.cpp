@@ -40,6 +40,37 @@ int main() {
     require(width.correlation_valid && near(width.correlation, 1.0), "scaled channels correlate +1");
     require(width.side_to_mid_valid, "side-to-mid ratio available");
 
+    // Statistics merged from separate host-sized blocks must equal a full-file pass.
+    aia::analysis::StereoSufficientStatistics merged{};
+    aia::analysis::accumulate_stereo(
+        merged, std::span<const float>(mono.data(), 2),
+        std::span<const float>(different.data(), 2));
+    aia::analysis::accumulate_stereo(
+        merged, std::span<const float>(mono.data() + 2, 2),
+        std::span<const float>(different.data() + 2, 2));
+    const auto mergedMetrics = aia::analysis::finalize_stereo(merged);
+    require(mergedMetrics.error == StereoAnalysisError::none,
+            "merged stereo statistics are finalizable");
+    require(near(mergedMetrics.left_rms_dbfs, width.left_rms_dbfs),
+            "merged left RMS matches full pass");
+    require(near(mergedMetrics.right_rms_dbfs, width.right_rms_dbfs),
+            "merged right RMS matches full pass");
+    require(near(mergedMetrics.mid_rms_dbfs, width.mid_rms_dbfs),
+            "merged mid RMS matches full pass");
+    require(near(mergedMetrics.side_rms_dbfs, width.side_rms_dbfs),
+            "merged side RMS matches full pass");
+    require(near(mergedMetrics.correlation, width.correlation),
+            "merged correlation matches full pass");
+
+    const std::vector<double> doubleLeft{1.0, -1.0, 0.5, -0.5};
+    const std::vector<double> doubleRight{1.0, -1.0, 0.5, -0.5};
+    aia::analysis::StereoSufficientStatistics doubleStats{};
+    aia::analysis::accumulate_stereo(doubleStats, doubleLeft, doubleRight);
+    const auto doubleResult = aia::analysis::finalize_stereo(doubleStats);
+    require(doubleResult.error == StereoAnalysisError::none &&
+            doubleResult.correlation_valid && near(doubleResult.correlation, 1.0),
+            "64-bit host audio statistics are supported");
+
     const auto mismatch = measure_stereo(mono, std::span<const float>(different.data(), 2));
     require(mismatch.error == StereoAnalysisError::mismatched_channel_lengths, "unequal lengths rejected");
 
