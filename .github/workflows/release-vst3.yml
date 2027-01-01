@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Studio One VST3 and Companion (${{ matrix.asset_arch }})
+    name: Build Studio One VST3, Logic Pro AUv2 and Companion (${{ matrix.asset_arch }})
     # Build both architectures on the available Intel pool; the VST3 and
     # frozen review runtime are explicitly cross-targeted for each asset.
     runs-on: macos-26-intel
@@ -69,7 +69,7 @@ jobs:
         run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
 
       - name: Configure target-architecture VST3 plugin
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=OFF -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
 
       - name: Build analyzer and VST3 plugin
         run: cmake --build build --parallel
@@ -132,6 +132,14 @@ jobs:
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
           test -n "$PLUGIN_BINARY"
           lipo "$PLUGIN_BINARY" -verify_arch ${{ matrix.cmake_arch }}
+          AU_BUNDLE="build/272MusicRecordsAudioIntelligence.component"
+          test -d "$AU_BUNDLE"
+          plutil -lint "$AU_BUNDLE/Contents/Info.plist"
+          codesign --verify --deep --strict "$AU_BUNDLE"
+          AU_BINARY="$AU_BUNDLE/Contents/MacOS/AIAudioUnit"
+          test -s "$AU_BINARY"
+          lipo "$AU_BINARY" -verify_arch ${{ matrix.cmake_arch }}
+          echo "AU_BUNDLE=$AU_BUNDLE" >> "$GITHUB_ENV"
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           lipo "$REVIEW_RUNTIME" -verify_arch ${{ matrix.cmake_arch }}
@@ -145,6 +153,10 @@ jobs:
         run: |
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent "$PLUGIN_BUNDLE" "dist/272musicrecords-audio-intelligence-vst3-macos-${{ matrix.asset_arch }}.zip"
+
+      - name: Package Logic Pro AUv2 archive
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "$AU_BUNDLE" "dist/272musicrecords-audio-intelligence-auv2-macos-${{ matrix.asset_arch }}.zip"
 
       - name: Package companion installer
         working-directory: companion
@@ -172,7 +184,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Publish VST3 and Companion release assets
+      - name: Publish VST3, AUv2 and Companion release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
