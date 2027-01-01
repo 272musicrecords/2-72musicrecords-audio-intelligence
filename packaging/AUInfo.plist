@@ -17,7 +17,7 @@
     <key>CFBundleShortVersionString</key>
     <string>@AIA_PLUGIN_VERSION@</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>@AIA_PLUGIN_VERSION@</string>
     <key>AudioComponents</key>
     <array>
         <dict>
