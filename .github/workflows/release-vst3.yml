@@ -11,18 +11,19 @@ permissions:
 jobs:
   build:
     name: Build Studio One VST3, Logic Pro AUv2 and Companion (${{ matrix.asset_arch }})
-    # Build both architectures on the available Intel pool; the VST3 and
-    # frozen review runtime are explicitly cross-targeted for each asset.
-    runs-on: macos-26-intel
+    # Build natively on matching runners so Steinberg's moduleinfotool can run.
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - cmake_arch: arm64
             asset_arch: arm64
+            os: macos-26
             run_native_tests: false
           - cmake_arch: x86_64
             asset_arch: x64
+            os: macos-26-intel
             run_native_tests: true
     steps:
       - name: Checkout repository sources
@@ -31,6 +32,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+
+      - name: Verify native build architecture
+        shell: bash
+        run: |
+          EXPECTED_ARCH="${{ matrix.cmake_arch }}"
+          ACTUAL_ARCH="$(uname -m)"
+          if [[ "$ACTUAL_ARCH" != "$EXPECTED_ARCH" ]]; then
+            echo "Runner architecture $ACTUAL_ARCH does not match target $EXPECTED_ARCH."
+            exit 1
+          fi
 
       - name: Install signed universal2 Python
         shell: bash
@@ -72,7 +83,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
 
       - name: Build analyzer and VST3 plugin
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 2
 
       - name: Build standalone 101-role review runtime
         shell: bash
@@ -90,12 +101,8 @@ jobs:
           REVIEW_RUNTIME="build/pyinstaller/aia_review_bridge/aia_review_bridge"
           test -x "$REVIEW_RUNTIME"
           set +e
-          if [[ "${{ matrix.cmake_arch }}" == "arm64" ]]; then
-            # ARM64 executable cannot run on the Intel build host.
-            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$AIA_PYTHON" tools/review_bridge.py)"
-          else
-            REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
-          fi
+          # Each architecture is built on a matching native macOS runner.
+          REVIEW_OUTPUT="$(printf '%s\n' '{"type":"invalid"}' | "$REVIEW_RUNTIME")"
           REVIEW_EXIT=$?
           set -e
           test "$REVIEW_EXIT" -eq 2
