@@ -223,6 +223,54 @@ test("WAV import enables the real 101-role review only with a permitted model an
   assert.equal(harness.elements.get("review-team-status").textContent, "Teilprüfung · 3 / 101 abgeschlossen");
 });
 
+test("review dashboard reports only Chief-approved public learning knowledge", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  const baseState = {
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    lastReview: {
+      analysisId: "AIA-KNOWLEDGE-TEST",
+      status: "completed",
+      totalReviewContexts: 101,
+      completion: { completed: 101, insufficient_input: 0, failed: 0, timed_out: 0, skipped: 0, total: 101 },
+      readiness: "review_required",
+      chiefSummary: "Quellenhinweise wurden als Hintergrundwissen verwendet.",
+      findingCount: 0,
+      reviewRoles: [],
+      departments: [],
+      knowledgeRetrieval: {
+        status: "loaded",
+        publicResearch: {
+          status: "loaded",
+          approvedNoteCount: 7,
+          sourceCount: 12,
+          modelName: "Qwen3-4B-GGUF-Q4_K_M",
+        },
+      },
+    },
+  };
+  harness.stateListener(baseState);
+  assert.match(harness.elements.get("review-knowledge-status").textContent, /7 freigegebene Wissensnotizen aus 12 Quellen/);
+  assert.match(harness.elements.get("review-knowledge-status").textContent, /Qwen3-4B-GGUF-Q4_K_M/);
+
+  harness.stateListener({
+    ...baseState,
+    lastReview: {
+      ...baseState.lastReview,
+      knowledgeRetrieval: {
+        status: "not_configured",
+        publicResearch: { status: "not_available", approvedNoteCount: 0, sourceCount: 0, modelName: null },
+      },
+    },
+  });
+  assert.equal(
+    harness.elements.get("review-knowledge-status").textContent,
+    "Öffentliche Lernbasis: keine freigegebenen Wissensnotizen geladen."
+  );
+});
+
 test("review dashboard renders individual states for all returned review contexts", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
