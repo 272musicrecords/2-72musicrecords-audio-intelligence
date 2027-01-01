@@ -105,6 +105,7 @@ export function inspectZipArchive(buffer) {
 
   const entries = [];
   const normalizedNames = new Set();
+  const localRanges = [];
   let totalUncompressed = 0;
   let offset = centralDirectoryOffset;
 
@@ -136,9 +137,15 @@ export function inspectZipArchive(buffer) {
     if (!name || name.includes("\0") || name.includes("\\")) {
       throw new Error("Das ZIP-Archiv enthält einen ungültigen Dateinamen.");
     }
-    const normalizedName = name.normalize("NFC").toLowerCase();
-    if (normalizedNames.has(normalizedName)) {
+    const normalizedName = name.normalize("NFC").replace(/\/+$/, "").toLowerCase();
+    if (!normalizedName || normalizedNames.has(normalizedName)) {
       throw new Error("Das ZIP-Archiv enthält doppelte oder kollidierende Dateinamen.");
+    }
+    const pathParts = name.split("/");
+    if (pathParts.some((part, partIndex) =>
+      part === "." || part === ".." ||
+      (part === "" && partIndex !== pathParts.length - 1))) {
+      throw new Error("Das ZIP-Archiv enthält einen mehrdeutigen oder ungültigen Pfad.");
     }
     normalizedNames.add(normalizedName);
 
@@ -184,7 +191,15 @@ export function inspectZipArchive(buffer) {
     }
 
     entries.push(name);
+    localRanges.push([localHeaderOffset, localDataStart + compressedSize]);
     offset = headerEnd;
+  }
+
+  localRanges.sort((left, right) => left[0] - right[0]);
+  for (let index = 1; index < localRanges.length; index += 1) {
+    if (localRanges[index][0] < localRanges[index - 1][1]) {
+      throw new Error("Das ZIP-Archiv enthält überlappende lokale Dateieinträge.");
+    }
   }
 
   if (offset !== centralDirectoryOffset + centralDirectorySize) {
