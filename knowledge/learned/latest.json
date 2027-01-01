@@ -2,29 +2,894 @@
   "schema_version": "1.0.0",
   "team_id": "272mr-audio-intelligence-senior-review-team",
   "team_size": 101,
-  "generated_at_utc": null,
+  "generated_at_utc": "2027-01-01T04:44:36Z",
   "learning_mode": "source_grounded_retrieval",
   "model": {
-    "name": null,
-    "runtime": null,
+    "name": "Qwen3-4B-GGUF-Q4_K_M",
+    "runtime": "llama.cpp via llama-cpp-python",
     "model_license": "Apache-2.0",
-    "execution_location": "temporary GitHub-hosted runner",
+    "execution_location": "ephemeral GitHub-hosted ubuntu-latest runner",
     "model_weights_persisted": false
   },
   "source_policy": {
     "public_sources_only": true,
-    "allowlisted_hosts": [],
+    "allowlisted_hosts": [
+      "itu.int",
+      "tech.ebu.ch",
+      "fabfilter.com",
+      "steinbergmedia.github.io",
+      "soundonsound.com",
+      "izotope.com",
+      "www.soundonsound.com",
+      "www.itu.int",
+      "www.fabfilter.com"
+    ],
     "full_source_text_stored": false,
     "raw_audio_access": false,
     "user_audio_transmitted": false
   },
-  "sources": [],
-  "source_fetch_failures": [],
-  "department_learning": [],
-  "department_lead_audits": [],
+  "sources": [
+    {
+      "source_id": "ITU-BS1770-6",
+      "title": "ITU-R BS.1770-6 — Programme loudness and true-peak measurement",
+      "url": "https://www.itu.int/rec/R-REC-BS.1770-6-202612-I/en",
+      "authority": "primary",
+      "retrieved_at_utc": "2027-01-01T03:23:11Z",
+      "content_sha256": "b8b6808915e0e53d63783f88621c9d56c6d5d2368cce8da610e5c9d0dc521c2d"
+    },
+    {
+      "source_id": "FABFILTER-LEARN",
+      "title": "FabFilter — Mixing and mastering video tutorials",
+      "url": "https://www.fabfilter.com/learn/videos",
+      "authority": "manufacturer",
+      "retrieved_at_utc": "2027-01-01T03:23:18Z",
+      "content_sha256": "860b48a80f27e3218cd368ad56def6cc45191ec975438aef6e1c51dd5a0e6f74"
+    },
+    {
+      "source_id": "STEINBERG-VST3",
+      "title": "Steinberg VST3 Developer Portal",
+      "url": "https://steinbergmedia.github.io/vst3_dev_portal/pages/index.html",
+      "authority": "manufacturer",
+      "retrieved_at_utc": "2027-01-01T03:23:18Z",
+      "content_sha256": "8749f17b48e7c835a06270abf3be240d4b1d2b8fc180ec318e69532690241ece"
+    },
+    {
+      "source_id": "SOS-MIXING-ESSENTIALS",
+      "title": "Sound On Sound — Mixing essentials and practical engineering advice",
+      "url": "https://www.soundonsound.com/techniques/mixing-essentials",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:19Z",
+      "content_sha256": "1bb46e1e56ca07ca2176fba2debe500451f55d2ef8db59feb5ae471d3dd0a78b"
+    },
+    {
+      "source_id": "SOS-RECORDING-LEAD-VOCALS",
+      "title": "Sound On Sound — Recording lead vocals",
+      "url": "https://www.soundonsound.com/sound-advice/recording-lead-vocals",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:19Z",
+      "content_sha256": "b4152ae8090e8c5a6b98c8b2fdaabdc0d891e178ade8d96ce87f782862e2c7fc"
+    },
+    {
+      "source_id": "SOS-VOCAL-PRODUCTION",
+      "title": "Sound On Sound — Vocal production",
+      "url": "https://www.soundonsound.com/techniques/vocal-production",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:19Z",
+      "content_sha256": "106c7abf9ddab3f569722471f91baed6e73bc1c597399291643f9f1bb30aa16d"
+    },
+    {
+      "source_id": "SOS-COMPRESSION-LIMITING",
+      "title": "Sound On Sound — Compression and limiting",
+      "url": "https://www.soundonsound.com/techniques/compression-limiting",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:19Z",
+      "content_sha256": "06733dd02f9b2f27367f12aa7cee3f8f7bedadf1f245299f991b8812e92e151d"
+    },
+    {
+      "source_id": "SOS-VOCAL-FX",
+      "title": "Sound On Sound — Vocal effects",
+      "url": "https://www.soundonsound.com/techniques/vocal-fx",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:19Z",
+      "content_sha256": "c949eb5020c21e1fc27d06ea0d3cb0e064e9f74332735351edb4dd90b0265008"
+    },
+    {
+      "source_id": "IZOTOPE-MIX-TRACK",
+      "title": "iZotope — How to mix a song from start to finish",
+      "url": "https://izotope.com/community/blog/how-to-mix-a-track-from-start-to-finish",
+      "authority": "manufacturer",
+      "retrieved_at_utc": "2027-01-01T03:23:20Z",
+      "content_sha256": "9d1b95544a892dfa0c7892e83246f3c908e53e6bac487d33b0cbcc91dc59446a"
+    },
+    {
+      "source_id": "DISC-FABFILTER-LEARN-8E60536554",
+      "title": "Equalization",
+      "url": "https://www.fabfilter.com/learn/equalization",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:21Z",
+      "content_sha256": "90e03e5ab2be2165cf236bdf38741ae415aae6a027443506d8ee201cede6a066"
+    },
+    {
+      "source_id": "DISC-FABFILTER-LEARN-7271BE578D",
+      "title": "Compression",
+      "url": "https://www.fabfilter.com/learn/compression",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:22Z",
+      "content_sha256": "4234b6fd33fe79da84e904bf944422b01713876f795b932b54b336b88c284df3"
+    },
+    {
+      "source_id": "DISC-STEINBERG-VST3-919BC1D64E",
+      "title": "How to add AUv2 support to your VST 3 plug-in",
+      "url": "https://steinbergmedia.github.io/vst3_dev_portal/pages/Tutorials/Audio+Unit.html",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:22Z",
+      "content_sha256": "0ab050d8e5f4dc39fb8c5d8a0eb6d57fab7f63c35c0a31ea3d0ea0cbac62e314"
+    },
+    {
+      "source_id": "DISC-SOS-MIXING-ESSENTIALS-B8139FC95A",
+      "title": "Home",
+      "url": "https://www.soundonsound.com/",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:23Z",
+      "content_sha256": "8467e7551f3ff7b366f707e5a3f8fde537f81dbdb66e7f7e65cd23fec1badffd"
+    },
+    {
+      "source_id": "DISC-SOS-MIXING-ESSENTIALS-4923F03E92",
+      "title": "Techniques",
+      "url": "https://www.soundonsound.com/techniques",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:23Z",
+      "content_sha256": "c1e771457713c6fef2571402b53aaa72c270cf6e57f8f3920234cea7172d4f23"
+    },
+    {
+      "source_id": "DISC-SOS-RECORDING-LEAD-VOCALS-BA90A6878D",
+      "title": "Sound Advice",
+      "url": "https://www.soundonsound.com/sound-advice",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:23Z",
+      "content_sha256": "f15ed7df0be06195514cd743970cdae6eb96aed90db8ed19664ca2d767bed7e4"
+    },
+    {
+      "source_id": "DISC-IZOTOPE-MIX-TRACK-C99EA217EF",
+      "title": "Audio mastering",
+      "url": "https://izotope.com/community/blog/category/audio-mastering",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:24Z",
+      "content_sha256": "b5e1a8df414ada2e5e83542d679467d1ebfe5d5b6e0ce33f4d78f5df67c2c9e3"
+    },
+    {
+      "source_id": "DISC-IZOTOPE-MIX-TRACK-0601916468",
+      "title": "Audio mixing",
+      "url": "https://izotope.com/community/blog/category/audio-mixing",
+      "authority": "reference",
+      "retrieved_at_utc": "2027-01-01T03:23:24Z",
+      "content_sha256": "d940b562c6947fdf6655f2543c3dbeb05db2e9c6115846371207458a4f443240"
+    }
+  ],
+  "source_fetch_failures": [
+    {
+      "source_id": "EBU-R128",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_id": "EBU-LOUDNESS",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_id": "EBU-TECH3341",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_id": "EBU-TECH3342",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_id": "EBU-TECH3343",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "source_id": "EBU-TECH3344",
+      "error": "HTTP Error 403: Forbidden"
+    }
+  ],
+  "department_learning": [
+    {
+      "department_id": "D01",
+      "department_name": "Signal integrity, metering and session validation",
+      "specialists": [
+        {
+          "role_id": "SPEC-001",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-002",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-003",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-004",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-005",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-006",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-007",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-008",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-009",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-001",
+        "SPEC-002",
+        "SPEC-003",
+        "SPEC-004",
+        "SPEC-005",
+        "SPEC-006",
+        "SPEC-007",
+        "SPEC-008",
+        "SPEC-009"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "ITU-BS1770-6",
+        "DISC-IZOTOPE-MIX-TRACK-0601916468",
+        "DISC-IZOTOPE-MIX-TRACK-C99EA217EF",
+        "DISC-SOS-MIXING-ESSENTIALS-4923F03E92",
+        "DISC-SOS-MIXING-ESSENTIALS-B8139FC95A"
+      ]
+    },
+    {
+      "department_id": "D02",
+      "department_name": "Vocal capture, editing and preparation",
+      "specialists": [
+        {
+          "role_id": "SPEC-010",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-011",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-012",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-013",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-014",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-015",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-016",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-017",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-018",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-010",
+        "SPEC-011",
+        "SPEC-012",
+        "SPEC-013",
+        "SPEC-014",
+        "SPEC-015",
+        "SPEC-016",
+        "SPEC-017",
+        "SPEC-018"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "DISC-SOS-RECORDING-LEAD-VOCALS-BA90A6878D",
+        "SOS-RECORDING-LEAD-VOCALS",
+        "SOS-VOCAL-PRODUCTION",
+        "SOS-COMPRESSION-LIMITING"
+      ]
+    },
+    {
+      "department_id": "D03",
+      "department_name": "Vocal tonal balance and intelligibility",
+      "specialists": [
+        {
+          "role_id": "SPEC-019",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-020",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-021",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-022",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-023",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-024",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-025",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-026",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-027",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-019",
+        "SPEC-020",
+        "SPEC-021",
+        "SPEC-022",
+        "SPEC-023",
+        "SPEC-024",
+        "SPEC-025",
+        "SPEC-026",
+        "SPEC-027"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "SOS-VOCAL-PRODUCTION",
+        "DISC-SOS-RECORDING-LEAD-VOCALS-BA90A6878D",
+        "SOS-RECORDING-LEAD-VOCALS",
+        "SOS-VOCAL-FX"
+      ]
+    },
+    {
+      "department_id": "D04",
+      "department_name": "Dynamics, compression and level control",
+      "specialists": [
+        {
+          "role_id": "SPEC-028",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-029",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-030",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-031",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-032",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-033",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-034",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-035",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-036",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-028",
+        "SPEC-029",
+        "SPEC-030",
+        "SPEC-031",
+        "SPEC-032",
+        "SPEC-033",
+        "SPEC-034",
+        "SPEC-035",
+        "SPEC-036"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "SOS-COMPRESSION-LIMITING",
+        "SOS-VOCAL-PRODUCTION",
+        "DISC-FABFILTER-LEARN-7271BE578D",
+        "DISC-FABFILTER-LEARN-8E60536554",
+        "DISC-SOS-RECORDING-LEAD-VOCALS-BA90A6878D"
+      ]
+    },
+    {
+      "department_id": "D05",
+      "department_name": "Beat and vocal integration",
+      "specialists": [
+        {
+          "role_id": "SPEC-037",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-038",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-039",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-040",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-041",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-042",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-043",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-044",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-045",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-037",
+        "SPEC-038",
+        "SPEC-039",
+        "SPEC-040",
+        "SPEC-041",
+        "SPEC-042",
+        "SPEC-043",
+        "SPEC-044",
+        "SPEC-045"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "DISC-IZOTOPE-MIX-TRACK-0601916468",
+        "DISC-IZOTOPE-MIX-TRACK-C99EA217EF",
+        "DISC-SOS-MIXING-ESSENTIALS-4923F03E92",
+        "DISC-SOS-MIXING-ESSENTIALS-B8139FC95A",
+        "IZOTOPE-MIX-TRACK"
+      ]
+    },
+    {
+      "department_id": "D06",
+      "department_name": "Reverb, delay and spatial effects",
+      "specialists": [
+        {
+          "role_id": "SPEC-046",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-047",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-048",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-049",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-050",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-051",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-052",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-053",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-054",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-046",
+        "SPEC-047",
+        "SPEC-048",
+        "SPEC-049",
+        "SPEC-050",
+        "SPEC-051",
+        "SPEC-052",
+        "SPEC-053",
+        "SPEC-054"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "SOS-VOCAL-FX",
+        "DISC-SOS-MIXING-ESSENTIALS-4923F03E92",
+        "DISC-SOS-MIXING-ESSENTIALS-B8139FC95A",
+        "SOS-MIXING-ESSENTIALS",
+        "SOS-VOCAL-PRODUCTION"
+      ]
+    },
+    {
+      "department_id": "D07",
+      "department_name": "Stereo, phase and spatial compatibility",
+      "specialists": [
+        {
+          "role_id": "SPEC-055",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-056",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-057",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-058",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-059",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-060",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-061",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-062",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-063",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-055",
+        "SPEC-056",
+        "SPEC-057",
+        "SPEC-058",
+        "SPEC-059",
+        "SPEC-060",
+        "SPEC-061",
+        "SPEC-062",
+        "SPEC-063"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "DISC-FABFILTER-LEARN-7271BE578D",
+        "DISC-FABFILTER-LEARN-8E60536554",
+        "FABFILTER-LEARN"
+      ]
+    },
+    {
+      "department_id": "D08",
+      "department_name": "Harmonics, saturation and noise control",
+      "specialists": [
+        {
+          "role_id": "SPEC-064",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-065",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-066",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-067",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-068",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-069",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-070",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-071",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-072",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-064",
+        "SPEC-065",
+        "SPEC-066",
+        "SPEC-067",
+        "SPEC-068",
+        "SPEC-069",
+        "SPEC-070",
+        "SPEC-071",
+        "SPEC-072"
+      ],
+      "malformed_role_entry_count": 0,
+      "model_output_status": "invalid",
+      "source_ids": [
+        "SOS-VOCAL-FX",
+        "DISC-FABFILTER-LEARN-7271BE578D",
+        "DISC-FABFILTER-LEARN-8E60536554",
+        "FABFILTER-LEARN"
+      ]
+    },
+    {
+      "department_id": "D09",
+      "department_name": "Mastering, loudness and delivery",
+      "specialists": [
+        {
+          "role_id": "SPEC-073",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-074",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-075",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-076",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-077",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-078",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-079",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-080",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-081",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-073",
+        "SPEC-074",
+        "SPEC-075",
+        "SPEC-076",
+        "SPEC-077",
+        "SPEC-078",
+        "SPEC-079",
+        "SPEC-080",
+        "SPEC-081"
+      ],
+      "malformed_role_entry_count": 9,
+      "model_output_status": "valid",
+      "source_ids": [
+        "ITU-BS1770-6"
+      ]
+    },
+    {
+      "department_id": "D10",
+      "department_name": "Musical context, translation and final QA",
+      "specialists": [
+        {
+          "role_id": "SPEC-082",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-083",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-084",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-085",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-086",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-087",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-088",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-089",
+          "notes": []
+        },
+        {
+          "role_id": "SPEC-090",
+          "notes": []
+        }
+      ],
+      "omitted_role_ids": [
+        "SPEC-082",
+        "SPEC-083",
+        "SPEC-084",
+        "SPEC-085",
+        "SPEC-086",
+        "SPEC-087",
+        "SPEC-088",
+        "SPEC-089",
+        "SPEC-090"
+      ],
+      "malformed_role_entry_count": 9,
+      "model_output_status": "valid",
+      "source_ids": [
+        "DISC-IZOTOPE-MIX-TRACK-0601916468",
+        "DISC-IZOTOPE-MIX-TRACK-C99EA217EF",
+        "IZOTOPE-MIX-TRACK",
+        "DISC-SOS-MIXING-ESSENTIALS-4923F03E92",
+        "DISC-SOS-MIXING-ESSENTIALS-B8139FC95A"
+      ]
+    }
+  ],
+  "department_lead_audits": [
+    {
+      "department_id": "D01",
+      "lead_role_id": "LEAD-01",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D02",
+      "lead_role_id": "LEAD-02",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D03",
+      "lead_role_id": "LEAD-03",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D04",
+      "lead_role_id": "LEAD-04",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D05",
+      "lead_role_id": "LEAD-05",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D06",
+      "lead_role_id": "LEAD-06",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D07",
+      "lead_role_id": "LEAD-07",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D08",
+      "lead_role_id": "LEAD-08",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D09",
+      "lead_role_id": "LEAD-09",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    },
+    {
+      "department_id": "D10",
+      "lead_role_id": "LEAD-10",
+      "summary": "No source-supported knowledge proposal was produced.",
+      "approved_note_ids": [],
+      "rejected_note_ids": [],
+      "rejection_reasons": []
+    }
+  ],
   "chief_audit": {
     "role_id": "CHIEF-001",
-    "summary": "No learning cycle has completed yet.",
+    "summary": "No department-approved notes were available for final audit.",
     "approved_note_ids": [],
     "rejected_note_ids": [],
     "conflicts": []
@@ -123,5 +988,5 @@
   },
   "approved_note_count": 0,
   "rejected_note_count": 0,
-  "note": "This placeholder is replaced after the first successful scheduled or manually triggered learning cycle. Knowledge retrieval does not fine-tune model weights."
+  "note": "Agents update their cited knowledge base through retrieval. This workflow does not modify or fine-tune foundation-model weights. Public web material is reference knowledge, not audio evidence."
 }
