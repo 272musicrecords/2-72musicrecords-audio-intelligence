@@ -80,7 +80,15 @@ jobs:
         run: npm version "$AIA_PLUGIN_VERSION" --no-git-tag-version --allow-same-version
 
       - name: Configure target-architecture VST3 plugin
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}
+        shell: bash
+        run: |
+          SDK_ARCHS="${{ matrix.cmake_arch }}"
+          if [[ "${{ matrix.cmake_arch }}" == "arm64" ]]; then
+            # moduleinfotool is executed during the VST3 post-build step on
+            # this Intel host, so helper SDK targets need a native x86_64 slice.
+            SDK_ARCHS="x86_64;arm64"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS=${{ matrix.run_native_tests }} -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN=ON -DAIA_PLUGIN_VERSION="$AIA_PLUGIN_VERSION" -DAIA_PLUGIN_ARCHITECTURE=${{ matrix.cmake_arch }} "-DCMAKE_OSX_ARCHITECTURES=$SDK_ARCHS"
 
       - name: Build analyzer and VST3 plugin
         run: cmake --build build --parallel 2
