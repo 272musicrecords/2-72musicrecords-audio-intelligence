@@ -337,6 +337,51 @@ test("WAV import displays zero-lag correlation and measured mid-side values", as
   assert.equal(harness.elements.get("vectorscope-empty").textContent, "Vectorscope nicht berechnet");
 });
 
+test("WAV import renders a real third-octave spectrum on the logarithmic frequency axis", async () => {
+  const audioReport = {
+    schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
+    source: { file_name: "spectrum-fixture.wav", encoding: "pcm_integer", bits_per_sample: 24,
+      sample_rate_hz: 48000, channel_count: 2, frame_count: 48000, duration_seconds: 1 },
+    channels: [
+      { channel: 1, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.9, sample_peak_dbfs: -0.92,
+        rms_linear: 0.63, rms_dbfs: -4.01 },
+      { channel: 2, sample_count: 48000, finite_sample_count: 48000, non_finite_sample_count: 0,
+        contains_non_finite_samples: false, sample_peak_linear: 0.45, sample_peak_dbfs: -6.94,
+        rms_linear: 0.31, rms_dbfs: -10.17 },
+    ],
+    stereo_metrics: null,
+    spectrum: {
+      status: "available", method: "third_octave_mean_power", frame_size: 16384,
+      windows_analyzed_per_channel: 8, channel_aggregation: "mean_power_across_channels",
+      contains_non_finite_samples: false, error: null,
+      bands: [
+        { center_hz: 25, low_hz: 22.27, high_hz: 28.06, valid: true,
+          rms_linear: 0.001, rms_dbfs: -60, valid_channel_count: 2,
+          valid_window_count: 16, invalid_window_count: 0, reason: null },
+        { center_hz: 1000, low_hz: 890.9, high_hz: 1122.5, valid: true,
+          rms_linear: 0.4, rms_dbfs: -7.96, valid_channel_count: 2,
+          valid_window_count: 16, invalid_window_count: 0, reason: null },
+        { center_hz: 20000, low_hz: 17817, high_hz: 22450, valid: true,
+          rms_linear: 0.0001, rms_dbfs: -80, valid_channel_count: 2,
+          valid_window_count: 16, invalid_window_count: 0, reason: null },
+      ],
+    },
+    limitations: [],
+  };
+  const harness = makeRendererHarness({ audioReport });
+  await Promise.resolve();
+  await harness.elements.get("import-wav").listeners.get("click")();
+  const trace = harness.elements.get("spectrum-trace");
+  assert.equal(trace.hidden, false);
+  assert.match(trace.attributes.d, /^M /);
+  assert.match(trace.attributes.d, / L /);
+  assert.equal(harness.elements.get("spectrum-empty").hidden, true);
+  assert.equal(harness.elements.get("spectrum-status").textContent, "1/3-Oktav · 3 valide Bänder");
+  assert.equal(harness.elements.get("spectrum-footnote").textContent,
+    "Gemittelte Bandenergie · bis zu 8 Fenster je Kanal · kein zeitaufgelöstes Spektrogramm");
+});
+
 test("mono WAV import never fabricates stereo metrics", async () => {
   const audioReport = {
     schema_version: "1.0", status: "ok", analysis_type: "sample_peak_rms",
