@@ -467,6 +467,16 @@ async function summarizeReviewResult(result) {
       executionStatus: item.execution_status,
       reviewStatus: item.result?.status ?? "not_returned",
     })),
+    knowledgeRetrieval: {
+      status: result.knowledge_retrieval?.status ?? "not_configured",
+      publicResearch: {
+        status: result.knowledge_retrieval?.public_research?.status ?? "not_available",
+        generatedAtUtc: result.knowledge_retrieval?.public_research?.generated_at_utc ?? null,
+        modelName: result.knowledge_retrieval?.public_research?.model_name ?? null,
+        sourceCount: result.knowledge_retrieval?.public_research?.source_count ?? 0,
+        approvedNoteCount: result.knowledge_retrieval?.public_research?.approved_note_count ?? 0,
+      },
+    },
   };
 }
 
