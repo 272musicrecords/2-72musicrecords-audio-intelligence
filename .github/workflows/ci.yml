@@ -89,6 +89,9 @@ jobs:
           "$PYTHON" -m venv build/review-venv
           build/review-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7" "jsonschema>=4.21,<5"
           build/review-venv/bin/pyinstaller --noconfirm --clean --onedir --name aia_review_bridge --distpath build/pyinstaller --workpath build/pyinstaller-work "${PYI_ARCH_ARGS[@]}" tools/review_bridge.py
+      - name: Install JSON Schema validator for tests
+        run: build/review-venv/bin/python -m pip install --disable-pip-version-check "jsonschema>=4.21,<5"
+
       - name: Smoke-test the bundled 101-role runtime
         shell: bash
         run: |
