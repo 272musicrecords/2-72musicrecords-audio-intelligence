@@ -139,6 +139,24 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: companion
         run: npm install --no-audit --no-fund
+      - name: Inspect bundled Python.framework layout
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          FRAMEWORK="build/companion-audio/review/aia_review_bridge/_internal/Python.framework"
+          if [[ -d "$FRAMEWORK" ]]; then
+            echo "Python.framework root entries:"
+            ls -la "$FRAMEWORK"
+            echo "Python.framework Versions entries:"
+            ls -la "$FRAMEWORK/Versions"
+            if [[ -e "$FRAMEWORK/Versions/Current" ]]; then
+              echo "Python.framework Current version entries:"
+              ls -la "$FRAMEWORK/Versions/Current"
+            fi
+          else
+            echo "PyInstaller Python.framework is absent; listing internal runtime root:"
+            ls -la "build/companion-audio/review/aia_review_bridge/_internal"
+          fi
       - name: Package native macOS Companion DMG
         if: runner.os == 'macOS'
         working-directory: companion
