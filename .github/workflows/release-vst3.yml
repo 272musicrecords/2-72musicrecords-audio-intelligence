@@ -178,7 +178,7 @@ jobs:
           assert info.get("CFBundleIdentifier") == "com.272musicrecords.audio-intelligence.au"
           assert info.get("CFBundleExecutable") == "AIAudioUnit"
           version = info.get("CFBundleShortVersionString")
-          assert isinstance(version, str) and re.fullmatch(r"(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)", version)
+          assert isinstance(version, str) and re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version)
           assert info.get("CFBundleVersion") == version
           print(f"Verified AUv2 bundle metadata: {version}")
           PY
