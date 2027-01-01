@@ -23,7 +23,9 @@ The first native VST3 processor has now been added to the Studio One branch:
 - The audio callback performs no allocation, locks, file access or network access.
 - The official Steinberg VST3 SDK is pinned to a specific commit and fetched by CMake.
 
-**Verification status:** the source and build integration are committed, but the first CI compile and Studio One host test are still required before this can be called a verified build. The current milestone is a meter/pass-through effect, not the finished MeterLab-style analyzer.
+**Build verification:** GitHub Actions run [53078384778](https://github.com/272musicrecords/2-72musicrecords-audio-intelligence/actions/runs/53078384778) completed successfully on 1 January 2027. The macOS 26 Intel runner built and signed the native ARM64 VST3, built and smoke-tested the ARM64 review runtime, created the ARM64 Companion DMG, and passed the `lipo` architecture checks. The Linux x64 build and automated tests also passed. Follow-up stereo-UI changes are being re-tested on the current branch head.
+
+This confirms the build and packaging pipeline, **not** a real Studio One host test. The current milestone remains a meter/pass-through effect, not the finished MeterLab-style analyzer.
 
 ## Companion and review workflow
 
@@ -43,7 +45,7 @@ The 101 roles are review contexts orchestrated through the selected provider, no
 - A dedicated background worker reads the Companion's owner-only descriptor and private Unix-domain socket. It submits measured numeric evidence only; raw DAW audio buffers are never sent to the Companion or model provider.
 - The Companion accepts the review request asynchronously, runs its 101-context hierarchy through the selected and authorized provider, and retains per-role status for the Review-Team page. The plugin and bridge still require successful CI and a real Studio One host test before release.
 - The VST3 currently exposes host-readable parameters through the host's generic parameter surface; a custom MeterLab-style plug-in editor is not implemented yet.
-- Current real-time DSP evidence is limited to sample peak and unweighted RMS. It does not claim true peak, LUFS, loudness range, spectral masking, advanced phase analysis or mastering readiness.
+- Current real-time VST3 DSP evidence is limited to sample peak and unweighted RMS for the first two channels. It does not claim true peak, LUFS, loudness range, spectral masking, advanced phase analysis or mastering readiness.
 - The Companion review can start from locally imported WAV files or from the VST3's authenticated live-capture evidence package. The packaged Companion includes its own PyInstaller-based Python runtime for the 101-role orchestration; a separate Python installation is not required on the target Mac. Multi-track DAW session ingestion, synchronized multiple plug-in instances and the final custom MeterLab VST3 editor remain future work.
 - A single-file review cannot complete specialists that require missing stems or measurements. Those roles must be recorded as `insufficient_input`; a partial review is not a full 101-context sign-off.
 - The current Companion uses a local LM Studio endpoint on 127.0.0.1; it does not use a ChatGPT subscription, OpenAI account or cloud inference API. Audio bytes stay on the Mac and only structured DSP evidence is sent to the local model. Check the selected model's own license before any commercial deployment; model licenses differ.
@@ -62,7 +64,7 @@ The VST3 bundle is generated in the build tree under the SDK's `VST3` package di
 
 ## Existing WAV analyzer
 
-The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, with up to eight channels. It keeps channels separate and reports sample peak and unweighted RMS. It does not claim true peak, LUFS, stereo width, phase or mastering readiness.
+The local analyzer supports little-endian RIFF/WAVE PCM (8/16/24/32-bit) and 32-bit IEEE float files, with up to eight channels. It keeps channels separate and reports sample peak and unweighted RMS per channel. For exactly two channels it also reports left/right RMS, mid/side RMS, the side-to-mid RMS ratio and mean-centred zero-lag Pearson correlation. These are limited numerical indicators: they are not a perceptual stereo-width score, frequency-dependent phase-coherence measurement, mono-compatibility guarantee, true peak, LUFS or mastering-readiness verdict.
 
 ```sh
 ./build/aia_audio_analyze "/path/to/export.wav"
