@@ -160,14 +160,14 @@ int main() {
     // Resetting during a partially written replacement must close its
     // writer slot and publish a clean generation without stale windows.
     sampler.reset();
-    for (std::size_t candidate = 0U;
-         candidate < aia::analysis::kSpectrumCaptureMaxWindows;
+    for (std::uint64_t candidate = 1U;
+         candidate < partialCandidate;
          ++candidate) {
         sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame);
     }
     sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame / 2U);
     require(sampler.partialSampleCount() == frame / 2U,
-            "reset test begins with an incomplete replacement window");
+            "reset test begins with an incomplete selected replacement window");
     sampler.reset();
     sampler.copyTo(snapshot);
     require(snapshot.window_count == 0U &&

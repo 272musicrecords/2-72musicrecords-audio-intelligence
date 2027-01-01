@@ -52,6 +52,13 @@ namespace {
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 
+static_assert(std::atomic<double>::is_always_lock_free,
+              "The audio callback requires lock-free atomic double statistics");
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free,
+              "The audio callback requires lock-free atomic 64-bit counters");
+static_assert(std::atomic<int32>::is_always_lock_free,
+              "The audio callback requires lock-free atomic parameter state");
+
 constexpr ParamID kPeakLeftId = 1001;
 constexpr ParamID kRmsLeftId = 1002;
 constexpr ParamID kPeakRightId = 1003;
@@ -244,7 +251,7 @@ bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
     // Open the descriptor itself without following a symlink, then validate
     // the opened file descriptor. This avoids a stat/open time-of-check race.
     const int descriptorFd = ::open(
-        path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (descriptorFd < 0) return false;
 
     struct stat descriptorStatus {};

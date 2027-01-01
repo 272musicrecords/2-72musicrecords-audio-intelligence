@@ -30,6 +30,10 @@ class SpectrumWindowSampler {
 public:
     static_assert(std::atomic<float>::is_always_lock_free,
                   "Live spectrum capture requires lock-free atomic float stores");
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free,
+                  "Live spectrum capture requires lock-free 64-bit sequence stores");
+    static_assert(std::atomic<std::size_t>::is_always_lock_free,
+                  "Live spectrum capture requires lock-free size counters");
 
     SpectrumWindowSampler() = default;
     SpectrumWindowSampler(const SpectrumWindowSampler&) = delete;
