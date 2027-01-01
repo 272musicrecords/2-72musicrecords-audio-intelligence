@@ -127,6 +127,20 @@ jobs:
             exit 1
           fi
           plutil -lint "$PLUGIN_BUNDLE/Contents/Info.plist"
+          python3 - "$PLUGIN_BUNDLE/Contents/Info.plist" <<'PY'
+          import plistlib
+          import re
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+          assert info.get("CFBundleIdentifier") == "com.272musicrecords.audio-intelligence"
+          assert info.get("CFBundleExecutable") == "272MusicRecordsAudioIntelligence"
+          version = info.get("CFBundleShortVersionString")
+          assert isinstance(version, str) and re.fullmatch(r"0|[1-9]\\d*\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)", version)
+          assert info.get("CFBundleVersion") == version
+          print(f"Verified VST3 bundle metadata: {version}")
+          PY
           codesign --force --deep --sign - "$PLUGIN_BUNDLE"
           codesign --verify --deep --strict "$PLUGIN_BUNDLE"
           PLUGIN_BINARY="$(find "$PLUGIN_BUNDLE/Contents/MacOS" -type f -print -quit)"
