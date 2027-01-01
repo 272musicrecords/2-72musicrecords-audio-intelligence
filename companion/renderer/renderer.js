@@ -404,6 +404,8 @@ function render(next) {
   }
   if (updates.audioUnitInstalled === true) {
     installMessages.push("AUv2 installiert · Logic Pro neu starten");
+  } else if (updates.audioUnitUpdated === true) {
+    installMessages.push("AUv2 aktualisiert · Logic Pro neu starten");
   }
   if (updates.status === "checking") {
     updateStatus.textContent = "Prüfe lokale Plugin-Installationen und GitHub-Versionen …";
