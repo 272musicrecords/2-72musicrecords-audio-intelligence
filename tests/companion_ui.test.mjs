@@ -171,6 +171,27 @@ test("plugin status distinguishes successful VST3 and Logic Pro AUv2 installatio
   );
 });
 
+test("plugin status reports a newer Logic Pro AUv2 component with a restart hint", async () => {
+  const harness = makeRendererHarness();
+  await Promise.resolve();
+  harness.stateListener({
+    localAI: { status: "disconnected", baseUrl: "http://127.0.0.1:1234/v1" },
+    models: [],
+    localService: { status: "ready" },
+    updates: {
+      status: "current",
+      installedVersion: "0.1.0",
+      audioUnitStatus: "updated_bundled",
+      audioUnitVersion: "0.2.0",
+      audioUnitUpdated: true,
+    },
+  });
+  assert.equal(
+    harness.elements.get("update-status").textContent,
+    "AUv2 aktualisiert · Logic Pro neu starten"
+  );
+});
+
 test("AUv2 seed failure remains visible without hiding VST3 release status", async () => {
   const harness = makeRendererHarness();
   await Promise.resolve();
