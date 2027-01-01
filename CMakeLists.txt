@@ -30,6 +30,14 @@ add_executable(aia_audio_analyze tools/audio_analyze.cpp)
 target_link_libraries(aia_audio_analyze PRIVATE aia_core)
 aia_enable_warnings(aia_audio_analyze)
 
+set(AIA_PLUGIN_ARCHITECTURE "" CACHE STRING
+    "Architecture for shipped plugin bundles when SDK build tools are cross-compiled") 
+if(APPLE AND AIA_PLUGIN_ARCHITECTURE)
+    set_target_properties(aia_audio_analyze PROPERTIES
+        OSX_ARCHITECTURES "${AIA_PLUGIN_ARCHITECTURE}"
+    )
+endif()
+
 option(AIA_BUILD_TESTS "Build unit tests" ON)
 if(AIA_BUILD_TESTS)
     enable_testing()
@@ -103,6 +111,11 @@ if(AIA_BUILD_VST3_PLUGIN)
     )
     target_link_libraries(${AIA_VST3_TARGET} PRIVATE sdk aia_core Threads::Threads)
     target_compile_features(${AIA_VST3_TARGET} PRIVATE cxx_std_20)
+    if(APPLE AND AIA_PLUGIN_ARCHITECTURE)
+        set_target_properties(${AIA_VST3_TARGET} PROPERTIES
+            OSX_ARCHITECTURES "${AIA_PLUGIN_ARCHITECTURE}"
+        )
+    endif()
     target_compile_options(${AIA_VST3_TARGET} PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
         $<$<CXX_COMPILER_ID:MSVC>:/W4>
@@ -191,6 +204,11 @@ if(APPLE AND AIA_BUILD_AU_PLUGIN)
     add_library(AIAudioUnit MODULE src/au/AudioUnitPlugin.cpp)
     target_link_libraries(AIAudioUnit PRIVATE aia_audio_unit_sdk)
     target_compile_features(AIAudioUnit PRIVATE cxx_std_23)
+    if(AIA_PLUGIN_ARCHITECTURE)
+        set_target_properties(AIAudioUnit PROPERTIES
+            OSX_ARCHITECTURES "${AIA_PLUGIN_ARCHITECTURE}"
+        )
+    endif()
     set_target_properties(AIAudioUnit PROPERTIES
         CXX_STANDARD 23
         CXX_STANDARD_REQUIRED ON
