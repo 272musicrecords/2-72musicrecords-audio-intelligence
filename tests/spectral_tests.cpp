@@ -122,5 +122,56 @@ int main() {
             "unprocessed trailing samples are counted");
     require(trailing_result.contains_non_finite_samples,
             "non-finite sample in trailing remainder is still reported");
+
+    // The full-file profile samples a bounded number of windows and returns
+    // valid third-octave measurements without implying a time-resolved spectrogram.
+    const auto spectrum_signal = make_sine(16384U * 8U, sr, 1000.0, 0.5);
+    const auto spectrum = aia::analysis::measure_third_octave_spectrum(
+        spectrum_signal, sr, 16384U, 8U);
+    require(spectrum.error == aia::analysis::BandAnalysisError::none,
+            "third-octave spectrum succeeds for a supported signal");
+    require(spectrum.frame_size == 16384U, "third-octave FFT frame size retained");
+    require(spectrum.windows_analyzed == 8U, "third-octave analysis is bounded to eight windows");
+    require(spectrum.bands.size() == 30U, "third-octave profile contains thirty nominal bands");
+    const aia::analysis::SpectrumBandMeasurement* one_kilohertz = nullptr;
+    for (const auto& band : spectrum.bands) {
+        if (near(band.center_hz, 1000.0, 1e-9)) one_kilohertz = &band;
+    }
+    require(one_kilohertz != nullptr, "one-kilohertz third-octave band exists");
+    require(one_kilohertz->valid, "one-kilohertz band has valid windows");
+    require(near(one_kilohertz->rms_linear, 0.5 / std::sqrt(2.0), 0.02),
+            "one-kilohertz third-octave band RMS matches the known sine");
+
+    auto spectrum_with_nan = spectrum_signal;
+    spectrum_with_nan[100] = std::numeric_limits<float>::quiet_NaN();
+    const auto partial_spectrum = aia::analysis::measure_third_octave_spectrum(
+        spectrum_with_nan, sr, 16384U, 8U);
+    require(partial_spectrum.contains_non_finite_samples,
+            "third-octave profile reports non-finite samples");
+    const aia::analysis::SpectrumBandMeasurement* partial_one_kilohertz = nullptr;
+    for (const auto& band : partial_spectrum.bands) {
+        if (near(band.center_hz, 1000.0, 1e-9)) partial_one_kilohertz = &band;
+    }
+    require(partial_one_kilohertz != nullptr && partial_one_kilohertz->valid,
+            "valid spectrum windows remain usable when one window is invalid");
+    require(partial_one_kilohertz->invalid_window_count == 1U &&
+            partial_one_kilohertz->valid_window_count == 7U,
+            "spectrum counts invalid and valid windows separately");
+
+    std::vector<float> very_short(32U, 0.0F);
+    const auto no_spectrum = aia::analysis::measure_third_octave_spectrum(very_short, sr);
+    require(no_spectrum.error == aia::analysis::BandAnalysisError::insufficient_samples,
+            "short audio returns an explicit unavailable spectrum");
+
+    const auto low_rate_spectrum = aia::analysis::measure_third_octave_spectrum(
+        make_sine(8192U, 8000.0, 1000.0, 0.5), 8000.0, 8192U, 2U);
+    const aia::analysis::SpectrumBandMeasurement* above_nyquist = nullptr;
+    for (const auto& band : low_rate_spectrum.bands) {
+        if (near(band.center_hz, 5000.0, 1e-9)) above_nyquist = &band;
+    }
+    require(above_nyquist != nullptr && !above_nyquist->valid &&
+            above_nyquist->error == aia::analysis::BandAnalysisError::invalid_frequency_band,
+            "bands above Nyquist are explicitly invalid");
+
     std::cout << "All spectral tests passed.\n";
 }
