@@ -10,6 +10,93 @@ import {
   validateVst3BundleMetadata,
 } from "../companion/updater.mjs";
 
+const validVstEntries = [
+  {
+    name: "272MusicRecordsAudioIntelligence.vst3/Contents/Info.plist",
+    payload: "<plist><dict><key>CFBundleIdentifier</key><string>com.272musicrecords.audio-intelligence.vst3</string></dict></plist>",
+    mode: 0x81a4,
+  },
+  {
+    name: "272MusicRecordsAudioIntelligence.vst3/Contents/MacOS/272MusicRecordsAudioIntelligence",
+    payload: "test Mach-O payload",
+    mode: 0x81ed,
+  },
+];
+
+// A minimal deterministic ZIP writer used only to test the updater's parser.
+// It deliberately creates stored entries, so no external archiver dependency
+// or host unzip utility is required in the unit-test environment.
+function makeZipArchive(entries) {
+  const localRecords = [];
+  const centralRecords = [];
+  let localOffset = 0;
+
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, "utf8");
+    const localName = Buffer.from(entry.localName ?? entry.name, "utf8");
+    const flags = 0x0800;
+    const method = entry.method ?? 0;
+    const payload = Buffer.from(entry.payload ?? "x", "utf8");
+    const compressedSize = entry.compressedSize ?? payload.length;
+    const uncompressedSize = entry.uncompressedSize ?? payload.length;
+    if (!Number.isInteger(compressedSize) || compressedSize < 0 ||
+        compressedSize > 0xffffffff ||
+        !Number.isInteger(uncompressedSize) || uncompressedSize < 0 ||
+        uncompressedSize > 0xffffffff) {
+      throw new Error("Invalid ZIP test fixture size");
+    }
+    const data = Buffer.alloc(compressedSize);
+    payload.copy(data, 0, 0, Math.min(payload.length, data.length));
+
+    const local = Buffer.alloc(30 + localName.length + data.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(0, 14); // CRC is not evaluated by the metadata parser.
+    local.writeUInt32LE(compressedSize, 18);
+    local.writeUInt32LE(uncompressedSize, 22);
+    local.writeUInt16LE(localName.length, 26);
+    local.writeUInt16LE(0, 28);
+    localName.copy(local, 30);
+    data.copy(local, 30 + localName.length);
+    localRecords.push(local);
+
+    const central = Buffer.alloc(46 + name.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(0x0314, 4); // Unix creator, ZIP version 2.0.
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(flags, 8);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(0, 16);
+    central.writeUInt32LE(compressedSize, 20);
+    central.writeUInt32LE(uncompressedSize, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(((entry.mode ?? 0x81a4) * 0x10000) >>> 0, 38);
+    central.writeUInt32LE(localOffset, 42);
+    name.copy(central, 46);
+    centralRecords.push(central);
+    localOffset += local.length;
+  }
+
+  const centralDirectory = Buffer.concat(centralRecords);
+  const localData = Buffer.concat(localRecords);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralDirectory.length, 12);
+  end.writeUInt32LE(localData.length, 16);
+  end.writeUInt16LE(0, 20);
+  return Buffer.concat([localData, centralDirectory, end]);
+}
+
 test("parses stable semantic plugin versions", () => {
   assert.deepEqual(parseReleaseVersion("0.1.0"), [0, 1, 0]);
   assert.deepEqual(parseReleaseVersion("v1.12.3"), [1, 12, 3]);
