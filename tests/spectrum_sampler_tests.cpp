@@ -4,7 +4,9 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <thread>
@@ -129,18 +131,15 @@ int main() {
     require(sampler.partialSampleCount() == frame / 2U,
             "a selected replacement window remains marked as partial");
 
-    std::atomic<bool> snapshotReturned{false};
     SpectrumWindowSnapshot partialSnapshot{};
+    std::promise<void> snapshotDone;
+    auto snapshotFuture = snapshotDone.get_future();
     std::thread snapshotWorker([&]() {
         sampler.copyTo(partialSnapshot);
-        snapshotReturned.store(true, std::memory_order_release);
+        snapshotDone.set_value();
     });
-    for (std::size_t attempt = 0U;
-         attempt < 100000U && !snapshotReturned.load(std::memory_order_acquire);
-         ++attempt) {
-        std::this_thread::yield();
-    }
-    const bool returnedPromptly = snapshotReturned.load(std::memory_order_acquire);
+    const bool returnedPromptly =
+        snapshotFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
     if (!returnedPromptly) {
         std::cerr << "FAIL: snapshot blocked on an incomplete audio window.\\n";
         std::exit(EXIT_FAILURE);
@@ -158,6 +157,31 @@ int main() {
             snapshot.candidate_window_count == partialCandidate,
             "completed replacement becomes visible in the next snapshot");
 
+    // Resetting during a partially written replacement must close its
+    // writer slot and publish a clean generation without stale windows.
+    sampler.reset();
+    for (std::size_t candidate = 0U;
+         candidate < aia::analysis::kSpectrumCaptureMaxWindows;
+         ++candidate) {
+        sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame);
+    }
+    sampler.append(pendingLeft.data(), pendingRight.data(), 2U, frame / 2U);
+    require(sampler.partialSampleCount() == frame / 2U,
+            "reset test begins with an incomplete replacement window");
+    sampler.reset();
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 0U &&
+            snapshot.channel_count == 0U &&
+            snapshot.candidate_window_count == 0U,
+            "reset during a partial replacement clears every published capture field");
+
+    sampler.append(stereoLeft.data(), stereoRight.data(), 2U, frame);
+    sampler.copyTo(snapshot);
+    require(snapshot.window_count == 1U &&
+            snapshot.candidate_window_count == 1U &&
+            snapshot.windows[0][0][0] == 0.25F,
+            "capture accepts a fresh complete window after an interrupted reset");
+
     // A worker may snapshot while the audio thread is filling/replacing slots.
     // Every visible window must remain a coherent pair from one source window.
     sampler.reset();
@@ -168,8 +192,8 @@ int main() {
     std::atomic<bool> writerDone{false};
     std::atomic<bool> readerConsistent{true};
 
+    SpectrumWindowSnapshot observed{};
     std::thread reader([&]() {
-        SpectrumWindowSnapshot observed{};
         const auto validateSnapshot = [&]() {
             if (observed.window_count > aia::analysis::kSpectrumCaptureMaxWindows ||
                 (observed.window_count > 0U && observed.channel_count != 2U)) {

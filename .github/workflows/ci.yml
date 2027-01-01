@@ -79,7 +79,6 @@ jobs:
             # loads the VST3 in-process, so a thin arm64 bundle cannot be inspected
             # by this x86_64 runner. The Companion and review runtime remain arm64.
             ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64")
-            AIA_BUILD_TESTS=OFF
             AIA_BUILD_AU_PLUGIN=ON
           fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIA_BUILD_TESTS="$AIA_BUILD_TESTS" -DAIA_BUILD_VST3_PLUGIN=ON -DAIA_BUILD_AU_PLUGIN="$AIA_BUILD_AU_PLUGIN" "${ARCH_FLAGS[@]}"
@@ -239,8 +238,7 @@ jobs:
         env:
           PYTHONPATH: tools
         run: build/review-venv/bin/python -m unittest discover -s tests/review_orchestrator -p "test_*.py" -v
-      - name: Test C++ core
-        if: runner.os == 'Linux'
+      - name: Test C++ core on the build host
         run: ctest --test-dir build --output-on-failure
       - name: Check Companion JavaScript syntax
         run: |

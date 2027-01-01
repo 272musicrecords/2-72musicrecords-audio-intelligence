@@ -20,14 +20,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
-#include <iterator>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -38,6 +36,7 @@
 #include <vector>
 
 #if defined(__unix__) || defined(__APPLE__)
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -241,23 +240,44 @@ std::string descriptorFilePath() {
 bool loadBridgeDescriptor(BridgeDescriptor& descriptor) {
     const std::string path = descriptorFilePath();
     if (path.empty()) return false;
-    std::error_code error;
+
+    // Open the descriptor itself without following a symlink, then validate
+    // the opened file descriptor. This avoids a stat/open time-of-check race.
+    const int descriptorFd = ::open(
+        path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptorFd < 0) return false;
+
     struct stat descriptorStatus {};
-    if (::stat(path.c_str(), &descriptorStatus) != 0 ||
+    if (::fstat(descriptorFd, &descriptorStatus) != 0 ||
         !S_ISREG(descriptorStatus.st_mode) ||
         descriptorStatus.st_uid != ::getuid() ||
-        (descriptorStatus.st_mode & 077U) != 0U) {
+        (descriptorStatus.st_mode & 077U) != 0U ||
+        descriptorStatus.st_size <= 0 ||
+        descriptorStatus.st_size > 4096) {
+        ::close(descriptorFd);
         return false;
     }
-    const auto size = std::filesystem::file_size(path, error);
-    if (error || size == 0 || size > 4096) return false;
 
-    std::ifstream input(path, std::ios::binary);
-    if (!input) return false;
-    const std::string json(
-        (std::istreambuf_iterator<char>(input)),
-        std::istreambuf_iterator<char>());
-    if (json.size() > 4096) return false;
+    std::string json(static_cast<std::size_t>(descriptorStatus.st_size), '\0');
+    std::size_t bytesRead = 0U;
+    while (bytesRead < json.size()) {
+        const ssize_t count = ::read(
+            descriptorFd, json.data() + bytesRead, json.size() - bytesRead);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            ::close(descriptorFd);
+            return false;
+        }
+        bytesRead += static_cast<std::size_t>(count);
+    }
+
+    char trailingByte = '\0';
+    ssize_t trailingCount = 0;
+    do {
+        trailingCount = ::read(descriptorFd, &trailingByte, 1U);
+    } while (trailingCount < 0 && errno == EINTR);
+    ::close(descriptorFd);
+    if (trailingCount != 0) return false;
 
     std::string socketPath = readJsonStringField(json, "socket_path");
     std::string token = readJsonStringField(json, "token");

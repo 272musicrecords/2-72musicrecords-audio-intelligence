@@ -51,8 +51,12 @@ test("VST3 review evidence contains numeric measurements and no raw audio payloa
 });
 
 test("VST3 bridge validates the private Companion descriptor and 0700 socket directory", () => {
+  assert.match(plugin, /::open\(path\.c_str\(\), O_RDONLY \| O_CLOEXEC \| O_NOFOLLOW\)/);
+  assert.match(plugin, /::fstat\(descriptorFd, &descriptorStatus\)/);
   assert.match(plugin, /descriptorStatus\.st_uid != ::getuid\(\)/);
   assert.match(plugin, /descriptorStatus\.st_mode & 077U/);
+  assert.match(plugin, /descriptorStatus\.st_size > 4096/);
+  assert.doesNotMatch(plugin, /::stat\(path\.c_str\(\)|std::filesystem::file_size|std::ifstream/);
   assert.match(plugin, /directoryStatus\.st_uid != ::getuid\(\)/);
   assert.match(plugin, /directoryStatus\.st_mode & 077U/);
   assert.match(plugin, /isHexToken\(token\)/);

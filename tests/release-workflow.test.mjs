@@ -46,3 +46,12 @@ test("ARM64 release bundles use Universal 2 on the Intel runner pool", async () 
   assert.ok(!workflow.includes("os: macos-26\n"));
   assert.ok(!workflow.includes("-DAIA_PLUGIN_ARCHITECTURE="));
 });
+
+test("macOS CI compiles and runs the C++ core regression suite", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes("AIA_BUILD_TESTS=ON"));
+  assert.ok(workflow.includes("Test C++ core on the build host"));
+  assert.ok(!workflow.includes("AIA_BUILD_TESTS=OFF"));
+  assert.ok(!workflow.includes("if: runner.os == 'Linux'"));
+});
