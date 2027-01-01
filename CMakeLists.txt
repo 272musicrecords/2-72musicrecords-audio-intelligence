@@ -126,6 +126,28 @@ if(AIA_BUILD_VST3_PLUGIN)
             MACOSX_BUNDLE_INFO_STRING "${AIA_PLUGIN_VERSION}"
             MACOSX_BUNDLE_COPYRIGHT "Copyright 2027 272MusicRecords"
         )
+
+        # The Steinberg helper leaves Info.plist metadata empty with the
+        # standard Unix Makefiles generator. Write the same explicit bundle
+        # identity/version for every supported macOS generator before signing.
+        set(AIA_VST3_BUNDLE_IDENTIFIER "com.272musicrecords.audio-intelligence")
+        set(AIA_VST3_BUNDLE_EXECUTABLE "272MusicRecordsAudioIntelligence")
+        configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/VST3Info.plist.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/VST3Info.plist"
+            @ONLY
+        )
+        get_target_property(AIA_VST3_PACKAGE_PATH ${AIA_VST3_TARGET} SMTG_PLUGIN_PACKAGE_PATH)
+        if(NOT AIA_VST3_PACKAGE_PATH)
+            message(FATAL_ERROR "The Steinberg VST3 package path is not available.")
+        endif()
+        add_custom_command(TARGET ${AIA_VST3_TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_BINARY_DIR}/VST3Info.plist"
+                "${AIA_VST3_PACKAGE_PATH}/Contents/Info.plist"
+            COMMENT "Writing verified VST3 bundle identifier and version"
+            VERBATIM
+        )
     endif()
 endif()
 if(APPLE AND AIA_BUILD_AU_PLUGIN)
