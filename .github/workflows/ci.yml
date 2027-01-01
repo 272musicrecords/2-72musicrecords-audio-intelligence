@@ -67,7 +67,10 @@ jobs:
           AIA_BUILD_TESTS=ON
           AIA_BUILD_AU_PLUGIN=OFF
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
+            # SDK post-build tools must run on the Intel host. Build SDK/helper
+            # dependencies Universal2, then explicitly target the shipped plugin
+            # and AU bundles for Apple Silicon only.
+            ARCH_FLAGS+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" "-DAIA_PLUGIN_ARCHITECTURE=arm64")
             AIA_BUILD_TESTS=OFF
             AIA_BUILD_AU_PLUGIN=ON
           fi
