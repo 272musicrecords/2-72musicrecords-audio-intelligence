@@ -18,6 +18,15 @@ test("companion main keeps the node:url pathToFileURL import without a duplicate
   assert.equal(check.status, 0, check.stderr || check.error?.message || "main.mjs syntax check failed");
 });
 
+test("Electron main does not top-level-await the ready promise", () => {
+  assert.match(mainSource, /const appReadyPromise = app\.whenReady\(\);/);
+  assert.match(mainSource, /void appReadyPromise\.then\(\s*async \(\) => \{/);
+  assert.doesNotMatch(mainSource, /^[\t ]*await[\t ]+appReadyPromise\b/m);
+  assert.match(mainSource, /logStartup\("app:ready-handler-entered"/);
+  assert.match(mainSource, /await createWindow\(\);/);
+  assert.match(mainSource, /logStartup\("window:constructor-start"/);
+});
+
 test("Companion validates integrated loudness and WAVE_FORMAT_EXTENSIBLE metadata", () => {
   assert.match(mainSource, /import \{ buildEvidencePackage, validateLoudnessResult \} from "\.\/evidence-package\.mjs"/);
   assert.match(mainSource, /validateLoudnessResult\(report\.loudness, source\)/);

@@ -1118,70 +1118,77 @@ app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void 
 logStartup("app:waiting-for-ready", { appReady: app.isReady() });
 const appReadyPromise = app.whenReady();
 void appReadyPromise.then(
-  () => logStartup("app:when-ready-resolved"),
+  async () => {
+    logStartup("app:when-ready-resolved");
+    logStartup("app:ready-handler-entered", { windowCount: BrowserWindow.getAllWindows().length });
+    logStartup("app:ready-boundary-entered", { windowCount: BrowserWindow.getAllWindows().length });
+    requireMacOS();
+    logStartup("app:ready", {
+      platform: process.platform,
+      architecture: process.arch,
+      electron: process.versions.electron,
+      packaged: app.isPackaged,
+    });
+
+    // Register the UI bridge and create/show the native window before filesystem
+    // setup, preferences reads, local AI checks, sockets, or plugin updates.
+    logStartup("app:install-ipc-start");
+    installIpc();
+    logStartup("app:install-ipc-complete");
+    try {
+      await createWindow();
+    } catch (error) {
+      logStartup("window:create-failed", {
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+    }
+
+    // All non-visual initialization is deferred until after the window is visible.
+    void (async () => {
+      try {
+        await initializeUserData();
+        await readPreferences();
+        publish();
+      } catch (error) {
+        currentState.notice = "Der lokale Benutzerbereich konnte nicht eingerichtet werden.";
+        logStartup("user-data:init-failed", { message: error instanceof Error ? error.message : String(error) });
+        publish();
+        return;
+      }
+
+      void refreshLocalAI().catch((error) => {
+        currentState.notice = safeError(error);
+        logStartup("local-ai:init-failed", { message: safeError(error) });
+        publish();
+      });
+      void startLocalSocket().catch((error) => {
+        currentState.localService = { status: "error" };
+        currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
+        logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
+        publish();
+      });
+
+      // Check GitHub releases at startup and every six hours. On macOS, closing the
+      // window does not quit the companion, so it can finish checks while Studio One runs.
+      void checkPluginUpdates().catch((error) => {
+        logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
+      });
+      const pluginUpdateTimer = setInterval(() => {
+        void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
+          message: error instanceof Error ? error.message : String(error),
+        }));
+      }, 6 * 60 * 60 * 1000);
+      pluginUpdateTimer.unref?.();
+    })();
+  },
   (error) => logStartup("app:when-ready-rejected", {
     message: error instanceof Error ? error.message : String(error),
   }),
-);
-await appReadyPromise;
-logStartup("app:ready-boundary-entered", { windowCount: BrowserWindow.getAllWindows().length });
-requireMacOS();
-logStartup("app:ready", {
-  platform: process.platform,
-  architecture: process.arch,
-  electron: process.versions.electron,
-  packaged: app.isPackaged,
-});
-
-// Register the UI bridge and create/show the native window before filesystem
-// setup, preferences reads, local AI checks, sockets, or plugin updates.
-logStartup("app:install-ipc-start");
-installIpc();
-logStartup("app:install-ipc-complete");
-try {
-  await createWindow();
-} catch (error) {
-  logStartup("window:create-failed", {
+).catch((error) => {
+  logStartup("app:ready-handler-failed", {
     message: error instanceof Error ? error.message : String(error),
     stack: error instanceof Error ? error.stack : undefined,
   });
-}
-
-// All non-visual initialization is deferred until after the window is visible.
-void (async () => {
-  try {
-    await initializeUserData();
-    await readPreferences();
-    publish();
-  } catch (error) {
-    currentState.notice = "Der lokale Benutzerbereich konnte nicht eingerichtet werden.";
-    logStartup("user-data:init-failed", { message: error instanceof Error ? error.message : String(error) });
-    publish();
-    return;
-  }
-
-  void refreshLocalAI().catch((error) => {
-    currentState.notice = safeError(error);
-    logStartup("local-ai:init-failed", { message: safeError(error) });
-    publish();
-  });
-  void startLocalSocket().catch((error) => {
-    currentState.localService = { status: "error" };
-    currentState.notice = "Der lokale Plugin-Dienst konnte nicht gestartet werden.";
-    logStartup("local-socket:init-failed", { message: error instanceof Error ? error.message : String(error) });
-    publish();
-  });
-
-  // Check GitHub releases at startup and every six hours. On macOS, closing the
-  // window does not quit the companion, so it can finish checks while Studio One runs.
-  void checkPluginUpdates().catch((error) => {
-    logStartup("plugin-update:init-failed", { message: error instanceof Error ? error.message : String(error) });
-  });
-  const pluginUpdateTimer = setInterval(() => {
-    void checkPluginUpdates().catch((error) => logStartup("plugin-update:timer-failed", {
-      message: error instanceof Error ? error.message : String(error),
-    }));
-  }, 6 * 60 * 60 * 1000);
-  pluginUpdateTimer.unref?.();
-})();
+});
 
