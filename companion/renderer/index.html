@@ -268,10 +268,10 @@
                   <p class="instrument-kicker">05 / STEREO</p>
                   <h3 id="phase-title">Phase / Stereo</h3>
                 </div>
-                <span class="instrument-status">Nicht implementiert</span>
+                <span class="instrument-status" id="phase-status">Keine Daten</span>
               </header>
               <div class="phase-layout">
-                <div class="vectorscope" role="img" aria-label="Leerer Vectorscope ohne Phasen- oder Stereodaten">
+                <div class="vectorscope" role="img" aria-label="Vectorscope-Darstellung ist noch nicht verfügbar; numerische Stereo-Messwerte werden rechts angezeigt">
                   <svg viewBox="0 0 220 220" aria-hidden="true">
                     <circle cx="110" cy="110" r="96"></circle>
                     <circle cx="110" cy="110" r="64"></circle>
@@ -281,16 +281,17 @@
                     <line x1="42" y1="42" x2="178" y2="178"></line>
                     <line x1="178" y1="42" x2="42" y2="178"></line>
                   </svg>
-                  <span class="vectorscope-empty">Keine Daten</span>
+                  <span class="vectorscope-empty" id="vectorscope-empty">Vectorscope nicht berechnet</span>
                   <span class="vector-left">L</span><span class="vector-right">R</span>
                 </div>
                 <div class="phase-readouts">
-                  <div><span>Correlation</span><strong>Nicht verfügbar</strong></div>
-                  <div><span>Stereo Width</span><strong>Nicht implementiert</strong></div>
-                  <div><span>Mid / Side</span><strong>Nicht implementiert</strong></div>
+                  <div><span>Correlation · zero-lag</span><strong id="stereo-correlation">Nicht verfügbar</strong></div>
+                  <div><span>Mid RMS</span><strong id="stereo-mid-rms">Nicht verfügbar</strong></div>
+                  <div><span>Side RMS</span><strong id="stereo-side-rms">Nicht verfügbar</strong></div>
+                  <div><span>Side/Mid Ratio</span><strong id="stereo-width-ratio">Nicht verfügbar</strong></div>
                 </div>
               </div>
-              <p class="instrument-footnote">Kein Stereo- oder Phasenmaß im aktuellen DSP-Pfad</p>
+              <p class="instrument-footnote" id="phase-footnote">Stereo-Messwerte erscheinen nach dem Import einer WAV-Datei. Zero-lag-Korrelation allein belegt keine Phasenkohärenz oder Mono-Kompatibilität.</p>
             </section>
           </div>
 
